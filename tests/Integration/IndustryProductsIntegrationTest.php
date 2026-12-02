@@ -448,6 +448,15 @@ phase4Expect(DomainException::class,static function()use($resourceEngine,$contex
 },'A resource blackout must not overlap an active booking.');
 $blackoutStart=$bookingStart->modify('+3 hours');$blackoutEnd=$blackoutStart->modify('+1 hour');
 $resourceEngine->addBlackout($contexts['salon'],$resourceId,$blackoutStart->format('Y-m-d H:i:s'),$blackoutEnd->format('Y-m-d H:i:s'),'Maintenance window');
+
+phase4Expect(DomainException::class,static function()use($resourceEngine,$contexts,$secondBookingId,$blackoutStart,$blackoutEnd):void{
+    $resourceEngine->rescheduleBooking($contexts['salon'],$secondBookingId,$blackoutStart->format('Y-m-d H:i:s'),$blackoutEnd->format('Y-m-d H:i:s'));
+},'Booking rescheduling must reject a resource blackout.');
+$rescheduledStart=$bookingStart->modify('+5 hours');$rescheduledEnd=$rescheduledStart->modify('+1 hour');
+$resourceEngine->rescheduleBooking($contexts['salon'],$secondBookingId,$rescheduledStart->format('Y-m-d H:i:s'),$rescheduledEnd->format('Y-m-d H:i:s'));
+$rescheduledRow=Database::one('SELECT starts_at,ends_at FROM bookings WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$secondBookingId,$tenantIds['salon'],$productIds['salon'],0]);
+phase4Assert($rescheduledRow['starts_at']===$rescheduledStart->format('Y-m-d H:i:s')&&$rescheduledRow['ends_at']===$rescheduledEnd->format('Y-m-d H:i:s'),'Rescheduled booking must persist its new window.');
+
 $blockedAvailability=$resourceEngine->availability($contexts['salon'],$resourceId,$blackoutStart->format('Y-m-d H:i:s'),$blackoutEnd->format('Y-m-d H:i:s'));
 phase4Assert($blockedAvailability['available']===false,'Resource blackouts must block availability.');
 phase4Assert($secondBookingId>0,'Canceled bookings must release resource capacity.');
