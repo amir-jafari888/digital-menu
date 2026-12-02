@@ -169,6 +169,12 @@ phase4Assert($reconciliation['balanced']===true,'Inventory ledger and cached bal
 phase4Expect(DomainException::class,static function()use($inventory,$contexts,$itemId):void{
     $inventory->moveStock($contexts['restaurant'],$itemId,'sale','8.000');
 },'Negative stock must be rejected.');
+$raceItemId=$inventory->createItem($contexts['restaurant'],['sku'=>'RACE-STOCK','name'=>'Concurrency stock','unit'=>'unit']);
+$inventory->moveStock($contexts['restaurant'],$raceItemId,'purchase','1.000',null,'Concurrency fixture',null,null,'race-stock-open-01');
+phase4ConcurrentRace('inventory',$contexts['restaurant'],$raceItemId);
+$raceBalance=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$raceItemId]);
+$raceMovements=(int)Database::scalar("SELECT COUNT(*) FROM inventory_movements WHERE item_id=? AND movement_type='consumption'",[$raceItemId]);
+phase4Assert(abs($raceBalance)<0.001&&$raceMovements===1,'Two independent concurrent stock consumers must not oversell one available unit.');
 $otherRestaurant=$tenantService->create($ownerId,'Phase Four Isolation','phase-four-isolation','restaurant');
 $tenantService->setStatus($otherRestaurant,'active',$ownerId);
 $subscriptionService->start($otherRestaurant,(int)Database::scalar("SELECT id FROM plans WHERE slug='phase-four-restaurant'"),'monthly',$ownerId);
@@ -345,6 +351,11 @@ $resourceEngine=new ResourceBookingService();
 $resourceId=$resourceEngine->createResource($contexts['salon'],[
     'resource_type'=>'treatment-room','code'=>'ROOM-01','name'=>'Treatment Room 01','capacity_units'=>1
 ]);
+$raceBookingStart=(new DateTimeImmutable('+8 days'))->setTime(16,0,0);
+$raceBookingEnd=$raceBookingStart->modify('+60 minutes');
+phase4ConcurrentRace('booking',$contexts['salon'],$resourceId,$raceBookingStart->format('Y-m-d H:i:s'),$raceBookingEnd->format('Y-m-d H:i:s'));
+$raceBookingCount=(int)Database::scalar("SELECT COUNT(*) FROM booking_resources br JOIN bookings b ON b.id=br.booking_id WHERE br.resource_id=? AND b.tenant_id=? AND b.product_id=? AND b.starts_at=? AND b.status IN ('pending','confirmed')",[$resourceId,$tenantIds['salon'],$productIds['salon'],$raceBookingStart->format('Y-m-d H:i:s')]);
+phase4Assert($raceBookingCount===1,'Two independent concurrent booking requests must not oversubscribe an exclusive resource.');
 $bookingStart=(new DateTimeImmutable('+3 days'))->setTime(11,0,0);
 $bookingEnd=$bookingStart->modify('+60 minutes');
 $availability=$resourceEngine->availability($contexts['salon'],$resourceId,$bookingStart->format('Y-m-d H:i:s'),$bookingEnd->format('Y-m-d H:i:s'));
