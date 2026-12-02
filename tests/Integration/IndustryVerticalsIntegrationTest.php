@@ -7,6 +7,7 @@ use App\Core\Database;
 use App\Core\TenantContext;
 use App\Services\BranchService;
 use App\Services\IndustryVerticalService;
+use App\Services\InventoryService;
 use App\Services\CustomerCRMService;
 use App\Services\StaffWorkforceService;
 use App\Services\ResourceBookingService;
@@ -49,7 +50,7 @@ $products=[
 ];
 
 $registry=new RegistryService();
-foreach(['customer-crm-engine','staff-workforce-engine','resource-booking-engine'] as $sharedSlug) {
+foreach(['customer-crm-engine','staff-workforce-engine','resource-booking-engine','inventory-ledger'] as $sharedSlug) {
     $sharedId=(int)Database::scalar('SELECT id FROM modules WHERE slug=?',[$sharedSlug]);
     verticalAssert($sharedId>0,'Missing shared operational module: '.$sharedSlug);
     $registry->setStatus('modules',$sharedId,'published');
@@ -75,7 +76,9 @@ foreach($products as $industry=>$definition){
     $tenantId=$tenantService->create($ownerId,'Phase 4 '.ucfirst($industry),$tenantSlug,$industry);
     $tenantService->setStatus($tenantId,'active',$ownerId);
     $planId=$planService->save(null,$productId,'phase4-vertical-'.$industry,'Phase 4 '.$industry,'Disposable integration plan',1000,10000);
-    $planService->setEntitlements($planId,[$industry.'.operations.enabled'=>true]);
+    $entitlements=[$industry.'.operations.enabled'=>true];
+    if(in_array($industry,['apparel','pet-shop'],true))$entitlements['inventory.enabled']=true;
+    $planService->setEntitlements($planId,$entitlements);
     $planService->setStatus($planId,'published');
     $subscriptionService->start($tenantId,$planId,'monthly',$ownerId);
     $context=TenantContext::resolve($ownerId,$tenantId,0,$productId);
@@ -106,6 +109,30 @@ foreach($products as $industry=>$definition){
     $contexts[$industry]=$context;
     $recordIds[$industry]=$id;
     $planIds[$industry]=$planId;
+
+$inventoryBridge=new InventoryService();
+foreach(['apparel','pet-shop'] as $stockIndustry){
+    $stockContext=$contexts[$stockIndustry];$stockRecordId=$recordIds[$stockIndustry];
+    $stockRecord=$service->list($stockContext,10)[0];
+    $sku=(string)$stockRecord['sku'];
+    $name=$stockIndustry==='apparel'?(string)$stockRecord['product_name']:(string)$stockRecord['item_name'];
+    $inventoryItemId=$inventoryBridge->createItem($stockContext,['sku'=>$sku,'name'=>$name,'unit'=>'unit']);
+    $inventoryBridge->moveStock($stockContext,$inventoryItemId,'purchase','5.000',null,'Opening stock for linked vertical record',null,null,'vertical-open-'.$stockIndustry.'-001');
+    $link=$service->linkInventoryItem($stockContext,$stockRecordId,$inventoryItemId);
+    verticalAssert((int)$link['inventory_item_id']===$inventoryItemId&&abs((float)$link['quantity_on_hand']-5.0)<0.001,'Vertical inventory link must expose the ledger balance.');
+    $inventoryBridge->moveStock($stockContext,$inventoryItemId,'consumption','2.000',null,'Linked vertical stock consumption',null,null,'vertical-use-'.$stockIndustry.'-001');
+    $updatedRecord=$service->list($stockContext,10)[0];
+    verticalAssert(abs((float)$updatedRecord['stock_qty']-3.0)<0.001,'Vertical stock_qty projection must follow the shared inventory ledger.');
+    verticalAssert((int)$service->linkInventoryItem($stockContext,$stockRecordId,$inventoryItemId)['inventory_item_id']===$inventoryItemId,'Repeating the same inventory link must be idempotent.');
+}
+$apparelBranchId=(new BranchService())->create($contexts['apparel']->tenantId,'Apparel inventory child','apparel-inventory-child');
+$apparelChildContext=TenantContext::resolve($ownerId,$contexts['apparel']->tenantId,$apparelBranchId,$contexts['apparel']->productId);
+$apparelChildItem=$inventoryBridge->createItem($apparelChildContext,['sku'=>'TSHIRT-M-BLACK','name'=>'Branch-only stock','unit'=>'unit']);
+verticalExpect(DomainException::class,static function()use($service,$contexts,$recordIds,$apparelChildItem):void{
+    $service->linkInventoryItem($contexts['apparel'],$recordIds['apparel'],$apparelChildItem);
+},'Inventory links must reject an item from another branch.');
+
+
 }
 
 // Aggregate trip capacity is enforced across distinct booking records.
