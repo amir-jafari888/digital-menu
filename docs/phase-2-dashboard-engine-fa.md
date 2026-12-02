@@ -42,4 +42,4 @@
 
 تست واحد مستقل: `php tests/Unit/DashboardEngineTest.php`
 
-Workflow `.github/workflows/php-lint.yml` برای Branchهای فاز ۲ فعال شده و تست جدید را اجرا می‌کند. اجرای تست در CI هنوز باید از طریق GitHub Actions تأیید شود؛ صرف ثبت Workflow به معنی موفقیت تست نیست.
+Workflow `.github/workflows/php-lint.yml` برای Branchهای فاز ۲ فعال است. در اجرای موفق GitHub Actions با شناسه `46981238757`، PHP 8.1 lint، تست SaaS Core، تست واحد Dashboard Engine، Migrationها و Integration Testهای MySQL 8.0 و MariaDB 10.11 و اعتبارسنجی نصب تازه همگی موفق شدند. تست مرورگر و ادغام رندر UI هنوز انجام نشده است.
