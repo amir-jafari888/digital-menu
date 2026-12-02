@@ -100,6 +100,54 @@ foreach($products as $industry=>$definition){
     $planIds[$industry]=$planId;
 }
 
+// Aggregate trip capacity is enforced across distinct booking records.
+$travelContext=$contexts['travel-agency'];
+$travelOverflow=$products['travel-agency']['input'];
+$travelOverflow['code']='VERT-TRAVEL-AGGREGATE-OVERFLOW';
+$travelOverflow['passenger_count']=20;
+verticalExpect(DomainException::class,static function()use($service,$travelContext,$travelOverflow):void{
+    $service->create($travelContext,$travelOverflow);
+},'Travel passenger capacity must be enforced across all bookings for the same trip/departure.');
+
+// The same physical hotel room cannot have overlapping active reservations.
+$hotelContext=$contexts['hotel'];
+$hotelOverlap=$products['hotel']['input'];
+$hotelOverlap['code']='VERT-HOTEL-OVERLAP';
+$hotelOverlap['starts_at']='2027-01-16 10:00:00';
+$hotelOverlap['ends_at']='2027-01-18 12:00:00';
+verticalExpect(DomainException::class,static function()use($service,$hotelContext,$hotelOverlap):void{
+    $service->create($hotelContext,$hotelOverlap);
+},'Hotel reservations must reject overlapping stays for the same room.');
+
+// Clinic and veterinary provider calendars reject overlapping appointments.
+$clinicContext=$contexts['clinic'];
+$clinicOverlap=$products['clinic']['input'];
+$clinicOverlap['code']='VERT-CLINIC-OVERLAP';
+$clinicOverlap['starts_at']='2027-01-15 09:10:00';
+$clinicOverlap['duration_minutes']=30;
+verticalExpect(DomainException::class,static function()use($service,$clinicContext,$clinicOverlap):void{
+    $service->create($clinicContext,$clinicOverlap);
+},'Clinic provider appointments must reject overlapping time ranges.');
+
+$veterinaryContext=$contexts['veterinary'];
+$veterinaryOverlap=$products['veterinary']['input'];
+$veterinaryOverlap['code']='VERT-VET-OVERLAP';
+$veterinaryOverlap['starts_at']='2027-01-15 10:10:00';
+verticalExpect(DomainException::class,static function()use($service,$veterinaryContext,$veterinaryOverlap):void{
+    $service->create($veterinaryContext,$veterinaryOverlap);
+},'Veterinary provider appointments must reject overlapping time ranges.');
+
+// A venue inquiry/quote does not reserve a space; the reservation transition does.
+$venueContext=$contexts['event-venue'];
+$service->transition($venueContext,$recordIds['event-venue'],'reserved');
+$venueConflict=$products['event-venue']['input'];
+$venueConflict['code']='VERT-VENUE-CONFLICT';
+$venueId=$service->create($venueContext,$venueConflict);
+$service->transition($venueContext,$venueId,'quoted');
+verticalExpect(DomainException::class,static function()use($service,$venueContext,$venueId):void{
+    $service->transition($venueContext,$venueId,'reserved');
+},'An event space must not be reserved twice for the same event time.');
+
 $gymContext=$contexts['gym'];
 $otherTenant=$tenantService->create($ownerId,'Phase 4 Gym Isolation','phase4-gym-isolation','gym');
 $tenantService->setStatus($otherTenant,'active',$ownerId);
