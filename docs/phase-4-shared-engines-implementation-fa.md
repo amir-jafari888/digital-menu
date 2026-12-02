@@ -181,7 +181,7 @@ CI نهایی کد این برش روی SHA `65c6efef0d31209dccfbbed5f68ee519dc7
 |---|---|
 | PHP syntax lint | موفق روی commit کد `65c6efef0d31209dccfbbed5f68ee519dc7bc259` — Run #353 |
 | MySQL 8 integration | موفق روی commit کد `65c6efef0d31209dccfbbed5f68ee519dc7bc259` — Run #168 |
-| MariaDB 10.11 integration | در حال اجرا/نیازمند نتیجه HEAD نهایی |
+| MariaDB 10.11 integration | **Success** روی commit `546154ff7206fdd05ce6ca1aed18dde4aef00626`؛ همان ماتریس کامل تست موفق شد |
 | Browser E2E | اجرا نشده |
 | Concurrency stress tests | اجرا نشده |
 | Backup/Restore و Security review مستقل | فاز شش |
