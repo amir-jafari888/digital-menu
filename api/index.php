@@ -31,6 +31,15 @@ use App\Models\Menu;
 use App\Models\Product;
 use App\Models\Tenant;
 use App\Services\OrderService;
+use App\Services\CatalogService;
+use App\Services\TenantService;
+use App\Services\AuthorizationService;
+use App\Services\MembershipService;
+use App\Services\BranchService;
+use App\Services\RoleService;
+use App\Services\RegistryService;
+use App\Services\PlanService;
+use App\Services\SubscriptionService;
 
 Security::headers(true);
 Session::start();
