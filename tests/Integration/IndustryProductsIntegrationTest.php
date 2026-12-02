@@ -1,0 +1,167 @@
+<?php
+declare(strict_types=1);
+
+require dirname(__DIR__,2).'/app/bootstrap.php';
+
+use App\Core\Database;
+use App\Core\TenantContext;
+use App\Services\BranchService;
+use App\Services\EducationService;
+use App\Services\HospitalityService;
+use App\Services\InventoryService;
+use App\Services\PlanService;
+use App\Services\RegistryService;
+use App\Services\SalonService;
+use App\Services\SubscriptionService;
+use App\Services\TenantService;
+
+function phase4Assert(bool $condition,string $message):void
+{
+    if(!$condition)throw new RuntimeException($message);
+}
+function phase4Expect(string $exception,callable $callback,string $message):void
+{
+    try{$callback();}catch(Throwable $error){if($error instanceof $exception)return;throw $error;}
+    throw new RuntimeException($message);
+}
+
+$ownerId=(int)Database::scalar("SELECT id FROM users WHERE email='owner@monochi.ir' LIMIT 1");
+phase4Assert($ownerId>0,'Canonical owner fixture is missing.');
+
+$registry=new RegistryService();
+$industryIds=[];
+foreach(['restaurant','cafe','salon','education'] as $slug){
+    $id=(int)Database::scalar('SELECT id FROM industries WHERE slug=?',[$slug]);
+    phase4Assert($id>0,'Missing pilot industry: '.$slug);
+    $industryIds[$slug]=$id;
+    $registry->setStatus('industries',$id,'published');
+}
+
+$moduleIds=[];
+foreach(['inventory-ledger','restaurant-operations','cafe-operations','salon-operations','education-operations'] as $slug){
+    $moduleIds[$slug]=(int)Database::scalar('SELECT id FROM modules WHERE slug=?',[$slug]);
+    phase4Assert($moduleIds[$slug]>0,'Missing phase-four module: '.$slug);
+}
+$registry->setStatus('modules',$moduleIds['inventory-ledger'],'published');
+foreach(['restaurant-operations','cafe-operations','salon-operations','education-operations'] as $slug){
+    $registry->setStatus('modules',$moduleIds[$slug],'published');
+}
+
+$productSlugs=[
+    'restaurant'=>'restaurant-management',
+    'cafe'=>'cafe-management',
+    'salon'=>'salon-management',
+    'education'=>'education-management',
+];
+$productIds=[];
+foreach($productSlugs as $industry=>$slug){
+    $productIds[$industry]=(int)Database::scalar('SELECT id FROM saas_products WHERE slug=?',[$slug]);
+    phase4Assert($productIds[$industry]>0,'Missing pilot product: '.$slug);
+    $registry->setStatus('products',$productIds[$industry],'published');
+}
+
+$tenantService=new TenantService();
+$planService=new PlanService();
+$subscriptionService=new SubscriptionService();
+$tenantIds=[];
+$contexts=[];
+foreach($productIds as $industry=>$productId){
+    $slug='phase-four-'.$industry.'-'.substr(hash('sha256',$industry.'-phase4-ci'),0,8);
+    $tenantId=$tenantService->create($ownerId,'Phase Four '.ucfirst($industry),$slug,$industry);
+    $tenantService->setStatus($tenantId,'active',$ownerId);
+    $tenantIds[$industry]=$tenantId;
+    $planId=$planService->save(null,$productId,'phase-four-'.$industry,'Phase Four '.$industry,'Disposable CI integration plan',1000,10000);
+    $entitlements=match($industry){
+        'restaurant'=>['restaurant.operations.enabled'=>true],
+        'cafe'=>['cafe.operations.enabled'=>true,'inventory.enabled'=>true],
+        'salon'=>['salon.operations.enabled'=>true],
+        'education'=>['education.operations.enabled'=>true],
+    };
+    if($industry==='restaurant')$entitlements['inventory.enabled']=true;
+    $planService->setEntitlements($planId,$entitlements);
+    $planService->setStatus($planId,'published');
+    $subscriptionService->start($tenantId,$planId,'monthly',$ownerId);
+    $contexts[$industry]=TenantContext::resolve($ownerId,$tenantId,0,$productId);
+}
+
+$inventory=new InventoryService();
+$itemId=$inventory->createItem($contexts['restaurant'],[
+    'sku'=>'COFFEE-BEAN','name'=>'Coffee beans','unit'=>'kg','reorder_level'=>'2.000','unit_cost'=>'12.50'
+]);
+$inventory->moveStock($contexts['restaurant'],$itemId,'purchase','10.000','12.50','Opening stock');
+$inventory->moveStock($contexts['restaurant'],$itemId,'consumption','3.000',null,'Recipe usage');
+$items=$inventory->items($contexts['restaurant']);
+$stock=(float)($items[0]['quantity_on_hand']??-1);
+phase4Assert(abs($stock-7.0)<0.001,'Inventory ledger must maintain the correct stock balance.');
+phase4Expect(DomainException::class,static function()use($inventory,$contexts,$itemId):void{
+    $inventory->moveStock($contexts['restaurant'],$itemId,'sale','8.000');
+},'Negative stock must be rejected.');
+$otherRestaurant=$tenantService->create($ownerId,'Phase Four Isolation','phase-four-isolation','restaurant');
+$tenantService->setStatus($otherRestaurant,'active',$ownerId);
+$subscriptionService->start($otherRestaurant,(int)Database::scalar("SELECT id FROM plans WHERE slug='phase-four-restaurant'"),'monthly',$ownerId);
+$otherContext=TenantContext::resolve($ownerId,$otherRestaurant,0,$productIds['restaurant']);
+phase4Expect(DomainException::class,static function()use($inventory,$otherContext,$itemId):void{
+    $inventory->moveStock($otherContext,$itemId,'consumption','1.000');
+},'Inventory item identifiers must not cross tenant boundaries.');
+
+$branchId=(new BranchService())->create($tenantIds['restaurant'],'Branch scoped stock','branch-scoped-stock');
+$branchContext=TenantContext::resolve($ownerId,$tenantIds['restaurant'],$branchId,$productIds['restaurant']);
+$branchItem=$inventory->createItem($branchContext,['sku'=>'BRANCH-ITEM','name'=>'Branch item','unit'=>'unit']);
+phase4Assert(count($inventory->items($contexts['restaurant']))===1,'Branch-specific inventory must not leak into tenant-wide inventory scope.');
+phase4Assert(count($inventory->items($branchContext))===1,'Branch-specific inventory must be visible in its own branch.');
+
+$orderId=Database::insert(
+    "INSERT INTO orders(tenant_id,code,type,status,subtotal,total,note,placed_at)
+     VALUES(?,'P4-KITCHEN-001','dine_in','pending',250000,250000,'CI order',NOW())",
+    [$tenantIds['restaurant']]
+);
+$hospitality=new HospitalityService();
+$ticketId=$hospitality->createTicket($contexts['restaurant'],$orderId);
+phase4Assert($ticketId===$hospitality->createTicket($contexts['restaurant'],$orderId),'Kitchen ticket creation must be idempotent per order.');
+phase4Assert(count($hospitality->queue($contexts['restaurant']))===1,'Kitchen queue must return the created ticket.');
+$hospitality->transition($contexts['restaurant'],$ticketId,'preparing');
+$hospitality->transition($contexts['restaurant'],$ticketId,'ready');
+$hospitality->transition($contexts['restaurant'],$ticketId,'served');
+phase4Assert(count($hospitality->events($contexts['restaurant'],$ticketId))===3,'Kitchen transitions must be audited.');
+phase4Expect(DomainException::class,static function()use($hospitality,$contexts,$ticketId):void{
+    $hospitality->transition($contexts['restaurant'],$ticketId,'preparing');
+},'Kitchen ticket state machine must reject backwards transitions.');
+
+$salon=new SalonService();
+$serviceId=$salon->createService($contexts['salon'],['code'=>'haircut','name'=>'Haircut','duration_minutes'=>45,'price'=>500000]);
+$staffId=$salon->createStaff($contexts['salon'],['display_name'=>'Stylist One','commission_percent'=>'30.00']);
+$starts=(new DateTimeImmutable('+2 days'))->setTime(10,0,0);
+$appointmentInput=[
+    'service_id'=>$serviceId,'staff_id'=>$staffId,'customer_name'=>'Test Customer',
+    'customer_phone'=>'09120000000','starts_at'=>$starts->format('Y-m-d H:i:s'),'note'=>'CI appointment'
+];
+$appointmentId=$salon->bookAppointment($contexts['salon'],$appointmentInput);
+phase4Expect(DomainException::class,static function()use($salon,$contexts,$appointmentInput):void{
+    $salon->bookAppointment($contexts['salon'],$appointmentInput);
+},'Overlapping appointments for one staff member must be rejected.');
+$salon->transitionAppointment($contexts['salon'],$appointmentId,'completed');
+$commissions=$salon->commissions($contexts['salon']);
+phase4Assert(count($commissions)===1&&(int)$commissions[0]['commission_amount']===150000,'Completed salon appointments must create the expected commission.');
+$salon->transitionAppointment($contexts['salon'],$appointmentId,'completed');
+phase4Assert(count($salon->commissions($contexts['salon']))===1,'Completing an appointment twice must not duplicate commission.');
+
+$education=new EducationService();
+$studentId=$education->createStudent($contexts['education'],['student_code'=>'STU-001','full_name'=>'Student One','phone'=>'09121111111']);
+$courseId=$education->createCourse($contexts['education'],['code'=>'php-basics','title'=>'PHP Basics','duration_weeks'=>4,'price'=>2000000]);
+$education->setCourseStatus($contexts['education'],$courseId,'published');
+$classStart=(new DateTimeImmutable('+3 days'))->setTime(9,0,0);
+$classEnd=$classStart->modify('+14 days');
+$classId=$education->createClass($contexts['education'],[
+    'course_id'=>$courseId,'title'=>'PHP Basics - Group A','instructor_name'=>'Instructor',
+    'starts_at'=>$classStart->format('Y-m-d H:i:s'),'ends_at'=>$classEnd->format('Y-m-d H:i:s'),'capacity'=>1
+]);
+$education->enroll($contexts['education'],$classId,$studentId);
+$secondStudent=$education->createStudent($contexts['education'],['student_code'=>'STU-002','full_name'=>'Student Two']);
+phase4Expect(DomainException::class,static function()use($education,$contexts,$classId,$secondStudent):void{
+    $education->enroll($contexts['education'],$classId,$secondStudent);
+},'Class capacity must be enforced under a row lock.');
+$education->markAttendance($contexts['education'],$classId,$studentId,$classStart->format('Y-m-d'),'present','First session');
+$attendance=$education->attendance($contexts['education'],$classId,$classStart->format('Y-m-d'));
+phase4Assert(count($attendance)===1&&$attendance[0]['status']==='present','Attendance must be recorded and readable within the class scope.');
+
+echo "Industry Products integration tests passed.\n";
