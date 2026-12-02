@@ -137,7 +137,7 @@ if($ownsTransaction)$pdo->commit();return $id;
     public function transitionBooking(TenantContext $context,int $bookingId,string $next,string $reason=''): void
     {
         $this->authorize($context,'bookings.manage');
-        $allowed=['pending'=>['confirmed','canceled'],'confirmed'=>['canceled','no_show','completed'],'canceled'=>[],'no_show'=>[],'completed'=>[]];
+        $allowed=['pending'=>['confirmed','canceled','no_show'],'confirmed'=>['canceled','no_show','completed'],'canceled'=>[],'no_show'=>[],'completed'=>[]];
         $pdo=Database::pdo();$ownsTransaction=!$pdo->inTransaction();if($ownsTransaction)$pdo->beginTransaction();
         try{
             $booking=Database::one('SELECT id,status FROM bookings WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? FOR UPDATE',[$bookingId,$context->tenantId,$context->productId,$context->branchId]);
