@@ -10,7 +10,7 @@
 - چهار برش دامنه‌ای اولیه: رستوران، کافه، سالن زیبایی و آموزشگاه.
 - زیرساخت‌های پیاده‌شده در این برش: Inventory Ledger، Kitchen Tickets، Salon Appointments/Commissions، Education Students/Courses/Classes/Enrollments/Attendance.
 - ۱۷ صنف باقی‌مانده اکنون هرکدام یک جدول دامنه‌ای مستقل، ماژول/مجوز/Entitlement، API فهرست/ایجاد/انتقال وضعیت و تست Integration دارند؛ این‌ها جریان اولیه‌اند و هنوز پذیرش کامل محصول نیستند.
-- روی HEAD فعلی `b11a155e5bcd1249eb9b305982056881b4fc78db`، اجرای Phase 4 workflow شماره 14 با موفقیت روی MySQL 8 و MariaDB 10.11 تمام شد؛ Migration 004، تست‌های هر ۱۷ صنف، resumability و نصب canonical دوباره موفق بودند. اجرای PHP syntax workflow شماره 197 نیز موفق است.
+- کد و تست‌ها روی commit `689eb9b3a3d85c840006c65951199938a2bc8b1d` با موفقیت اعتبارسنجی شدند: Phase 4 workflow شماره 16 و PHP syntax workflow شماره 199؛ هر دو ماتریس MySQL 8 و MariaDB 10.11 موفق شدند. این اجرا تست Permission/Entitlement، هر ۱۷ گردش‌کار، resumability و نصب canonical دوباره را پوشش می‌دهد. commitهای بعدی فقط مستندات را تغییر داده‌اند.
 
 ## ۱۷ محصول باقی‌مانده و دامنه عملیاتی پیشنهادی
 
