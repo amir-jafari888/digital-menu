@@ -46,6 +46,7 @@ use App\Services\InventoryEngineService;
 use App\Services\ResourceBookingService;
 use App\Services\CustomerCRMService;
 use App\Services\StaffWorkforceService;
+use App\Services\NotificationService;
 use App\Services\HospitalityService;
 use App\Services\RestaurantService;
 use App\Services\SalonService;
@@ -466,6 +467,36 @@ $router->post('/tenant/products/{productId}/staff-assignments/{assignmentId}/tra
     try { (new StaffWorkforceService())->transitionAssignment($context,(int)$params['assignmentId'],Request::string('status'),Request::string('reason')); Response::ok(['updated'=>true]); }
     catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
     catch (DomainException $e) { Response::error($e->getMessage(),409); }
+});
+
+// Consent-gated Notification Engine. Provider delivery is delegated to a configured worker adapter.
+$router->get('/tenant/products/{productId}/notifications', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try { Response::ok(['notifications'=>(new NotificationService())->list($context,(int)Request::query('limit','50'))]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/notification-templates', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { $id=(new NotificationService())->createTemplate($context,Request::all()); Response::ok(['template_id'=>$id],201); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+    catch (PDOException $e) { Response::error('کلید قالب اعلان تکراری است.',409); }
+});
+$router->post('/tenant/products/{productId}/notifications', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    $payload=Request::input('payload',[]);
+    if(!is_array($payload))Response::error('محتوای اعلان معتبر نیست.',422);
+    try {
+        $id=(new NotificationService())->enqueue($context,Request::int('customer_id'),Request::string('template_key'),$payload,Request::string('idempotency_key'));
+        Response::ok(['notification_id'=>$id,'queued'=>true],201);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('کلید اعلان تکراری یا داده نامعتبر است.',409); }
 });
 
 // Restaurant dining tables (branch-aware)
