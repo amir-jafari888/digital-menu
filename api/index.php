@@ -356,6 +356,37 @@ $router->post('/platform/tenants/{id}/status', static function (array $params): 
     catch(InvalidArgumentException $e){Response::error($e->getMessage(),422);}
     Response::ok(['updated'=>true]);
 });
+$router->get('/platform/industries', static function (): void {
+    if (!Auth::check() || !Auth::isSuperAdmin()) Response::error('دسترسی مدیر پلتفرم لازم است.', 403);
+    Response::ok(['industries' => (new CatalogService())->industries(false)]);
+});
+
+$router->get('/platform/products', static function (): void {
+    if (!Auth::check() || !Auth::isSuperAdmin()) Response::error('دسترسی مدیر پلتفرم لازم است.', 403);
+    $industry = Request::query('industry');
+    Response::ok(['products' => (new CatalogService())->products($industry !== '' ? $industry : null, false)]);
+});
+
+$router->get('/platform/modules', static function (): void {
+    if (!Auth::check() || !Auth::isSuperAdmin()) Response::error('دسترسی مدیر پلتفرم لازم است.', 403);
+    Response::ok(['modules' => Database::all(
+        'SELECT id,slug,name,version,status,manifest_json,created_at,updated_at FROM modules ORDER BY slug'
+    )]);
+});
+
+$router->get('/platform/modules/{id}/versions', static function (array $params): void {
+    if (!Auth::check() || !Auth::isSuperAdmin()) Response::error('دسترسی مدیر پلتفرم لازم است.', 403);
+    $moduleId = (int) $params['id'];
+    if (!Database::scalar('SELECT id FROM modules WHERE id=?', [$moduleId])) {
+        Response::error('ماژول پیدا نشد.', 404);
+    }
+    Response::ok(['versions' => Database::all(
+        'SELECT version,core_constraint,status,manifest_checksum,created_at
+         FROM module_versions WHERE module_id=? ORDER BY created_at DESC,id DESC',
+        [$moduleId]
+    )]);
+});
+
 $router->post('/platform/industries', static function (): void {
     if (!Auth::check() || !Auth::isSuperAdmin()) Response::error('دسترسی مدیر پلتفرم لازم است.',403);
     Csrf::assert();
