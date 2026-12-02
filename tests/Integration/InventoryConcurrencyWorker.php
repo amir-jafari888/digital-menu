@@ -24,6 +24,18 @@ try {
         (new InventoryService())->moveStock($context,(int)$targetId,'consumption','1.000',null,'Concurrent inventory integration test','concurrency_test',(int)$targetId,$workerKey);
         exit(0);
     }
+    if($action==='purchase-receipt') {
+        (new \\App\\Services\\InventoryEngineService())->receivePurchaseReceipt($context,(int)$targetId);
+        exit(0);
+    }
+    if($action==='ship-transfer') {
+        (new \\App\\Services\\InventoryEngineService())->shipTransfer($context,(int)$targetId);
+        exit(0);
+    }
+    if($action==='receive-transfer') {
+        (new \\App\\Services\\InventoryEngineService())->receiveTransfer($context,(int)$targetId);
+        exit(0);
+    }
     if($action==='booking') {
         $startsAt=(string)($argv[9]??'');
         $endsAt=(string)($argv[10]??'');
