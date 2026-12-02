@@ -403,6 +403,8 @@ $summaryFrom=$bookingStart->modify('-1 hour')->format('Y-m-d H:i:s');
 $summaryTo=$bookingStart->modify('+4 days')->format('Y-m-d H:i:s');
 $operationalSummary=$workflowEngine->operationalSummary($contexts['salon'],$summaryFrom,$summaryTo);
 phase4Assert(array_sum($operationalSummary['bookings_by_status'])>=1&&$operationalSummary['financial_metrics']===null,'Operational reporting must be scoped and must not invent financial metrics.');
+$automaticEvent=Database::one("SELECT id,payload_json FROM domain_event_outbox WHERE tenant_id=? AND product_id=? AND branch_id=0 AND event_key='workflow.transitioned' AND aggregate_type='booking' AND aggregate_id=? ORDER BY id LIMIT 1",[$tenantIds['salon'],$productIds['salon'],$bookingId]);
+phase4Assert((int)($automaticEvent['id']??0)>0,'Every committed workflow transition must atomically enqueue a domain event.');
 $domainEventId=$workflowEngine->enqueueDomainEvent($contexts['salon'],'booking.created','booking',$bookingId,'booking-event-key-0001',['status'=>'pending']);
 phase4Assert($domainEventId===$workflowEngine->enqueueDomainEvent($contexts['salon'],'booking.created','booking',$bookingId,'booking-event-key-0001',['status'=>'pending']),'Domain event outbox must be idempotent for the same payload.');
 phase4Expect(DomainException::class,static function()use($workflowEngine,$contexts,$bookingId):void{
@@ -411,10 +413,17 @@ phase4Expect(DomainException::class,static function()use($workflowEngine,$contex
 phase4Expect(DomainException::class,static function()use($workflowEngine,$otherContext,$bookingId):void{
     $workflowEngine->enqueueDomainEvent($otherContext,'booking.created','booking',$bookingId,'booking-event-key-0002',['status'=>'pending']);
 },'Domain events must not cross tenant and product boundaries.');
-$claimedDomainEvent=$workflowEngine->claimDomainEvent($contexts['salon']);
-phase4Assert((int)($claimedDomainEvent['id']??0)===$domainEventId,'Domain event publisher must claim the scoped pending event.');
-$workflowEngine->markDomainEventPublished($contexts['salon'],$domainEventId);
-phase4Assert((string)Database::scalar('SELECT status FROM domain_event_outbox WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=0',[$domainEventId,$tenantIds['salon'],$productIds['salon']])==='published','Published domain events must leave the pending queue exactly once.');
+$publishedAutomatic=false;$deadManual=false;
+for($eventAttempt=0;$eventAttempt<50;$eventAttempt++){
+    $claimedDomainEvent=$workflowEngine->claimDomainEvent($contexts['salon']);
+    if(!$claimedDomainEvent)break;
+    $claimedId=(int)$claimedDomainEvent['id'];
+    if($claimedId===$domainEventId){$workflowEngine->markDomainEventFailed($contexts['salon'],$claimedId,'CI permanent handler failure',1);$deadManual=true;break;}
+    $workflowEngine->markDomainEventPublished($contexts['salon'],$claimedId);
+    if($claimedId===(int)$automaticEvent['id'])$publishedAutomatic=true;
+}
+phase4Assert($publishedAutomatic,'The event publisher must claim and publish automatically emitted workflow events.');
+phase4Assert($deadManual&&(string)Database::scalar('SELECT status FROM domain_event_outbox WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=0',[$domainEventId,$tenantIds['salon'],$productIds['salon']])==='dead','Failed domain event delivery must reach the dead state at its retry limit.');
 
 $scheduledResourceId=$resourceEngine->createResource($contexts['salon'],[
     'resource_type'=>'staff-calendar','code'=>'STAFF-CALENDAR-01','name'=>'Scheduled staff calendar','capacity_units'=>1,'availability_mode'=>'scheduled'
