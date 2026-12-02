@@ -392,6 +392,7 @@ final class RegistryService
             }
         }
 
+        $errors = [];
         foreach (Database::all(
             "SELECT im.module_id,im.requirement,m.slug,m.version,m.status,m.manifest_json
              FROM industry_modules im JOIN modules m ON m.id=im.module_id
@@ -415,7 +416,6 @@ final class RegistryService
             }
         }
 
-        $errors = [];
         if ($selected === []) {
             $errors[] = 'Product must include at least one enabled module.';
         }
