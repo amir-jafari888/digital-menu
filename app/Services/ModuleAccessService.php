@@ -37,14 +37,16 @@ final class ModuleAccessService
             throw new \DomainException('Module is not enabled for this product.');
         }
 
-        $entitlements = Database::all(
-            'SELECT feature_key,is_required FROM module_entitlements WHERE module_id=?',
-            [(int) $module['module_id']]
-        );
         $entitlementService = new EntitlementService();
-        foreach ($entitlements as $entitlement) {
-            if ((int) $entitlement['is_required'] === 1) {
-                $entitlementService->require($context, (string) $entitlement['feature_key']);
+        foreach ($composition['modules'] as $resolvedModule) {
+            $entitlements = Database::all(
+                'SELECT feature_key,is_required FROM module_entitlements WHERE module_id=?',
+                [(int) $resolvedModule['module_id']]
+            );
+            foreach ($entitlements as $entitlement) {
+                if ((int) $entitlement['is_required'] === 1) {
+                    $entitlementService->require($context, (string) $entitlement['feature_key']);
+                }
             }
         }
     }
