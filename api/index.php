@@ -261,6 +261,48 @@ $router->post('/tenant/products/{productId}/inventory/transfers/{transferId}/rec
     catch (DomainException $e) { Response::error($e->getMessage(),409); }
 });
 
+// Inventory suppliers and receiving workflow.
+$router->get('/tenant/products/{productId}/inventory/suppliers', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try { Response::ok(['suppliers'=>(new InventoryEngineService())->suppliers($context)]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/inventory/suppliers', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { $id=(new InventoryEngineService())->createSupplier($context,Request::all()); Response::ok(['supplier_id'=>$id],201); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/inventory/purchase-receipts', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try {
+        $supplier=Request::input('supplier_id');
+        $id=(new InventoryEngineService())->createPurchaseReceipt($context,Request::int('warehouse_id'),$supplier!==null?(int)$supplier:null,Request::string('code'),Request::string('idempotency_key'),Request::input('lines',[]),Request::string('note'));
+        Response::ok(['receipt_id'=>$id],201);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('کد رسید خرید یا کلید تکراری است.',409); }
+});
+$router->post('/tenant/products/{productId}/inventory/purchase-receipts/{receiptId}/receive', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { (new InventoryEngineService())->receivePurchaseReceipt($context,(int)$params['receiptId']); Response::ok(['received'=>true]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+});
+$router->post('/tenant/products/{productId}/inventory/purchase-receipts/{receiptId}/cancel', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { (new InventoryEngineService())->cancelPurchaseReceipt($context,(int)$params['receiptId']); Response::ok(['canceled'=>true]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+});
+
 // Shared Resource & Booking Engine.
 $router->get('/tenant/products/{productId}/resources', static function (array $params): void {
     if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
