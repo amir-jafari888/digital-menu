@@ -46,7 +46,7 @@ final class InventoryEngineService
             $expired=$this->expireDueReservationsInTransaction($context,$limit);
             $pdo->commit();
             return $expired;
-        } catch (\\Throwable $e) {
+        } catch (\Throwable $e) {
             if($pdo->inTransaction())$pdo->rollBack();
             throw $e;
         }
