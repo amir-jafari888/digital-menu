@@ -178,6 +178,7 @@ jobs:
           test "$(query "SELECT COUNT(*) FROM education_students")" -eq 0
           test "$(query "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='digital_menu_canonical' AND table_name='orders' AND column_name='branch_id'")" -eq 1
           test "$(query "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='digital_menu_canonical' AND table_name='dining_tables' AND column_name='branch_id'")" -eq 1
+          test "$(query "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='digital_menu_canonical' AND table_name='salon_commissions' AND column_name='branch_id'")" -eq 1
           test "$(query "SELECT COUNT(*) FROM tenant_module_settings")" -eq 0
           test "$(query "SELECT COUNT(*) FROM module_versions")" -eq 5
           test "$(query "SELECT COUNT(*) FROM tenant_memberships")" -eq 2
