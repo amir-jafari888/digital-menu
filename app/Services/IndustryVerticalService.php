@@ -169,6 +169,45 @@ final class IndustryVerticalService
         }
     }
 
+
+    public function linkInventoryItem(TenantContext $context,int $recordId,int $inventoryItemId): array
+    {
+        $definition=$this->definition($context);
+        if(!in_array($definition['industry'],['apparel','pet-shop'],true))throw new \DomainException('Inventory links are currently supported only for apparel variants and pet-shop catalog items.');
+        $this->authorize($context,$definition,'manage');
+        (new ModuleAccessService())->requirePermission($context,'inventory-ledger','inventory.manage');
+        $this->assertScopedRecord($context,$definition,$recordId);
+        $nameColumn=$definition['industry']==='apparel'?'product_name':'item_name';
+        $pdo=Database::pdo();$pdo->beginTransaction();
+        try{
+            $record=Database::one('SELECT id,sku,'.$nameColumn.' AS item_name FROM '.$definition['table'].' WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? FOR UPDATE',[$recordId,$context->tenantId,$context->productId,$context->branchId]);
+            $item=Database::one('SELECT id,sku,quantity_on_hand FROM inventory_items WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND is_active=1 FOR UPDATE',[$inventoryItemId,$context->tenantId,$context->productId,$context->branchId]);
+            if(!$record||!$item)throw new \DomainException('Vertical record or inventory item not found in the current scope.');
+            if(strtoupper((string)$record['sku'])!==strtoupper((string)$item['sku']))throw new \DomainException('Vertical SKU and inventory SKU must match before linking.');
+            $existing=Database::one('SELECT id,inventory_item_id FROM industry_inventory_links WHERE tenant_id=? AND product_id=? AND branch_id=? AND industry_slug=? AND record_id=? FOR UPDATE',[$context->tenantId,$context->productId,$context->branchId,$definition['industry'],$recordId]);
+            if($existing){
+                if((int)$existing['inventory_item_id']!==$inventoryItemId)throw new \DomainException('This vertical record is already linked to another inventory item.');
+                $pdo->commit();return $this->inventoryLink($context,$recordId)??[];
+            }
+            if(Database::scalar('SELECT id FROM industry_inventory_links WHERE inventory_item_id=?',[$inventoryItemId]))throw new \DomainException('Inventory item is already linked to another vertical record.');
+            Database::insert('INSERT INTO industry_inventory_links(tenant_id,product_id,branch_id,industry_slug,record_id,inventory_item_id,created_by) VALUES(?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,$definition['industry'],$recordId,$inventoryItemId,$context->userId]);
+            Database::run('UPDATE '.$definition['table'].' SET stock_qty=? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$item['quantity_on_hand'],$recordId,$context->tenantId,$context->productId,$context->branchId]);
+            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'industry.inventory.linked',$definition['table'],$recordId,json_encode(['inventory_item_id'=>$inventoryItemId,'branch_id'=>$context->branchId],JSON_THROW_ON_ERROR)]);
+            $pdo->commit();
+            return $this->inventoryLink($context,$recordId)??[];
+        }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+    }
+
+    public function inventoryLink(TenantContext $context,int $recordId): ?array
+    {
+        $definition=$this->definition($context);
+        if(!in_array($definition['industry'],['apparel','pet-shop'],true))throw new \DomainException('Inventory links are currently supported only for apparel variants and pet-shop catalog items.');
+        $this->authorize($context,$definition,'view');
+        (new ModuleAccessService())->requirePermission($context,'inventory-ledger','inventory.view');
+        $this->assertScopedRecord($context,$definition,$recordId);
+        return Database::one('SELECT l.id AS link_id,l.inventory_item_id,i.sku,i.name,i.unit,i.quantity_on_hand,i.reserved_quantity,i.reorder_level,i.warehouse_id FROM industry_inventory_links l JOIN inventory_items i ON i.id=l.inventory_item_id AND i.tenant_id=l.tenant_id AND i.product_id=l.product_id AND i.branch_id=l.branch_id WHERE l.tenant_id=? AND l.product_id=? AND l.branch_id=? AND l.industry_slug=? AND l.record_id=?',[$context->tenantId,$context->productId,$context->branchId,$definition['industry'],$recordId]);
+    }
+
     public function operationalLinks(TenantContext $context,int $recordId): array
     {
         $definition=$this->definition($context);
