@@ -475,6 +475,12 @@ phase4Assert($blockedAvailability['available']===false,'Resource blackouts must 
 phase4Assert($secondBookingId>0,'Canceled bookings must release resource capacity.');
 $workflowEngine=new WorkflowReportingService();
 $bookingHistory=$workflowEngine->history($contexts['salon'],'booking',$bookingId);
+
+$historyPageOne=$workflowEngine->historyPage($contexts['salon'],'booking',$bookingId,1);
+phase4Assert(count($historyPageOne['events'])===1&&$historyPageOne['has_more']===true&&is_int($historyPageOne['next_cursor']),'Workflow history pagination must return a stable next cursor.');
+$historyPageTwo=$workflowEngine->historyPage($contexts['salon'],'booking',$bookingId,1,$historyPageOne['next_cursor']);
+phase4Assert(count($historyPageTwo['events'])===1&&(int)$historyPageTwo['events'][0]['id']!==(int)$historyPageOne['events'][0]['id'],'Workflow history cursor must not repeat an event.');
+
 phase4Assert(count($bookingHistory)>=2,'Booking creation and cancellation must be present in shared workflow history.');
 $summaryFrom=$bookingStart->modify('-1 hour')->format('Y-m-d H:i:s');
 $summaryTo=$bookingStart->modify('+4 days')->format('Y-m-d H:i:s');
