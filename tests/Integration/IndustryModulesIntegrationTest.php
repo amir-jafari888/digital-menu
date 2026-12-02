@@ -152,7 +152,14 @@ $coreMismatch = $registry->validateProductComposition($salonProductId);
 phase3Assert($coreMismatch['valid'] === false, 'Module incompatible with Core must be rejected.');
 Database::run('DELETE FROM product_modules WHERE product_id=? AND module_id=?', [$salonProductId, $coreModuleId]);
 
-$tenantId = (new TenantService())->create($ownerId, 'Phase Three Salon', 'phase-three-salon', 'salon');
+$registry->setStatus('modules', $calendarModuleId, 'published');
+$registry->setStatus('modules', $salonModuleId, 'published');
+$registry->setStatus('industries', $salonIndustryId, 'published');
+$registry->setStatus('products', $salonProductId, 'published');
+
+$tenantService = new TenantService();
+$tenantId = $tenantService->create($ownerId, 'Phase Three Salon', 'phase-three-salon', 'salon');
+$tenantService->setStatus($tenantId, 'active', $ownerId);
 $context = TenantContext::resolve($ownerId, $tenantId, 0, $salonProductId);
 $planId = (new PlanService())->save(null, $salonProductId, 'phase-three-salon-plan', 'Phase Three Salon Plan', 'CI only', 1000, 10000);
 (new PlanService())->setEntitlements($planId, ['salon.appointments.enabled' => true]);
