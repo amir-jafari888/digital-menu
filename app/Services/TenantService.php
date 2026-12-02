@@ -6,6 +6,7 @@ final class TenantService {
     public function create(int $ownerUserId,string $name,string $slug,string $industrySlug): int {
         $name=trim($name); $slug=strtolower(trim($slug));
         if ($ownerUserId<1||$name===''||mb_strlen($name)>120||!preg_match('/^[a-z0-9][a-z0-9-]{1,58}[a-z0-9]$/',$slug)) throw new \InvalidArgumentException('Invalid tenant identity.');
+        if (!Database::scalar(\"SELECT id FROM users WHERE id=? AND status='active' AND role<>'super_admin'\", [$ownerUserId])) throw new \\DomainException('Active non-platform owner account required.');
         $industry=Database::one("SELECT id FROM industries WHERE slug=? AND status<>'disabled' LIMIT 1",[$industrySlug]);
         if (!$industry) throw new \DomainException('Industry unavailable.');
         $pdo=Database::pdo(); $pdo->beginTransaction();

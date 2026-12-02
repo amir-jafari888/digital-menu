@@ -199,7 +199,7 @@ final class Auth
                 "SELECT DISTINCT r.slug FROM tenant_memberships tm
                  JOIN membership_roles mr ON mr.membership_id = tm.id
                  JOIN roles r ON r.id = mr.role_id
-                 WHERE tm.user_id = ? AND tm.tenant_id = ? AND tm.status = 'active' AND r.status = 'active'
+                 WHERE tm.user_id = ? AND tm.tenant_id = ? AND tm.status = 'active' AND r.status = 'active' AND r.slug <> 'platform_admin'
                  ORDER BY r.id ASC",
                 [self::id(), $tenantId]
             );

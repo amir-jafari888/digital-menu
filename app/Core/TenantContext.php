@@ -14,12 +14,11 @@ final class TenantContext {
         }
     }
     public static function resolve(int $userId,int $tenantId,int $branchId=0,int $productId=0): self {
-        $m=Database::one("SELECT id FROM tenant_memberships WHERE user_id=? AND tenant_id=? AND status='active' LIMIT 1",[$userId,$tenantId]);
+        $m=Database::one("SELECT id,branch_scope_mode FROM tenant_memberships WHERE user_id=? AND tenant_id=? AND status='active' LIMIT 1",[$userId,$tenantId]);
         if(!$m)throw new \DomainException('Active tenant membership required.');
         if($branchId>0){
             $b=Database::one("SELECT id FROM branches WHERE id=? AND tenant_id=? AND status='active' LIMIT 1",[$branchId,$tenantId]);
             if(!$b)throw new \DomainException('Branch is outside tenant.');
-            $scoped=(int)Database::scalar('SELECT COUNT(*) FROM membership_branch_scopes WHERE membership_id=?',[(int)$m['id']]);
             if($scoped>0&&!(int)Database::scalar('SELECT COUNT(*) FROM membership_branch_scopes WHERE membership_id=? AND branch_id=?',[(int)$m['id'],$branchId]))throw new \DomainException('Branch scope denied.');
         }
         if($productId>0){

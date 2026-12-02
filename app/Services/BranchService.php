@@ -17,7 +17,12 @@ final class BranchService {
             if(count($found)!==count($ids))throw new \DomainException('Branch outside tenant.');
         }
         $pdo=Database::pdo();$pdo->beginTransaction();
-        try{Database::run('DELETE FROM membership_branch_scopes WHERE membership_id=?',[$membershipId]);foreach($ids as $id)Database::run('INSERT INTO membership_branch_scopes (membership_id,branch_id) VALUES (?,?)',[$membershipId,$id]);$pdo->commit();}
+        try{Database::run(\"UPDATE tenant_memberships SET branch_scope_mode='selected' WHERE id=? AND tenant_id=?\",[$membershipId,$tenantId]);Database::run('DELETE FROM membership_branch_scopes WHERE membership_id=?',[$membershipId]);foreach($ids as $id)Database::run('INSERT INTO membership_branch_scopes (membership_id,branch_id) VALUES (?,?)',[$membershipId,$id]);$pdo->commit();}
         catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+    }
+    public function grantAll(int $tenantId,int $membershipId):void {
+        $n=Database::run("UPDATE tenant_memberships SET branch_scope_mode='all' WHERE id=? AND tenant_id=? AND status='active'",[$membershipId,$tenantId])->rowCount();
+        if($n!==1 && !Database::scalar("SELECT id FROM tenant_memberships WHERE id=? AND tenant_id=? AND status='active'",[$membershipId,$tenantId]))throw new \\DomainException('Active membership not found.');
+        Database::run('DELETE FROM membership_branch_scopes WHERE membership_id=?',[$membershipId]);
     }
 }
