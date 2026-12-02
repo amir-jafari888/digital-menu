@@ -168,9 +168,9 @@ final class SalonService
                 $commission=(int)round($gross*$rate/100);
                 Database::run(
                     "INSERT IGNORE INTO salon_commissions
-                        (tenant_id,product_id,appointment_id,staff_id,gross_amount,commission_percent,commission_amount,status)
-                     VALUES(?,?,?,?,?,?,?,'pending')",
-                    [$context->tenantId,$context->productId,$appointmentId,(int)$appointment['staff_id'],$gross,$rate,$commission]
+                        (tenant_id,product_id,branch_id,appointment_id,staff_id,gross_amount,commission_percent,commission_amount,status)
+                     VALUES(?,?,?,?,?,?,?,?,'pending')",
+                    [$context->tenantId,$context->productId,$context->branchId,$appointmentId,(int)$appointment['staff_id'],$gross,$rate,$commission]
                 );
             }
             Database::run(
@@ -193,8 +193,8 @@ final class SalonService
             'SELECT c.id,c.appointment_id,c.staff_id,s.display_name AS staff_name,c.gross_amount,
                     c.commission_percent,c.commission_amount,c.status,c.created_at
              FROM salon_commissions c JOIN salon_staff s ON s.id=c.staff_id AND s.tenant_id=c.tenant_id AND s.product_id=c.product_id
-             WHERE c.tenant_id=? AND c.product_id=? ORDER BY c.id DESC LIMIT '.$limit,
-            [$context->tenantId,$context->productId]
+             WHERE c.tenant_id=? AND c.product_id=? AND c.branch_id=? ORDER BY c.id DESC LIMIT '.$limit,
+            [$context->tenantId,$context->productId,$context->branchId]
         );
     }
 
