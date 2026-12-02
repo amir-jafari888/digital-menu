@@ -63,7 +63,7 @@
           "id": "today-appointments",
           "type": "stat",
           "title": "نوبت‌های امروز",
-          "permission": "appointments.view"
+          "permission": "salon.appointments.view"
         },
         {
           "id": "today-revenue",
@@ -95,7 +95,7 @@
           "id": "appointments-table",
           "type": "table",
           "title": "فهرست نوبت‌ها",
-          "permission": "appointments.view"
+          "permission": "salon.appointments.view"
         }
       ]
     }
