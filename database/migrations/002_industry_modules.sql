@@ -4,7 +4,7 @@
 SET @menuchi_ddl = IF(
     (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='product_modules' AND column_name='version_constraint')=0,
     'ALTER TABLE product_modules ADD COLUMN version_constraint VARCHAR(80) NOT NULL DEFAULT ''*''',
-    'SELECT 1'
+    'DO 0'
 );
 PREPARE menuchi_stmt FROM @menuchi_ddl;
 EXECUTE menuchi_stmt;
@@ -13,7 +13,7 @@ DEALLOCATE PREPARE menuchi_stmt;
 SET @menuchi_ddl = IF(
     (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='product_modules' AND column_name='is_enabled')=0,
     'ALTER TABLE product_modules ADD COLUMN is_enabled TINYINT(1) NOT NULL DEFAULT 1',
-    'SELECT 1'
+    'DO 0'
 );
 PREPARE menuchi_stmt FROM @menuchi_ddl;
 EXECUTE menuchi_stmt;
@@ -22,7 +22,7 @@ DEALLOCATE PREPARE menuchi_stmt;
 SET @menuchi_ddl = IF(
     (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='product_modules' AND column_name='config_json')=0,
     'ALTER TABLE product_modules ADD COLUMN config_json JSON NULL',
-    'SELECT 1'
+    'DO 0'
 );
 PREPARE menuchi_stmt FROM @menuchi_ddl;
 EXECUTE menuchi_stmt;
