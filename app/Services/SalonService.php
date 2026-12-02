@@ -197,7 +197,8 @@ final class SalonService
                  VALUES(?,?,'salon.appointment.transition','salon_appointment',?,?)",
                 [$context->tenantId,$context->userId,$appointmentId,json_encode(['from'=>$current,'to'=>$nextStatus],JSON_THROW_ON_ERROR)]
             );
-            $pdo->commit();
+                        (new WorkflowReportingService())->recordTransition($context,'salon_appointment',$appointmentId,'status.changed',$current,$nextStatus,'');
+$pdo->commit();
         }catch(\Throwable $error){
             if($pdo->inTransaction())$pdo->rollBack();
             throw $error;
