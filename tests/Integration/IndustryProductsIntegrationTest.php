@@ -141,12 +141,23 @@ phase4Assert(count($inventory->items($contexts['restaurant']))===1,'Branch-speci
 phase4Assert(count($inventory->items($branchContext))===1,'Branch-specific inventory must be visible in its own branch.');
 
 $inventoryEngine=new InventoryEngineService();
+$unitItem=$inventory->createItem($contexts['restaurant'],['sku'=>'UNIT-CONVERT','name'=>'Unit conversion item','unit'=>'kg']);
+$inventoryEngine->setUnitConversion($contexts['restaurant'],$unitItem,'g','kg','0.001');
+$inventory->moveStock($contexts['restaurant'],$unitItem,'purchase','1000',null,'Gram receipt',null,null,'unit-conv-key-0001','g');
+$unitBalance=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$unitItem]);
+phase4Assert(abs($unitBalance-1.0)<0.001,'Inventory movement quantities must normalize into the item base unit.');
+phase4Assert($inventory->reconcileItem($contexts['restaurant'],$unitItem)['balanced']===true,'Inventory ledger reconciliation must match the cached balance.');
 $mainWarehouses=$inventoryEngine->warehouses($contexts['restaurant']);
 $branchWarehouses=$inventoryEngine->warehouses($branchContext);
 phase4Assert(count($mainWarehouses)===1&&count($branchWarehouses)===1,'Each branch must have its own default warehouse.');
 $reservationId=$inventoryEngine->reserve($contexts['restaurant'],(int)$mainWarehouses[0]['id'],'test_order',9001,'reservation-key-0001',[
     ['item_id'=>$itemId,'quantity'=>'2.000'],
 ]);
+phase4Expect(DomainException::class,static function()use($inventoryEngine,$contexts,$mainWarehouses,$itemId):void{
+    $inventoryEngine->reserve($contexts['restaurant'],(int)$mainWarehouses[0]['id'],'test_order',9001,'reservation-key-0001',[
+        ['item_id'=>$itemId,'quantity'=>'1.000'],
+    ]);
+},'Reservation idempotency must reject a replay with changed line quantities.');
 phase4Expect(DomainException::class,static function()use($inventory,$contexts,$itemId):void{
     $inventory->moveStock($contexts['restaurant'],$itemId,'sale','6.000');
 },'Direct stock movements must not consume quantities reserved by open reservations.');
@@ -165,6 +176,11 @@ phase4Assert(abs($stockAfterReservation-6.0)<0.001,'Consuming a reservation must
 $transferId=$inventoryEngine->createTransfer($contexts['restaurant'],$branchId,(int)$mainWarehouses[0]['id'],(int)$branchWarehouses[0]['id'],'P4-TRANSFER-001','transfer-key-0001',[
     ['item_id'=>$itemId,'quantity'=>'2.000'],
 ]);
+phase4Expect(DomainException::class,static function()use($inventoryEngine,$contexts,$branchId,$mainWarehouses,$branchWarehouses,$itemId):void{
+    $inventoryEngine->createTransfer($contexts['restaurant'],$branchId,(int)$mainWarehouses[0]['id'],(int)$branchWarehouses[0]['id'],'P4-TRANSFER-001','transfer-key-0001',[
+        ['item_id'=>$itemId,'quantity'=>'1.000'],
+    ]);
+},'Transfer idempotency must reject a replay with changed quantities.');
 $inventoryEngine->shipTransfer($contexts['restaurant'],$transferId);
 phase4Expect(DomainException::class,static function()use($inventoryEngine,$contexts,$transferId):void{
     $inventoryEngine->shipTransfer($contexts['restaurant'],$transferId);
@@ -182,6 +198,11 @@ phase4Assert($supplierId>0,'Inventory supplier must be creatable in product scop
 $purchaseId=$inventoryEngine->createPurchaseReceipt($contexts['restaurant'],(int)$mainWarehouses[0]['id'],$supplierId,'P4-PURCHASE-001','purchase-key-0001',[
     ['item_id'=>$itemId,'quantity'=>'3.000','unit_cost'=>'14.50'],
 ],'CI purchase receipt');
+phase4Expect(DomainException::class,static function()use($inventoryEngine,$contexts,$mainWarehouses,$supplierId,$itemId):void{
+    $inventoryEngine->createPurchaseReceipt($contexts['restaurant'],(int)$mainWarehouses[0]['id'],$supplierId,'P4-PURCHASE-001','purchase-key-0001',[
+        ['item_id'=>$itemId,'quantity'=>'4.000','unit_cost'=>'14.50'],
+    ],'CI purchase receipt');
+},'Purchase receipt idempotency must reject a replay with changed line quantities.');
 $inventoryEngine->receivePurchaseReceipt($contexts['restaurant'],$purchaseId);
 $stockAfterPurchase=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$itemId]);
 phase4Assert(abs($stockAfterPurchase-9.0)<0.001,'Receiving a purchase receipt must increase stock from its line quantities.');
@@ -243,6 +264,10 @@ $bookingInput=[
 ];
 $bookingId=$resourceEngine->createBooking($contexts['salon'],$bookingInput);
 phase4Assert($bookingId===$resourceEngine->createBooking($contexts['salon'],$bookingInput),'Booking creation must be idempotent for the same payload.');
+$changedBookingReplay=$bookingInput;$changedBookingReplay['title']='Changed title';
+phase4Expect(DomainException::class,static function()use($resourceEngine,$contexts,$changedBookingReplay):void{
+    $resourceEngine->createBooking($contexts['salon'],$changedBookingReplay);
+},'Booking idempotency must reject a replay with a changed title.');
 $conflictingBooking=$bookingInput;
 $conflictingBooking['code']='P4-BOOKING-002';
 $conflictingBooking['idempotency_key']='booking-key-0002';
@@ -251,6 +276,13 @@ phase4Expect(DomainException::class,static function()use($resourceEngine,$contex
 },'Exclusive resources must reject overlapping bookings.');
 $resourceEngine->transitionBooking($contexts['salon'],$bookingId,'canceled','test cancellation');
 $secondBookingId=$resourceEngine->createBooking($contexts['salon'],$conflictingBooking);
+phase4Expect(DomainException::class,static function()use($resourceEngine,$contexts,$resourceId,$bookingStart,$bookingEnd):void{
+    $resourceEngine->addBlackout($contexts['salon'],$resourceId,$bookingStart->format('Y-m-d H:i:s'),$bookingEnd->format('Y-m-d H:i:s'),'Maintenance conflict');
+},'A resource blackout must not overlap an active booking.');
+$blackoutStart=$bookingStart->modify('+3 hours');$blackoutEnd=$blackoutStart->modify('+1 hour');
+$resourceEngine->addBlackout($contexts['salon'],$resourceId,$blackoutStart->format('Y-m-d H:i:s'),$blackoutEnd->format('Y-m-d H:i:s'),'Maintenance window');
+$blockedAvailability=$resourceEngine->availability($contexts['salon'],$resourceId,$blackoutStart->format('Y-m-d H:i:s'),$blackoutEnd->format('Y-m-d H:i:s'));
+phase4Assert($blockedAvailability['available']===false,'Resource blackouts must block availability.');
 phase4Assert($secondBookingId>0,'Canceled bookings must release resource capacity.');
 $workflowEngine=new WorkflowReportingService();
 $bookingHistory=$workflowEngine->history($contexts['salon'],'booking',$bookingId);
