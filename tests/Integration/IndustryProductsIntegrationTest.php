@@ -273,6 +273,16 @@ phase4Assert((int)($claimedNotification['id']??0)===$notificationId&&$claimedNot
 $notificationEngine->markSent($contexts['salon'],$notificationId);
 $notificationRows=$notificationEngine->list($contexts['salon']);
 phase4Assert(($notificationRows[0]['status']??'')==='sent','Notification delivery result must be tracked.');
+$retryNotificationId=$notificationEngine->enqueue($contexts['salon'],$customerId,'appointment.reminder',['customer_name'=>'CRM Test Customer'],'notification-key-0002');
+$notificationEngine->claimNext($contexts['salon']);
+$notificationEngine->markFailed($contexts['salon'],$retryNotificationId,'temporary provider failure',5);
+$retryRows=$notificationEngine->list($contexts['salon']);
+phase4Assert(($retryRows[0]['status']??'')==='retry'&&(int)($retryRows[0]['attempts']??0)===1,'Notification provider failures must schedule an observable retry.');
+$deadNotificationId=$notificationEngine->enqueue($contexts['salon'],$customerId,'appointment.reminder',['customer_name'=>'CRM Test Customer'],'notification-key-0003');
+$notificationEngine->claimNext($contexts['salon']);
+$notificationEngine->markFailed($contexts['salon'],$deadNotificationId,'permanent provider failure',1);
+$deadRows=$notificationEngine->list($contexts['salon']);
+phase4Assert(($deadRows[0]['status']??'')==='dead','Notifications reaching their retry limit must enter the dead state.');
 
 $resourceEngine=new ResourceBookingService();
 $resourceId=$resourceEngine->createResource($contexts['salon'],[
