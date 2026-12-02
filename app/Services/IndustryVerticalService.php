@@ -153,6 +153,14 @@ final class IndustryVerticalService
             if ($definition['industry'] === 'event-venue' && in_array($nextStatus, ['reserved','confirmed'], true)) {
                 $this->validateReservationCapacity($context, $definition, $record, $recordId);
             }
+            if($definition['industry']==='bakery'&&$nextStatus==='in_production'){
+                $link=Database::one('SELECT production_recipe_id FROM industry_record_links WHERE tenant_id=? AND product_id=? AND branch_id=? AND industry_slug=? AND record_id=? FOR UPDATE',[$context->tenantId,$context->productId,$context->branchId,'bakery',$recordId]);
+                $recipeId=(int)($link['production_recipe_id']??0);
+                if($recipeId<1)throw new \DomainException('Link an active inventory production recipe before starting bakery production.');
+                if((float)($record['quantity']??0)<=0)throw new \DomainException('Bakery order quantity must be explicitly set and positive before production.');
+                $batch=(new InventoryProductionService())->produce($context,$recipeId,$record['quantity'],'BAKERY-'.$recordId,'bakery-order:'.$context->productId.':'.$recordId);
+                Database::run('UPDATE industry_record_links SET production_batch_id=?,updated_at=NOW() WHERE tenant_id=? AND product_id=? AND branch_id=? AND industry_slug=? AND record_id=?',[(int)$batch['batch_id'],$context->tenantId,$context->productId,$context->branchId,'bakery',$recordId]);
+            }
             Database::run(
                 'UPDATE '.$definition['table'].' SET status=? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',
                 [$nextStatus,$recordId,$context->tenantId,$context->productId,$context->branchId]
@@ -169,6 +177,40 @@ final class IndustryVerticalService
         }
     }
 
+
+    /** Link a bakery order to an explicitly configured production recipe. */
+    public function linkProductionRecipe(TenantContext $context,int $recordId,int $recipeId): array
+    {
+        $definition=$this->definition($context);
+        if($definition['industry']!=='bakery')throw new \DomainException('Production recipe links are currently supported for bakery orders only; other verticals require their own material/quantity contract.');
+        $this->authorize($context,$definition,'manage');
+        (new ModuleAccessService())->requirePermission($context,'inventory-ledger','inventory.manage');
+        $pdo=Database::pdo();$pdo->beginTransaction();
+        try{
+            $record=Database::one('SELECT id,quantity,status FROM bakery_custom_orders WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? FOR UPDATE',[$recordId,$context->tenantId,$context->productId,$context->branchId]);
+            if(!$record)throw new \DomainException('Bakery order not found in current scope.');
+            if((float)($record['quantity']??0)<=0)throw new \DomainException('Bakery order requires an explicit positive quantity before production can be linked.');
+            if(!in_array((string)$record['status'],['pending','confirmed'],true))throw new \DomainException('Production recipe must be linked before bakery production starts.');
+            if(!Database::scalar('SELECT id FROM inventory_production_recipes WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND is_active=1',[$recipeId,$context->tenantId,$context->productId,$context->branchId]))throw new \DomainException('Production recipe is not active in the current product and branch.');
+            $existing=Database::one('SELECT production_recipe_id,production_batch_id FROM industry_record_links WHERE tenant_id=? AND product_id=? AND branch_id=? AND industry_slug=? AND record_id=? FOR UPDATE',[$context->tenantId,$context->productId,$context->branchId,'bakery',$recordId]);
+            if($existing&&(int)($existing['production_recipe_id']??0)>0&&(int)$existing['production_recipe_id']!==$recipeId)throw new \DomainException('Bakery order is already linked to another production recipe.');
+            if($existing&&(int)($existing['production_batch_id']??0)>0)throw new \DomainException('Production has already been executed for this bakery order.');
+            Database::run('INSERT INTO industry_record_links(tenant_id,product_id,branch_id,industry_slug,record_id,production_recipe_id,created_by) VALUES(?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE production_recipe_id=VALUES(production_recipe_id),updated_at=NOW()',[$context->tenantId,$context->productId,$context->branchId,'bakery',$recordId,$recipeId,$context->userId]);
+            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'industry.production.recipe.linked','bakery_custom_orders',$recordId,json_encode(['recipe_id'=>$recipeId],JSON_THROW_ON_ERROR)]);
+            $pdo->commit();
+            return $this->productionLink($context,$recordId)??[];
+        }catch(\Throwable $error){if($pdo->inTransaction())$pdo->rollBack();throw $error;}
+    }
+
+    public function productionLink(TenantContext $context,int $recordId): ?array
+    {
+        $definition=$this->definition($context);
+        if($definition['industry']!=='bakery')throw new \DomainException('Production recipe links are currently supported for bakery orders only.');
+        $this->authorize($context,$definition,'view');
+        (new ModuleAccessService())->requirePermission($context,'inventory-ledger','inventory.view');
+        $this->assertScopedRecord($context,$definition,$recordId);
+        return Database::one('SELECT l.production_recipe_id,r.recipe_code,r.recipe_name,l.production_batch_id,b.batch_code,b.batch_quantity FROM industry_record_links l LEFT JOIN inventory_production_recipes r ON r.id=l.production_recipe_id AND r.tenant_id=l.tenant_id AND r.product_id=l.product_id AND r.branch_id=l.branch_id LEFT JOIN inventory_production_batches b ON b.id=l.production_batch_id AND b.tenant_id=l.tenant_id AND b.product_id=l.product_id AND b.branch_id=l.branch_id WHERE l.tenant_id=? AND l.product_id=? AND l.branch_id=? AND l.industry_slug=? AND l.record_id=?',[$context->tenantId,$context->productId,$context->branchId,'bakery',$recordId]);
+    }
 
     public function linkInventoryItem(TenantContext $context,int $recordId,int $inventoryItemId): array
     {

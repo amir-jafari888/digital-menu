@@ -1742,6 +1742,25 @@ $router->post('/tenant/products/{productId}/industry-workflow/{recordId}/links/b
 });
 
 
+$router->get('/tenant/products/{productId}/industry-workflow/{recordId}/links/production', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+        Response::ok(['production_link'=>(new IndustryVerticalService())->productionLink($context,(int)$params['recordId'])]);
+    } catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/industry-workflow/{recordId}/links/production', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+        $link=(new IndustryVerticalService())->linkProductionRecipe($context,(int)$params['recordId'],Request::int('recipe_id'));
+        Response::ok(['production_link'=>$link],201);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('Production recipe link conflicts with an existing record.',409); }
+});
+
 $router->get('/tenant/products/{productId}/industry-workflow/{recordId}/links/inventory', static function (array $params): void {
     if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
     try {

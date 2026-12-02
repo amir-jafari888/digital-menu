@@ -64,13 +64,13 @@ final class InventoryProductionService
         $this->authorize($context);$batches=$this->decimal($batchQuantity);$batchCode=strtoupper(trim($batchCode));$idempotencyKey=trim($idempotencyKey);
         if((float)$batches<=0||(float)$batches>100000||!preg_match('/^[A-Z0-9][A-Z0-9._-]{1,59}$/',$batchCode)||!preg_match('/^[A-Za-z0-9._:-]{8,100}$/',$idempotencyKey))throw new \InvalidArgumentException('Invalid production batch quantity, code or idempotency key.');
         $hash=hash('sha256',json_encode(['recipe_id'=>$recipeId,'batch_quantity'=>$batches,'batch_code'=>$batchCode],JSON_THROW_ON_ERROR));
-        $pdo=Database::pdo();$pdo->beginTransaction();
+        $pdo=Database::pdo();$ownsTransaction=!$pdo->inTransaction();if($ownsTransaction)$pdo->beginTransaction();
         try{
             $existing=Database::one('SELECT id,payload_hash FROM inventory_production_batches WHERE tenant_id=? AND product_id=? AND branch_id=? AND idempotency_key=? FOR UPDATE',[$context->tenantId,$context->productId,$context->branchId,$idempotencyKey]);
             if($existing){
                 if(!hash_equals((string)$existing['payload_hash'],$hash))throw new DomainException('Production idempotency key was reused with a different payload.');
                 $result=['batch_id'=>(int)$existing['id'],'idempotent_replay'=>true];
-                $pdo->commit();return $result;
+                if($ownsTransaction)$pdo->commit();return $result;
             }
             $recipe=Database::one("SELECT id,recipe_code,recipe_name,output_item_id,output_quantity FROM inventory_production_recipes WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND is_active=1 FOR UPDATE",[$recipeId,$context->tenantId,$context->productId,$context->branchId]);
             if(!$recipe)throw new DomainException('Production recipe not found in current scope.');
@@ -101,8 +101,8 @@ final class InventoryProductionService
             Database::run('INSERT INTO inventory_production_batch_lines(tenant_id,product_id,branch_id,batch_id,inventory_item_id,movement_type,quantity,unit_cost) VALUES(?,?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,$batchId,$outputId,'production',$outputQuantity,$output['unit_cost']]);
             (new InventoryService())->refreshIndustryProjection($context,$outputId,number_format((float)$output['quantity_on_hand']+(float)$outputQuantity,3,'.',''));
             Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'inventory.production.completed','inventory_production_batch',$batchId,json_encode(['recipe_id'=>$recipeId,'batch_code'=>$batchCode,'batch_quantity'=>$batches,'output_item_id'=>$outputId,'output_quantity'=>$outputQuantity,'component_count'=>count($quantities)],JSON_THROW_ON_ERROR)]);
-            $pdo->commit();return ['batch_id'=>$batchId,'idempotent_replay'=>false,'output_item_id'=>$outputId,'output_quantity'=>$outputQuantity,'components_consumed'=>count($quantities)];
-        }catch(Throwable $error){if($pdo->inTransaction())$pdo->rollBack();throw $error;}
+            if($ownsTransaction)$pdo->commit();return ['batch_id'=>$batchId,'idempotent_replay'=>false,'output_item_id'=>$outputId,'output_quantity'=>$outputQuantity,'components_consumed'=>count($quantities)];
+        }catch(Throwable $error){if($ownsTransaction&&$pdo->inTransaction())$pdo->rollBack();throw $error;}
     }
 
     private function authorize(TenantContext $context): void
