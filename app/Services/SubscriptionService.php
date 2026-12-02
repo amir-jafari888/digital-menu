@@ -8,7 +8,7 @@ final class SubscriptionService {
         $plan=Database::one(
             'SELECT pl.*,pr.status AS product_status,pr.industry_id AS product_industry_id,
                     i.slug AS product_industry_slug,i.status AS industry_status,t.status AS tenant_status,t.industry_id AS tenant_industry_id
-             FROM plans pl JOIN products pr ON pr.id=pl.product_id
+             FROM plans pl JOIN saas_products pr ON pr.id=pl.product_id
              JOIN industries i ON i.id=pr.industry_id JOIN tenants t ON t.id=?
              WHERE pl.id=? AND pl.is_active=1',
             [$tenantId,$planId]

@@ -5,7 +5,7 @@ use App\Core\Database;
 final class PlanService {
  public function save(?int $id,int $productId,string $slug,string $name,string $description,int $monthlyPrice,int $yearlyPrice,int $sortOrder=0):int {
   if($productId<1||!preg_match('/^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/',$slug)||trim($name)===''||$monthlyPrice<0||$yearlyPrice<0)throw new \InvalidArgumentException('Invalid plan data.');
-  if(!Database::scalar('SELECT id FROM products WHERE id=?',[$productId]))throw new \DomainException('Product not found.');
+  if(!Database::scalar('SELECT id FROM saas_products WHERE id=?',[$productId]))throw new \DomainException('Product not found.');
   if($id===null)$id=Database::insert("INSERT INTO plans(product_id,slug,name,description,monthly_price,yearly_price,sort_order,is_active,status) VALUES(?,?,?,?,?,?,?,1,'development')",[$productId,$slug,$name,$description,$monthlyPrice,$yearlyPrice,$sortOrder]);
   else Database::run('UPDATE plans SET product_id=?,slug=?,name=?,description=?,monthly_price=?,yearly_price=?,sort_order=?,version=version+1 WHERE id=?',[$productId,$slug,$name,$description,$monthlyPrice,$yearlyPrice,$sortOrder,$id]);
   return $id;
