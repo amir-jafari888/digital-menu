@@ -331,6 +331,7 @@ $staffEngine->addSkill($contexts['salon'],$staffId,'hair.styling',4);
 $staffStart=(new DateTimeImmutable('+4 days'))->setTime(10,0,0);
 $staffEnd=$staffStart->modify('+60 minutes');
 $staffEngine->addShift($contexts['salon'],$staffId,(int)$staffStart->format('N'),'09:00:00','17:00:00');
+phase4Expect(InvalidArgumentException::class,static function()use($staffEngine,$contexts,$staffId):void{$staffEngine->addShift($contexts['salon'],$staffId,1,'22:00:00','06:00:00');},'Overnight staff shifts must be rejected until timezone and DST policy is approved.');
 $assignmentId=$staffEngine->assign($contexts['salon'],$staffId,'salon_appointment',88001,'P4-STAFF-ASSIGN-001','staff-assign-key-0001','Stylist appointment',$staffStart->format('Y-m-d H:i:s'),$staffEnd->format('Y-m-d H:i:s'));
 phase4Assert($assignmentId>0,'Staff assignment must create an availability-backed booking.');
 phase4Assert($assignmentId===$staffEngine->assign($contexts['salon'],$staffId,'salon_appointment',88001,'P4-STAFF-ASSIGN-001','staff-assign-key-0001','Stylist appointment',$staffStart->format('Y-m-d H:i:s'),$staffEnd->format('Y-m-d H:i:s')),'Staff assignment replay must return the original assignment.');
@@ -459,6 +460,7 @@ $scheduledResourceId=$resourceEngine->createResource($contexts['salon'],[
 ]);
 $weekday=(int)$bookingStart->format('N');
 $resourceEngine->addAvailabilityRule($contexts['salon'],$scheduledResourceId,$weekday,'10:00:00','13:00:00');
+phase4Expect(InvalidArgumentException::class,static function()use($resourceEngine,$contexts,$scheduledResourceId,$weekday):void{$resourceEngine->addAvailabilityRule($contexts['salon'],$scheduledResourceId,$weekday,'22:00:00','06:00:00');},'Overnight resource availability must be rejected until timezone and DST policy is approved.');
 $insideSchedule=$resourceEngine->availability($contexts['salon'],$scheduledResourceId,$bookingStart->format('Y-m-d 11:00:00'),$bookingStart->format('Y-m-d 12:00:00'));
 $outsideSchedule=$resourceEngine->availability($contexts['salon'],$scheduledResourceId,$bookingStart->format('Y-m-d 14:00:00'),$bookingStart->format('Y-m-d 15:00:00'));
 phase4Assert($insideSchedule['available']===true&&!$outsideSchedule['available'],'Scheduled resources must enforce configured weekly availability.');
