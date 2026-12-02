@@ -12,7 +12,10 @@ final class WorkflowReportingService
     public function recordTransition(TenantContext $context,string $subjectType,int $subjectId,string $action,string $from,string $to,string $reason='',array $metadata=[]): int
     {
         if(!preg_match('/^[a-z][a-z0-9._-]{1,79}$/',$subjectType)||$subjectId<1||!preg_match('/^[a-z][a-z0-9._-]{1,79}$/',$action)||mb_strlen($from)>40||mb_strlen($to)>40||mb_strlen($reason)>500)throw new \InvalidArgumentException('Invalid workflow history event.');
-        return Database::insert('INSERT INTO workflow_event_history(tenant_id,product_id,branch_id,subject_type,subject_id,action_key,from_state,to_state,reason,metadata_json,actor_user_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,$subjectType,$subjectId,$action,$from,$to,$reason,$metadata===[]?null:json_encode($metadata,JSON_THROW_ON_ERROR),$context->userId]);
+        $historyId=Database::insert('INSERT INTO workflow_event_history(tenant_id,product_id,branch_id,subject_type,subject_id,action_key,from_state,to_state,reason,metadata_json,actor_user_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,$subjectType,$subjectId,$action,$from,$to,$reason,$metadata===[]?null:json_encode($metadata,JSON_THROW_ON_ERROR),$context->userId]);
+$payload=['history_id'=>$historyId,'action'=>$action,'from_state'=>$from,'to_state'=>$to,'reason'=>$reason,'metadata'=>$metadata,'actor_user_id'=>$context->userId];
+Database::insert('INSERT INTO domain_event_outbox(tenant_id,product_id,branch_id,event_key,aggregate_type,aggregate_id,idempotency_key,payload_json) VALUES(?,?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,'workflow.transitioned',$subjectType,$subjectId,'workflow-history-'.$historyId,json_encode($payload,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE)]);
+return $historyId;
     }
 
     public function history(TenantContext $context,string $subjectType,int $subjectId,int $limit=50): array
@@ -41,6 +44,7 @@ final class WorkflowReportingService
         $this->authorize($context,'workflow.manage');
         $pdo=Database::pdo();$pdo->beginTransaction();
         try{
+            Database::run("UPDATE domain_event_outbox SET status='retry',locked_at=NULL,next_attempt_at=NOW() WHERE tenant_id=? AND product_id=? AND branch_id=? AND status='processing' AND locked_at<NOW()-INTERVAL 5 MINUTE",[$context->tenantId,$context->productId,$context->branchId]);
             $row=Database::one("SELECT id,event_key,aggregate_type,aggregate_id,payload_json FROM domain_event_outbox WHERE tenant_id=? AND product_id=? AND branch_id=? AND status IN ('pending','retry') AND next_attempt_at<=NOW() ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED",[$context->tenantId,$context->productId,$context->branchId]);
             if(!$row){$pdo->commit();return null;}
             Database::run("UPDATE domain_event_outbox SET status='processing',attempts=attempts+1,locked_at=NOW() WHERE id=?",[(int)$row['id']]);
@@ -56,6 +60,21 @@ final class WorkflowReportingService
         if($changed!==1)throw new \DomainException('Processing domain event not found in current scope.');
     }
 
+    public function markDomainEventFailed(TenantContext $context,int $eventId,string $error,int $maxAttempts=5): void
+    {
+        $this->authorize($context,'workflow.manage');
+        if($maxAttempts<1||$maxAttempts>20||trim($error)==='')throw new \\InvalidArgumentException('Invalid domain event failure details.');
+        $pdo=Database::pdo();$pdo->beginTransaction();
+        try{
+            $row=Database::one("SELECT attempts FROM domain_event_outbox WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status='processing' FOR UPDATE",[$eventId,$context->tenantId,$context->productId,$context->branchId]);
+            if(!$row)throw new \\DomainException('Processing domain event not found in current scope.');
+            $attempts=(int)$row['attempts'];$dead=$attempts>=$maxAttempts;$delay=min(3600,30*(2**min(7,max(0,$attempts-1))));
+            $next=(new \\DateTimeImmutable())->modify('+'.$delay.' seconds')->format('Y-m-d H:i:s');
+            $changed=Database::run("UPDATE domain_event_outbox SET status=?,locked_at=NULL,next_attempt_at=?,last_error=? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status='processing'",[$dead?'dead':'retry',$next,mb_substr(trim($error),0,500),$eventId,$context->tenantId,$context->productId,$context->branchId])->rowCount();
+            if($changed!==1)throw new \\DomainException('Processing domain event not found in current scope.');
+            $pdo->commit();
+        }catch(\\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+    }
     public function operationalSummary(TenantContext $context,string $from,string $to): array
     {
         $this->authorize($context,'reports.view');
