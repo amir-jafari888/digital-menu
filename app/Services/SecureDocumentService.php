@@ -76,9 +76,13 @@ final class SecureDocumentService
     public function softDelete(TenantContext $context,int $documentId): void
     {
         $this->authorize($context,'documents.manage');
-        $changed=Database::run("UPDATE secure_documents SET status='deleted',deleted_at=NOW() WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status='active'",[$documentId,$context->tenantId,$context->productId,$context->branchId])->rowCount();
-        if($changed!==1)throw new \DomainException('Active document not found in current scope.');
-        $this->event($context,$documentId,'deleted');
+        $pdo=Database::pdo();$pdo->beginTransaction();
+        try{
+            $changed=Database::run("UPDATE secure_documents SET status='deleted',deleted_at=NOW() WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status='active'",[$documentId,$context->tenantId,$context->productId,$context->branchId])->rowCount();
+            if($changed!==1)throw new \DomainException('Active document not found in current scope.');
+            $this->event($context,$documentId,'deleted');
+            $pdo->commit();
+        }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
     }
 
     private function assertSubjectExists(TenantContext $context,string $subjectType,int $subjectId): void
