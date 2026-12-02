@@ -65,7 +65,7 @@ final class InventoryService
         );
     }
 
-    public function moveStock(TenantContext $context, int $itemId, string $type, mixed $quantity, mixed $unitCost = null, string $note = '', ?string $referenceType = null, ?int $referenceId = null, ?string $idempotencyKey = null): array
+    public function moveStock(TenantContext $context, int $itemId, string $type, mixed $quantity, mixed $unitCost = null, string $note = '', ?string $referenceType = null, ?int $referenceId = null, ?string $idempotencyKey = null, ?string $inputUnit = null): array
     {
         $this->authorize($context, 'inventory.manage');
         if (!in_array($type, ['purchase','sale','consumption','return','adjustment','waste','purchase_return'], true)) {
@@ -77,14 +77,6 @@ final class InventoryService
         }
         if ($type !== 'adjustment' && (float) $amount < 0) {
             throw new \InvalidArgumentException('Only an adjustment can use a negative quantity.');
-        }
-        $delta = match ($type) {
-            'purchase', 'return' => $amount,
-            'sale', 'consumption', 'waste', 'purchase_return' => '-' . ltrim($amount, '+'),
-            'adjustment' => $amount,
-        };
-        if (str_starts_with($delta, '--')) {
-            $delta = substr($delta, 1);
         }
         $cost = $unitCost === null ? null : $this->decimal($unitCost, 2, false);
         if ($cost !== null && (float) $cost < 0) {
@@ -105,7 +97,7 @@ final class InventoryService
         $pdo->beginTransaction();
         try {
             $item = Database::one(
-                'SELECT id,quantity_on_hand,reserved_quantity,unit_cost FROM inventory_items
+                'SELECT id,unit,quantity_on_hand,reserved_quantity,unit_cost FROM inventory_items
                  WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND is_active=1
                  FOR UPDATE',
                 [$itemId,$context->tenantId,$context->productId,$context->branchId]
@@ -113,7 +105,31 @@ final class InventoryService
             if (!$item) {
                 throw new \DomainException('Inventory item not found in the selected tenant, product and branch.');
             }
-            $payloadHash = hash('sha256', json_encode([$itemId,$type,$amount,$cost,$referenceType,$referenceId,$note], JSON_THROW_ON_ERROR));
+            $baseUnit = (string)$item['unit'];
+            $requestedUnit = trim($inputUnit ?? $baseUnit);
+            if ($requestedUnit === '') {
+                throw new \InvalidArgumentException('Inventory movement unit is required.');
+            }
+            if ($requestedUnit !== $baseUnit) {
+                $factor = Database::scalar(
+                    'SELECT factor FROM inventory_unit_conversions
+                     WHERE item_id=? AND tenant_id=? AND product_id=? AND from_unit=? AND to_unit=?',
+                    [$itemId,$context->tenantId,$context->productId,$requestedUnit,$baseUnit]
+                );
+                if ($factor === null) {
+                    throw new \InvalidArgumentException('No conversion exists from the requested unit to the inventory base unit.');
+                }
+                $amount = number_format((float)$amount * (float)$factor, 3, '.', '');
+            }
+            $delta = match ($type) {
+                'purchase', 'return' => $amount,
+                'sale', 'consumption', 'waste', 'purchase_return' => '-' . ltrim($amount, '+'),
+                'adjustment' => $amount,
+            };
+            if (str_starts_with($delta, '--')) {
+                $delta = substr($delta, 1);
+            }
+            $payloadHash = hash('sha256', json_encode([$itemId,$type,$amount,$inputUnit ?? $baseUnit,$cost,$referenceType,$referenceId,$note], JSON_THROW_ON_ERROR));
             if ($idempotencyKey !== null) {
                 $existing = Database::one('SELECT payload_hash,movement_id FROM inventory_operation_keys WHERE tenant_id=? AND product_id=? AND branch_id=? AND idempotency_key=? FOR UPDATE',[$context->tenantId,$context->productId,$context->branchId,$idempotencyKey]);
                 if ($existing) {
