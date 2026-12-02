@@ -456,6 +456,11 @@ final class RegistryService
         if ($entity === 'modules' && $status !== 'published') {
             $this->assertModuleNotUsedByPublishedProducts($id);
         }
+        if ($entity === 'industries' && $status !== 'published') {
+            if (Database::scalar("SELECT COUNT(*) FROM saas_products WHERE industry_id=? AND status='published'", [$id]) > 0) {
+                throw new \DomainException('An industry with published products cannot be moved out of published state.');
+            }
+        }
         if ($entity === 'products' && $status === 'published') {
             $composition = $this->validateProductComposition($id);
             if (!$composition['valid']) {
