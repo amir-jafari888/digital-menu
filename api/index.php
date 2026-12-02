@@ -40,6 +40,7 @@ use App\Services\RoleService;
 use App\Services\RegistryService;
 use App\Services\PlanService;
 use App\Services\SubscriptionService;
+use App\Services\TenantModuleSettingsService;
 
 Security::headers(true);
 Session::start();
@@ -55,6 +56,17 @@ function current_tenant_context(): \App\Core\TenantContext
         Response::error($e->getMessage(), 403);
     }
 }
+function current_tenant_product_context(int $productId, int $branchId = 0): \App\Core\TenantContext
+{
+    $tenantId = Auth::tenantId();
+    if ($tenantId === null) Response::error('ابتدا یک کسب‌وکار را انتخاب کن.', 409);
+    try {
+        return \App\Core\TenantContext::resolve(Auth::id(), $tenantId, $branchId, $productId);
+    } catch (DomainException $e) {
+        Response::error($e->getMessage(), 403);
+    }
+}
+
 /**
  * CSRF is only meaningful for requests authenticated by a session cookie. A
  * client without a session (or with an anonymous one) has no ambient
@@ -97,6 +109,37 @@ function public_user(): array
 }
 
 $router = new Router();
+
+// Module settings use an explicit product context to keep tenant/product
+// boundaries unambiguous when subscriptions become product-specific.
+$router->get('/tenant/products/{productId}/modules/{slug}/settings', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.', 401);
+    $context = current_tenant_product_context((int) $params['productId'], Request::int('branch_id'));
+    try {
+        (new AuthorizationService())->require($context, 'settings.manage');
+        $settings = (new TenantModuleSettingsService())->get($context, (string) $params['slug']);
+    } catch (DomainException $e) {
+        Response::error($e->getMessage(), 403);
+    }
+    Response::ok(['settings' => $settings]);
+});
+
+$router->put('/tenant/products/{productId}/modules/{slug}/settings', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.', 401);
+    Csrf::assert();
+    $context = current_tenant_product_context((int) $params['productId'], Request::int('branch_id'));
+    $settings = Request::input('settings', []);
+    if (!is_array($settings)) Response::error('تنظیمات ماژول معتبر نیست.', 422);
+    try {
+        (new AuthorizationService())->require($context, 'settings.manage');
+        $saved = (new TenantModuleSettingsService())->save($context, (string) $params['slug'], $settings);
+    } catch (InvalidArgumentException $e) {
+        Response::error($e->getMessage(), 422);
+    } catch (DomainException $e) {
+        Response::error($e->getMessage(), 403);
+    }
+    Response::ok(['settings' => $saved]);
+});
 
 // ---------------------------------------------------------------------------
 // Health
