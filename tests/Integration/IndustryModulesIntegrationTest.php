@@ -189,6 +189,10 @@ phase3Expect(DomainException::class, static function () use ($registry, $salonIn
 $registry->setStatus('modules', $calendarModuleId, 'published');
 $registry->setStatus('modules', $salonModuleId, 'published');
 $registry->setStatus('modules', $reportsModuleId, 'published');
+Database::run(
+    "INSERT IGNORE INTO features(feature_key,name,value_type) VALUES(?,'Salon Appointment Capability','boolean')",
+    ['salon.appointments.capability']
+);
 $registry->bindCapabilityEntitlement($salonIndustryId, 'salon.appointments', 'salon.appointments.capability');
 $registry->syncIndustryCapabilities($salonIndustryId, ['salon.appointments' => 'available']);
 phase3Assert((string) Database::scalar(
