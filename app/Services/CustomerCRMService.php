@@ -78,7 +78,7 @@ final class CustomerCRMService
     {
         $this->authorize($context,'customers.manage');
         $slug=strtolower(trim($slug));$label=trim($label);
-        if(!preg_match('/^[a-z0-9][a-z0-9_-]{1,39}$/',$slug)||$label===''||mb_strlen($label)>80)throw new \\InvalidArgumentException('Invalid customer tag slug or label.');
+        if(!preg_match('/^[a-z0-9][a-z0-9_-]{1,39}$/',$slug)||$label===''||mb_strlen($label)>80)throw new \InvalidArgumentException('Invalid customer tag slug or label.');
         return Database::insert('INSERT INTO customer_tags(tenant_id,product_id,branch_id,slug,label,created_by) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,$slug,$label,$context->userId]);
     }
 
@@ -89,11 +89,11 @@ final class CustomerCRMService
         try{
             $customer=Database::one('SELECT id FROM customer_profiles WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? FOR UPDATE',[$customerId,$context->tenantId,$context->productId,$context->branchId]);
             $tag=Database::one('SELECT id FROM customer_tags WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? FOR UPDATE',[$tagId,$context->tenantId,$context->productId,$context->branchId]);
-            if(!$customer||!$tag)throw new \\DomainException('Customer or tag not found in current product and branch.');
+            if(!$customer||!$tag)throw new \DomainException('Customer or tag not found in current product and branch.');
             Database::run('INSERT IGNORE INTO customer_tag_assignments(tenant_id,product_id,branch_id,customer_id,tag_id,created_by) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,$customerId,$tagId,$context->userId]);
             $id=(int)Database::scalar('SELECT id FROM customer_tag_assignments WHERE customer_id=? AND tag_id=?',[$customerId,$tagId]);
             $pdo->commit();return $id;
-        }catch(\\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+        }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
     }
 
     public function removeTag(TenantContext $context,int $customerId,int $tagId): void
@@ -106,7 +106,7 @@ final class CustomerCRMService
     {
         $this->authorize($context,'customers.view');
         $customer=Database::one('SELECT id FROM customer_profiles WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$customerId,$context->tenantId,$context->productId,$context->branchId]);
-        if(!$customer)throw new \\DomainException('Customer not found in current product and branch.');
+        if(!$customer)throw new \DomainException('Customer not found in current product and branch.');
         return Database::all('SELECT t.id,t.slug,t.label,a.created_at AS assigned_at FROM customer_tag_assignments a JOIN customer_tags t ON t.id=a.tag_id AND t.tenant_id=a.tenant_id AND t.product_id=a.product_id AND t.branch_id=a.branch_id WHERE a.customer_id=? AND a.tenant_id=? AND a.product_id=? AND a.branch_id=? ORDER BY t.label,t.id',[$customerId,$context->tenantId,$context->productId,$context->branchId]);
     }
 
@@ -119,36 +119,36 @@ final class CustomerCRMService
         $subjectType=trim((string)($input['subject_type']??''));$subjectId=isset($input['subject_id'])?(int)$input['subject_id']:0;
         $key=trim((string)($input['idempotency_key']??''));
         $occurredAt=trim((string)($input['occurred_at']??''));$hasExplicitOccurredAt=$occurredAt!=='';
-        if(!in_array($type,$allowed,true)||$summary===''||mb_strlen($summary)>500)throw new \\InvalidArgumentException('Invalid interaction type or summary.');
+        if(!in_array($type,$allowed,true)||$summary===''||mb_strlen($summary)>500)throw new \InvalidArgumentException('Invalid interaction type or summary.');
         $subjectTypes=['booking','order','support_ticket','industry_record','manual'];
-        if(($subjectType!==''&&!in_array($subjectType,$subjectTypes,true))||($subjectType===''&&$subjectId>0)||($subjectType!==''&&$subjectId<1))throw new \\InvalidArgumentException('Invalid interaction subject reference.');
-        if($key!==''&&!preg_match('/^[A-Za-z0-9._:-]{8,100}$/',$key))throw new \\InvalidArgumentException('Invalid interaction idempotency key.');
+        if(($subjectType!==''&&!in_array($subjectType,$subjectTypes,true))||($subjectType===''&&$subjectId>0)||($subjectType!==''&&$subjectId<1))throw new \InvalidArgumentException('Invalid interaction subject reference.');
+        if($key!==''&&!preg_match('/^[A-Za-z0-9._:-]{8,100}$/',$key))throw new \InvalidArgumentException('Invalid interaction idempotency key.');
         if($occurredAt!==''){
-            $date=\\DateTimeImmutable::createFromFormat('!Y-m-d H:i:s',$occurredAt);
-            $errors=\\DateTimeImmutable::getLastErrors();
-            if(!$date||($errors!==false&&($errors['warning_count']>0||$errors['error_count']>0))||$date->format('Y-m-d H:i:s')!==$occurredAt)throw new \\InvalidArgumentException('Invalid interaction timestamp.');
-        }else{$occurredAt=(new \\DateTimeImmutable())->format('Y-m-d H:i:s');}
+            $date=\DateTimeImmutable::createFromFormat('!Y-m-d H:i:s',$occurredAt);
+            $errors=\DateTimeImmutable::getLastErrors();
+            if(!$date||($errors!==false&&($errors['warning_count']>0||$errors['error_count']>0))||$date->format('Y-m-d H:i:s')!==$occurredAt)throw new \InvalidArgumentException('Invalid interaction timestamp.');
+        }else{$occurredAt=(new \DateTimeImmutable())->format('Y-m-d H:i:s');}
         $pdo=Database::pdo();$pdo->beginTransaction();
         try{
             $customer=Database::one('SELECT id FROM customer_profiles WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? FOR UPDATE',[$customerId,$context->tenantId,$context->productId,$context->branchId]);
-            if(!$customer)throw new \\DomainException('Customer not found in current product and branch.');
+            if(!$customer)throw new \DomainException('Customer not found in current product and branch.');
             if($key!==''){
                 $existing=Database::one('SELECT id,customer_id,interaction_type,subject_type,subject_id,summary,occurred_at FROM customer_interactions WHERE tenant_id=? AND product_id=? AND branch_id=? AND idempotency_key=? FOR UPDATE',[$context->tenantId,$context->productId,$context->branchId,$key]);
                 if($existing){
-                    if((int)$existing['customer_id']!==$customerId||$existing['interaction_type']!==$type||$existing['subject_type']!==($subjectType?:null)||(int)($existing['subject_id']??0)!==$subjectId||$existing['summary']!==$summary||($hasExplicitOccurredAt&&$existing['occurred_at']!==$occurredAt))throw new \\DomainException('Interaction idempotency key was reused with different content.');
+                    if((int)$existing['customer_id']!==$customerId||$existing['interaction_type']!==$type||$existing['subject_type']!==($subjectType?:null)||(int)($existing['subject_id']??0)!==$subjectId||$existing['summary']!==$summary||($hasExplicitOccurredAt&&$existing['occurred_at']!==$occurredAt))throw new \DomainException('Interaction idempotency key was reused with different content.');
                     $pdo->commit();return (int)$existing['id'];
                 }
             }
             $id=Database::insert('INSERT INTO customer_interactions(tenant_id,product_id,branch_id,customer_id,interaction_type,subject_type,subject_id,summary,idempotency_key,actor_user_id,occurred_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,$customerId,$type,$subjectType?:null,$subjectId>0?$subjectId:null,$summary,$key?:null,$context->userId,$occurredAt]);
             $pdo->commit();return $id;
-        }catch(\\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+        }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
     }
 
     public function interactions(TenantContext $context,int $customerId,int $limit=50): array
     {
         $this->authorize($context,'customers.view');$limit=max(1,min(100,$limit));
         $customer=Database::one('SELECT id FROM customer_profiles WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$customerId,$context->tenantId,$context->productId,$context->branchId]);
-        if(!$customer)throw new \\DomainException('Customer not found in current product and branch.');
+        if(!$customer)throw new \DomainException('Customer not found in current product and branch.');
         return Database::all('SELECT id,interaction_type,subject_type,subject_id,summary,actor_user_id,occurred_at,created_at FROM customer_interactions WHERE tenant_id=? AND product_id=? AND branch_id=? AND customer_id=? ORDER BY occurred_at DESC,id DESC LIMIT '.$limit,[$context->tenantId,$context->productId,$context->branchId,$customerId]);
     }
 
