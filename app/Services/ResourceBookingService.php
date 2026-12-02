@@ -77,12 +77,15 @@ final class ResourceBookingService
         if(!in_array($status,['pending','confirmed'],true))throw new \InvalidArgumentException('New booking status must be pending or confirmed.');
         $pdo=Database::pdo();$pdo->beginTransaction();
         try{
-            $existing=Database::one('SELECT id,code,starts_at,ends_at,status FROM bookings WHERE tenant_id=? AND product_id=? AND idempotency_key=? FOR UPDATE',[$context->tenantId,$context->productId,$key]);
+            $customerId=isset($input['customer_id'])?(int)$input['customer_id']:0;
+            if($customerId>0&&!Database::scalar('SELECT id FROM customer_profiles WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status=\\'active\\' FOR UPDATE',[$customerId,$context->tenantId,$context->productId,$context->branchId]))throw new \DomainException('Customer not found in current product and branch.');
+            $existing=Database::one('SELECT id,code,starts_at,ends_at,customer_id FROM bookings WHERE tenant_id=? AND product_id=? AND idempotency_key=? FOR UPDATE',[$context->tenantId,$context->productId,$key]);
             if($existing){
-                if($existing['code']!==$code||$existing['starts_at']!==$start||$existing['ends_at']!==$end)throw new \DomainException('Idempotency key was already used for a different booking payload.');
+                $saved=Database::all('SELECT resource_id,capacity_units FROM booking_resources WHERE booking_id=? ORDER BY resource_id',[(int)$existing['id']]);
+                $expected=[];foreach($normalized as $rid=>$units)$expected[]=['resource_id'=>(int)$rid,'capacity_units'=>(int)$units];
+                if($existing['code']!==$code||$existing['starts_at']!==$start||$existing['ends_at']!==$end||(int)($existing['customer_id']??0)!==$customerId||$saved!==$expected)throw new \DomainException('Idempotency key was already used for a different booking payload.');
                 $pdo->commit();return (int)$existing['id'];
             }
-            $customerId=isset($input['customer_id'])?(int)$input['customer_id']:0;
             if($customerId>0&&!Database::scalar('SELECT id FROM customer_profiles WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status=\'active\' FOR UPDATE',[$customerId,$context->tenantId,$context->productId,$context->branchId]))throw new \DomainException('Customer not found in current product and branch.');
             $resources=[];
             foreach($normalized as $id=>$units){
