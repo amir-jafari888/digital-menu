@@ -78,12 +78,16 @@ final class SecureDocumentService
     {
         $this->authorize($context,'documents.manage');
         if($ttlSeconds<60||$ttlSeconds>900)throw new \InvalidArgumentException('Signed document links must expire between 60 and 900 seconds.');
-        $document=Database::one("SELECT id FROM secure_documents WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status='active'",[$documentId,$context->tenantId,$context->productId,$context->branchId]);
-        if(!$document)throw new \DomainException('Document not found in current tenant, product and branch.');
-        $token=bin2hex(random_bytes(32));$expires=(new \DateTimeImmutable('now',new \DateTimeZone('UTC')))->modify('+'.$ttlSeconds.' seconds')->format('Y-m-d H:i:s');
-        Database::insert('INSERT INTO secure_document_download_tokens(tenant_id,product_id,branch_id,document_id,token_hash,expires_at,created_by) VALUES(?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,$documentId,hash('sha256',$token),$expires,$context->userId]);
-        Database::run("INSERT INTO secure_document_access_events(tenant_id,product_id,document_id,action,actor_user_id) VALUES(?,?,?,'shared',?)",[$context->tenantId,$context->productId,$documentId,$context->userId]);
-        return ['token'=>$token,'expires_at'=>$expires,'download_path'=>'/api/index.php/public/documents/'.$token];
+        $pdo=Database::pdo();$pdo->beginTransaction();
+        try{
+            $document=Database::one("SELECT id FROM secure_documents WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status='active' FOR UPDATE",[$documentId,$context->tenantId,$context->productId,$context->branchId]);
+            if(!$document)throw new \DomainException('Document not found in current tenant, product and branch.');
+            $token=bin2hex(random_bytes(32));$expires=(new \DateTimeImmutable('now',new \DateTimeZone('UTC')))->modify('+'.$ttlSeconds.' seconds')->format('Y-m-d H:i:s');
+            Database::insert('INSERT INTO secure_document_download_tokens(tenant_id,product_id,branch_id,document_id,token_hash,expires_at,created_by) VALUES(?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,$documentId,hash('sha256',$token),$expires,$context->userId]);
+            Database::run("INSERT INTO secure_document_access_events(tenant_id,product_id,document_id,action,actor_user_id) VALUES(?,?,?,'shared',?)",[$context->tenantId,$context->productId,$documentId,$context->userId]);
+            $pdo->commit();
+            return ['token'=>$token,'expires_at'=>$expires,'download_path'=>'/api/index.php/public/documents/'.$token];
+        }catch(\\Throwable $error){if($pdo->inTransaction())$pdo->rollBack();throw $error;}
     }
 
     /** Resolve and consume a single-use bearer token; no user session is required. */
