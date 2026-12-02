@@ -14,6 +14,7 @@ use App\Services\ResourceBookingService;
 use App\Services\CustomerCRMService;
 use App\Services\StaffWorkforceService;
 use App\Services\NotificationService;
+use App\Services\WorkflowReportingService;
 use App\Services\PlanService;
 use App\Services\RegistryService;
 use App\Services\RestaurantService;
@@ -49,6 +50,9 @@ foreach(['inventory-ledger','restaurant-operations','cafe-operations','salon-ope
     phase4Assert($moduleIds[$slug]>0,'Missing phase-four module: '.$slug);
 }
 $registry->setStatus('modules',$moduleIds['inventory-ledger'],'published');
+$workflowModuleId=(int)Database::scalar("SELECT id FROM modules WHERE slug='workflow-reporting-engine'");
+phase4Assert($workflowModuleId>0,'Shared workflow/reporting module seed is missing.');
+$registry->setStatus('modules',$workflowModuleId,'published');
 $notificationModuleId=(int)Database::scalar("SELECT id FROM modules WHERE slug='notification-engine'");
 phase4Assert($notificationModuleId>0,'Shared notification module seed is missing.');
 $registry->setStatus('modules',$notificationModuleId,'published');
@@ -212,6 +216,14 @@ phase4Assert((int)($claimedNotification['id']??0)===$notificationId&&$claimedNot
 $notificationEngine->markSent($contexts['salon'],$notificationId);
 $notificationRows=$notificationEngine->list($contexts['salon']);
 phase4Assert(($notificationRows[0]['status']??'')==='sent','Notification delivery result must be tracked.');
+
+$workflowEngine=new WorkflowReportingService();
+$bookingHistory=$workflowEngine->history($contexts['salon'],'booking',$bookingId);
+phase4Assert(count($bookingHistory)>=2,'Booking creation and cancellation must be present in shared workflow history.');
+$summaryFrom=$bookingStart->modify('-1 hour')->format('Y-m-d H:i:s');
+$summaryTo=$bookingStart->modify('+4 days')->format('Y-m-d H:i:s');
+$operationalSummary=$workflowEngine->operationalSummary($contexts['salon'],$summaryFrom,$summaryTo);
+phase4Assert(array_sum($operationalSummary['bookings_by_status'])>=1&&$operationalSummary['financial_metrics']===null,'Operational reporting must be scoped and must not invent financial metrics.');
 
 $resourceEngine=new ResourceBookingService();
 $resourceId=$resourceEngine->createResource($contexts['salon'],[
