@@ -115,4 +115,26 @@ verticalExpect(DomainException::class,static function()use($service,$branchConte
     $service->transition($branchContext,$recordIds['gym'],'active');
 },'A branch-scoped context must not access a branch-zero workflow record.');
 
+// Prove backend permission enforcement, not only the happy-path owner permission.
+$ownerRoleId=(int)Database::scalar("SELECT id FROM roles WHERE tenant_id IS NULL AND slug='owner' LIMIT 1");
+$managePermissionId=(int)Database::scalar("SELECT id FROM permissions WHERE slug='industry.gym.manage' LIMIT 1");
+verticalAssert($ownerRoleId>0&&$managePermissionId>0,'Vertical owner permission fixtures are missing.');
+Database::run('DELETE FROM role_permissions WHERE role_id=? AND permission_id=?',[$ownerRoleId,$managePermissionId]);
+verticalExpect(DomainException::class,static function()use($service,$gymContext):void{
+    $service->create($gymContext,['code'=>'DENIED-GYM','member_name'=>'Denied','plan_name'=>'Monthly','starts_at'=>'2027-01-01','ends_at'=>'2027-01-31']);
+},'A declared module permission must still be enforced by tenant role authorization.');
+Database::run('INSERT IGNORE INTO role_permissions(role_id,permission_id) VALUES(?,?)',[$ownerRoleId,$managePermissionId]);
+
+// A separate tenant with an explicit negative entitlement must not use the vertical.
+$deniedTenant=$tenantService->create($ownerId,'Phase 4 Gym No Entitlement','phase4-gym-no-entitlement','gym');
+$tenantService->setStatus($deniedTenant,'active',$ownerId);
+$deniedPlan=$planService->save(null,$gymContext->productId,'phase4-gym-no-entitlement','Gym without vertical entitlement','Disposable denied plan',1000,10000);
+$planService->setEntitlements($deniedPlan,['gym.operations.enabled'=>false]);
+$planService->setStatus($deniedPlan,'published');
+$subscriptionService->start($deniedTenant,$deniedPlan,'monthly',$ownerId);
+$deniedContext=TenantContext::resolve($ownerId,$deniedTenant,0,$gymContext->productId);
+verticalExpect(DomainException::class,static function()use($service,$deniedContext):void{
+    $service->list($deniedContext);
+},'A product subscription without the vertical entitlement must be denied.');
+
 echo "Industry vertical workflow integration tests passed for ".count($products)." industries.\n";
