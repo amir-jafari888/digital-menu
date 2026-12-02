@@ -330,9 +330,63 @@ $router->post('/platform/products', static function (): void {
 $router->post('/platform/products/{id}/modules', static function (array $params): void {
     if (!Auth::check() || !Auth::isSuperAdmin()) Response::error('دسترسی مدیر پلتفرم لازم است.',403);
     Csrf::assert();
-    try{(new RegistryService())->attachModule((int)$params['id'],(int)Request::input('module_id',0),Request::input('required',false)===true);}
-    catch(InvalidArgumentException|DomainException|PDOException $e){Response::error('اتصال ماژول معتبر نیست.',422);}
+    try {
+        (new RegistryService())->attachModule(
+            (int) $params['id'],
+            (int) Request::input('module_id', 0),
+            Request::input('required', false) === true,
+            Request::string('version_constraint', '*'),
+            Request::input('enabled', true) === true,
+            is_array(Request::input('config', null)) ? Request::input('config') : null
+        );
+    } catch (InvalidArgumentException|DomainException|PDOException $e) {
+        Response::error($e->getMessage(), 422);
+    }
     Response::ok(['attached'=>true],201);
+});
+$router->post('/platform/industries/{id}/modules', static function (array $params): void {
+    if (!Auth::check() || !Auth::isSuperAdmin()) Response::error('دسترسی مدیر پلتفرم لازم است.',403);
+    Csrf::assert();
+    $configSchema = Request::input('config_schema', null);
+    if ($configSchema !== null && !is_array($configSchema)) Response::error('Schema تنظیمات معتبر نیست.',422);
+    try {
+        (new RegistryService())->registerIndustryModule(
+            (int) $params['id'],
+            (int) Request::input('module_id', 0),
+            Request::string('requirement', 'optional'),
+            Request::input('enabled_by_default', false) === true,
+            $configSchema
+        );
+    } catch (InvalidArgumentException|DomainException|PDOException $e) {
+        Response::error($e->getMessage(),422);
+    }
+    Response::ok(['attached'=>true],201);
+});
+$router->post('/platform/industries/{id}/capabilities', static function (array $params): void {
+    if (!Auth::check() || !Auth::isSuperAdmin()) Response::error('دسترسی مدیر پلتفرم لازم است.',403);
+    Csrf::assert();
+    $capabilities = Request::input('capabilities', []);
+    if (!is_array($capabilities)) Response::error('نقشه قابلیت‌ها معتبر نیست.',422);
+    try {
+        (new RegistryService())->syncIndustryCapabilities((int) $params['id'], $capabilities);
+    } catch (InvalidArgumentException|DomainException $e) {
+        Response::error($e->getMessage(),422);
+    }
+    Response::ok(['updated'=>true]);
+});
+$router->get('/platform/products/{id}/modules/validate', static function (array $params): void {
+    if (!Auth::check() || !Auth::isSuperAdmin()) Response::error('دسترسی مدیر پلتفرم لازم است.',403);
+    try {
+        Response::ok(['composition'=>(new RegistryService())->validateProductComposition((int) $params['id'])]);
+    } catch (DomainException $e) {
+        Response::error($e->getMessage(),404);
+    }
+});
+$router->get('/platform/industries/{id}/capabilities', static function (array $params): void {
+    if (!Auth::check() || !Auth::isSuperAdmin()) Response::error('دسترسی مدیر پلتفرم لازم است.',403);
+    $industrySlug = (string) Database::scalar('SELECT slug FROM industries WHERE id=?', [(int) $params['id']]);
+    if ($industrySlug === '') Response::error('صنف پیدا نشد.',404);
+    Response::ok(['capabilities'=>(new CatalogService())->industryCapabilities($industrySlug,false)]);
 });
 $router->post('/platform/modules', static function (): void {
     if (!Auth::check() || !Auth::isSuperAdmin()) Response::error('دسترسی مدیر پلتفرم لازم است.',403);
@@ -393,6 +447,9 @@ $router->get('/catalog/industries', static function (): void {
 $router->get('/catalog/products', static function (): void {
     $industry = Request::query('industry');
     Response::ok(['products' => (new CatalogService())->products($industry !== '' ? $industry : null, true)]);
+});
+$router->get('/catalog/industries/{slug}/capabilities', static function (array $params): void {
+    Response::ok(['capabilities'=>(new CatalogService())->industryCapabilities((string) $params['slug'],true)]);
 });
 $router->get('/catalog/plans', static function (): void {
     $product = Request::query('product');
