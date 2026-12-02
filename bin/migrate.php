@@ -16,7 +16,13 @@ if(getenv('MIGRATIONS_ENABLED')!=='1'||getenv('MIGRATIONS_BACKUP_CONFIRMED')!=='
 if(Env::get('APP_ENV','development')==='production'&&getenv('MIGRATIONS_ALLOW_PRODUCTION')!=='1'){fwrite(STDERR,"Blocked on production without MIGRATIONS_ALLOW_PRODUCTION=1.\n");exit(2);}
 $pdo=Database::pdo();
 $pdo->exec("CREATE TABLE IF NOT EXISTS schema_migrations (migration VARCHAR(190) NOT NULL PRIMARY KEY,applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
-if((int)$pdo->query("SELECT GET_LOCK('menuchi_schema_migrations',10)")->fetchColumn()!==1){fwrite(STDERR,"Could not acquire migration lock.\n");exit(3);}
+$lockStatement = $pdo->query("SELECT GET_LOCK('menuchi_schema_migrations',10)");
+$lockAcquired = (int) $lockStatement->fetchColumn() === 1;
+$lockStatement->closeCursor();
+if (!$lockAcquired) {
+    fwrite(STDERR, "Could not acquire migration lock.\n");
+    exit(3);
+}
 $exitCode=0;
 try{
  foreach($files as $file){
@@ -33,5 +39,9 @@ try{
 }catch(\Throwable $e){
  fwrite(STDERR,'Migration failed: '.$e->getMessage()."\n");
  $exitCode=1;
-}finally{$pdo->query("SELECT RELEASE_LOCK('menuchi_schema_migrations')");}
+} finally {
+    $releaseStatement = $pdo->query("SELECT RELEASE_LOCK('menuchi_schema_migrations')");
+    $releaseStatement->fetchColumn();
+    $releaseStatement->closeCursor();
+}
 if($exitCode!==0)exit($exitCode);
