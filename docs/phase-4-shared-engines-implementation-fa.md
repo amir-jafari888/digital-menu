@@ -256,11 +256,15 @@
 - تست Integration، تولید خودکار event در transition، idempotency، رد payload متفاوت، جداسازی Tenant/Product، claim/publish و dead-letter را بررسی می‌کند.
 
 ### شواهد CI روی کد
+- تست‌های رقابت چهار process مستقل علاوه بر stock consumption و Booking، دریافت Purchase Receipt و ارسال/دریافت Transfer را هم پوشش می‌دهند؛ هر دو دیتابیس در اجرای نهایی موفق شدند.
+- تست Workforce تأیید می‌کند time-off به Resource blackout تبدیل می‌شود و مرخصی هم‌پوشان با assignment فعال رد می‌شود؛ پنجره overnight در Staff و Resource تا تصویب timezone/DST policy رد می‌شود.
+- تست Secure Document با فایل خصوصی fixture، مجوز دانلود، checksum، جداسازی Tenant/Product، soft-delete و access audit را بررسی می‌کند؛ upload واقعی HTTP هنوز در این محیط اجرا نشده است.
+- مسیر تکراری POST برای Resource blackout از API حذف شد؛ `SecureDocumentService::softDelete` نیز تغییر وضعیت و ثبت audit را در یک transaction انجام می‌دهد.
 
-HEAD کد تأییدشده در زمان این گزارش: `a7b0975c3b05d8858e71dc3b08ddc201c4b4a7d5` (پس از آن فقط مستندات تغییر کرده‌اند).
+HEAD کد تأییدشده در زمان این گزارش: `d715dcbc64abdfd06cd3ade9d3dabb41f0e27f5a` (پس از آن فقط مستندات تغییر کرده‌اند).
 
-- PHP syntax و SaaS Core smoke tests: موفق — [Run #46984246425](https://github.com/amir-jafari888/digital-menu/actions/runs/46984246425)
-- Phase 4 integration: موفق — [Run #46984246418](https://github.com/amir-jafari888/digital-menu/actions/runs/46984246418)
+- PHP syntax و SaaS Core smoke tests: موفق — [Run #46985709453](https://github.com/amir-jafari888/digital-menu/actions/runs/46985709453)
+- Phase 4 integration: موفق — [Run #46985709503](https://github.com/amir-jafari888/digital-menu/actions/runs/46985709503)
 - ماتریس MySQL 8.0 و MariaDB 10.11، migration/replay، SaaS Core، Industry Modules، Industry Products، Industry Verticals و canonical fresh-install در Workflow فاز چهار اجرا شده‌اند.
 - تست‌های چهار process مستقل Inventory و Booking و تست‌های جدید Outbox/CRM/Notification در همان اجرای موفق Integration قرار دارند.
 
