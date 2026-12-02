@@ -79,10 +79,19 @@ final class StaffWorkforceService
         $this->authorize($context,'workforce.assignments.manage');
         if(!preg_match('/^[a-z][a-z0-9._-]{1,39}$/',$referenceType)||$referenceId<1)throw new \InvalidArgumentException('Invalid work reference.');
         $staff=$this->profile($context,$staffId);
-        $existing=Database::scalar('SELECT id FROM staff_assignments WHERE tenant_id=? AND product_id=? AND reference_type=? AND reference_id=? AND staff_id=?',[$context->tenantId,$context->productId,$referenceType,$referenceId,$staffId]);
-        if($existing)return (int)$existing;
+        $code=strtoupper(trim($code));$title=trim($title);
+        try{$start=(new \\DateTimeImmutable($startsAt))->format('Y-m-d H:i:s');$end=(new \\DateTimeImmutable($endsAt))->format('Y-m-d H:i:s');}
+        catch(\\Throwable){throw new \\InvalidArgumentException('Invalid staff assignment time range.');}
+        if($end<=$start||$title===''||mb_strlen($title)>180)throw new \\InvalidArgumentException('Invalid staff assignment details.');
+        $existing=Database::one('SELECT id,branch_id,booking_id FROM staff_assignments WHERE tenant_id=? AND product_id=? AND reference_type=? AND reference_id=? AND staff_id=?',[$context->tenantId,$context->productId,$referenceType,$referenceId,$staffId]);
+        if($existing){
+            if((int)$existing['branch_id']!==$context->branchId)throw new \\DomainException('This staff assignment already exists in another branch scope.');
+            $booking=Database::one('SELECT code,title,starts_at,ends_at,status FROM bookings WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[(int)$existing['booking_id'],$context->tenantId,$context->productId,$context->branchId]);
+            if(!$booking||$booking['code']!==$code||$booking['title']!==$title||$booking['starts_at']!==$start||$booking['ends_at']!==$end||!in_array($booking['status'],['pending','confirmed'],true))throw new \\DomainException('Staff assignment reference was reused with different booking details.');
+            return (int)$existing['id'];
+        }
         $bookingId=(new ResourceBookingService())->createBooking($context,[
-            'code'=>$code,'title'=>$title,'starts_at'=>$startsAt,'ends_at'=>$endsAt,
+            'code'=>$code,'title'=>$title,'starts_at'=>$start,'ends_at'=>$end,
             'idempotency_key'=>$key,'resources'=>[['resource_id'=>(int)$staff['resource_id'],'capacity_units'=>1]],
         ]);
         return Database::insert('INSERT INTO staff_assignments(tenant_id,product_id,branch_id,staff_id,booking_id,reference_type,reference_id,created_by) VALUES(?,?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,$staffId,$bookingId,$referenceType,$referenceId,$context->userId]);
