@@ -251,7 +251,7 @@ if($ownsTransaction)$pdo->commit();
         $blocked=(int)Database::scalar('SELECT COUNT(*) FROM resource_blackouts WHERE resource_id=? AND tenant_id=? AND product_id=? AND starts_at<? AND ends_at>? ',[(int)$resource['id'],$context->tenantId,$context->productId,$bufferEnd,$bufferStart]);
         $allocated=(int)Database::scalar(
             "SELECT COALESCE(SUM(br.capacity_units),0) FROM booking_resources br JOIN bookings b ON b.id=br.booking_id AND b.tenant_id=br.tenant_id AND b.product_id=br.product_id JOIN resources r ON r.id=br.resource_id AND r.tenant_id=br.tenant_id AND r.product_id=br.product_id LEFT JOIN resource_booking_policies p ON p.resource_id=r.id AND p.tenant_id=r.tenant_id AND p.product_id=r.product_id
-             WHERE br.resource_id=? AND br.tenant_id=? AND br.product_id=? AND b.status IN ('pending','confirmed') AND b.starts_at<? AND b.ends_at>? AND (?=0 OR b.id<>?)",
+             WHERE br.resource_id=? AND br.tenant_id=? AND br.product_id=? AND b.status IN ('pending','confirmed') AND DATE_SUB(b.starts_at,INTERVAL COALESCE(p.buffer_before_minutes,0) MINUTE)<? AND DATE_ADD(b.ends_at,INTERVAL COALESCE(p.buffer_after_minutes,0) MINUTE)>? AND (?=0 OR b.id<>?)",
             [(int)$resource['id'],$context->tenantId,$context->productId,$bufferEnd,$bufferStart,$excludeBookingId,$excludeBookingId]
         );
         return ['available'=>$blocked===0&&$allocated+$units<=(int)$resource['capacity_units'],'capacity'=>(int)$resource['capacity_units'],'allocated'=>$allocated,'requested'=>$units,'buffered_starts_at'=>$bufferStart,'buffered_ends_at'=>$bufferEnd];
