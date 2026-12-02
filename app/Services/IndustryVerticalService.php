@@ -13,6 +13,15 @@ use App\Core\TenantContext;
  */
 final class IndustryVerticalService
 {
+    private const MAX_LENGTHS = [
+        'member_name'=>160,'phone'=>20,'plan_name'=>120,'product_name'=>160,'sku'=>80,'size_label'=>40,'color_label'=>60,
+        'title'=>180,'property_type'=>40,'city'=>100,'district'=>100,'trip_name'=>160,'lead_name'=>160,'contact_phone'=>20,
+        'room_code'=>40,'guest_name'=>160,'vehicle_plate'=>30,'customer_name'=>160,'problem_summary'=>500,'service_name'=>120,
+        'package_name'=>120,'item_name'=>160,'category'=>100,'species'=>80,'provider_name'=>160,'visit_type'=>80,'appointment_kind'=>80,
+        'occasion'=>100,'message'=>500,'service_type'=>100,'service_address'=>500,'assigned_staff'=>160,
+        'event_type'=>100,'space_name'=>120,'service_location'=>500,'assigned_technician'=>160,
+    ];
+
     private const DEFINITIONS = [
         'gym' => ['module'=>'gym-operations','table'=>'gym_memberships','fields'=>['member_name'=>'string','phone'=>'string','plan_name'=>'string','starts_at'=>'date','ends_at'=>'date','session_limit'=>'int','sessions_used'=>'int'],'required'=>['member_name','plan_name','starts_at','ends_at'],'statuses'=>['active','expired','suspended','canceled'],'transitions'=>['active'=>['suspended','expired','canceled'],'suspended'=>['active','canceled'],'expired'=>[],'canceled'=>[]]],
         'apparel' => ['module'=>'apparel-operations','table'=>'apparel_variants','fields'=>['product_name'=>'string','sku'=>'string','size_label'=>'string','color_label'=>'string','stock_qty'=>'decimal','unit_price'=>'int'],'required'=>['product_name','sku'],'statuses'=>['active','inactive','discontinued'],'transitions'=>['active'=>['inactive','discontinued'],'inactive'=>['active','discontinued'],'discontinued'=>[]]],
@@ -77,7 +86,8 @@ final class IndustryVerticalService
             }
             $value = trim((string)$value);
             if ($type === 'string') {
-                if (mb_strlen($value) > 500) throw new \InvalidArgumentException('Field is too long: '.$field);
+                $maxLength = self::MAX_LENGTHS[$field] ?? 500;
+                if (mb_strlen($value) > $maxLength) throw new \InvalidArgumentException('Field is too long: '.$field);
             } elseif ($type === 'int') {
                 if (!preg_match('/^\d{1,12}$/', $value)) throw new \InvalidArgumentException('Invalid integer field: '.$field);
                 $value = (int)$value;
@@ -94,6 +104,7 @@ final class IndustryVerticalService
             }
             $values[$field] = $value;
         }
+        $this->validateDomainRules($definition, $values);
         $columns = array_keys($values);
         $placeholders = implode(',', array_fill(0, count($columns), '?'));
         $pdo = Database::pdo();
@@ -157,7 +168,55 @@ final class IndustryVerticalService
         if (!isset(self::DEFINITIONS[$industry])) {
             throw new \DomainException('No additional vertical workflow is registered for this product.');
         }
-        return self::DEFINITIONS[$industry];
+        return ['industry'=>$industry] + self::DEFINITIONS[$industry];
+    }
+
+
+    private function validateDomainRules(array $definition, array $values): void
+    {
+        $industry = $definition['industry'];
+        if ($industry === 'gym') {
+            if (($values['ends_at'] ?? '') <= ($values['starts_at'] ?? '')) {
+                throw new \InvalidArgumentException('Membership end date must be after its start date.');
+            }
+            if (isset($values['session_limit']) && (int)($values['sessions_used'] ?? 0) > (int)$values['session_limit']) {
+                throw new \InvalidArgumentException('Sessions used cannot exceed the membership limit.');
+            }
+        } elseif ($industry === 'travel-agency') {
+            if ((int)($values['capacity'] ?? 0) < 1 || (int)($values['passenger_count'] ?? 1) < 1
+                || (int)($values['passenger_count'] ?? 1) > (int)$values['capacity']) {
+                throw new \InvalidArgumentException('Passenger count must fit within the booking capacity.');
+            }
+        } elseif ($industry === 'hotel') {
+            if (($values['ends_at'] ?? '') <= ($values['starts_at'] ?? '') || (int)($values['guest_count'] ?? 1) < 1) {
+                throw new \InvalidArgumentException('Hotel stay dates or guest count are invalid.');
+            }
+        } elseif ($industry === 'bakery') {
+            if ((float)($values['quantity'] ?? 1) <= 0) {
+                throw new \InvalidArgumentException('Custom order quantity must be positive.');
+            }
+        } elseif ($industry === 'laundry') {
+            if ((int)($values['item_count'] ?? 0) < 1) {
+                throw new \InvalidArgumentException('Laundry intake must contain at least one item.');
+            }
+        } elseif ($industry === 'event-venue') {
+            if ((int)($values['guest_count'] ?? 0) < 1) {
+                throw new \InvalidArgumentException('Event guest count must be positive.');
+            }
+        } elseif ($industry === 'clinic' || $industry === 'veterinary') {
+            $duration = (int)($values['duration_minutes'] ?? 20);
+            if ($duration < 5 || $duration > 480) {
+                throw new \InvalidArgumentException('Appointment duration must be between 5 and 480 minutes.');
+            }
+        } elseif ($industry === 'photography') {
+            if (isset($values['delivery_due_at']) && $values['delivery_due_at'] < $values['session_at']) {
+                throw new \InvalidArgumentException('Delivery due time cannot precede the photography session.');
+            }
+        } elseif ($industry === 'service-company') {
+            if (isset($values['scheduled_at'], $values['sla_due_at']) && $values['sla_due_at'] < $values['scheduled_at']) {
+                throw new \InvalidArgumentException('SLA due time cannot precede the scheduled service.');
+            }
+        }
     }
 
     private function authorize(TenantContext $context, array $definition, string $action): void
