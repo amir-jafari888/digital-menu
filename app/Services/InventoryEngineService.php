@@ -131,6 +131,10 @@ final class InventoryEngineService
         $this->authorize($context,'inventory.manage');
         if($toBranchId<0||$toBranchId===$context->branchId||!preg_match('/^[A-Z0-9][A-Z0-9._-]{1,59}$/',strtoupper($code))||trim($key)===''||strlen($key)>100)throw new \InvalidArgumentException('Invalid inventory transfer details.');
         $normalized=$this->normalizeLines($lines);
+        if($toBranchId>0&&!Database::scalar("SELECT id FROM branches WHERE id=? AND tenant_id=? AND status='active'",[$toBranchId,$context->tenantId]))throw new \\DomainException('Destination branch is not active in this tenant.');
+        $membership=Database::one("SELECT branch_scope_mode FROM tenant_memberships WHERE id=? AND tenant_id=? AND user_id=? AND status='active'",[$context->membershipId,$context->tenantId,$context->userId]);
+        if(!$membership)throw new \\DomainException('Active tenant membership required for transfer.');
+        if($membership['branch_scope_mode']==='selected'&&($toBranchId===0||!Database::scalar('SELECT id FROM membership_branch_scopes WHERE membership_id=? AND branch_id=?',[$context->membershipId,$toBranchId])))throw new \\DomainException('Destination branch is outside the current membership scope.');
         $pdo=Database::pdo();$pdo->beginTransaction();
         try{
             $from=$this->warehouse($context,$fromWarehouseId);
