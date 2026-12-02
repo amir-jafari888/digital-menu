@@ -20,7 +20,7 @@ final class TenantService {
         } catch (\Throwable $e) { if($pdo->inTransaction())$pdo->rollBack(); throw $e; }
     }
     public function setStatus(int $tenantId,string $status,int $actorUserId): void {
-        if (!in_array($status,['pending','active','suspended','archived'],true)) throw new \InvalidArgumentException('Invalid tenant status.');
+        if (!in_array($status,['pending','active','suspended'],true)) throw new \InvalidArgumentException('Invalid tenant status.');
         Database::run('UPDATE tenants SET status=? WHERE id=?',[$status,$tenantId]);
         Database::run("INSERT INTO audit_events (tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES (?,?,'tenant.status_changed','tenant',?,?)",[$tenantId,$actorUserId,$tenantId,json_encode(['status'=>$status],JSON_THROW_ON_ERROR)]);
     }

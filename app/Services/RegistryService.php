@@ -27,8 +27,8 @@ final class RegistryService {
     }
     public function setStatus(string $entity,int $id,string $status):void {
         if(!in_array($status,self::STATES,true)||!in_array($entity,['industries','products','modules'],true))throw new \InvalidArgumentException('Invalid registry state.');
-        Database::run('UPDATE '.$entity.' SET status=? WHERE id=?',[$status,$id]);
-        if(Database::pdo()->query('SELECT ROW_COUNT()')->fetchColumn()==='0')throw new \DomainException('Registry entity not found.');
+        if (!Database::scalar('SELECT id FROM '.$entity.' WHERE id=?', [$id])) throw new \\DomainException('Registry entity not found.');
+        Database::run('UPDATE '.$entity.' SET status=? WHERE id=?', [$status, $id]);
     }
     private function identity(string $slug,string $name):void {
         if(!preg_match('/^[a-z][a-z0-9-]{1,78}[a-z0-9]$/',$slug)||trim($name)===''||mb_strlen($name)>120)throw new \InvalidArgumentException('Invalid registry identity.');
