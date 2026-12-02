@@ -68,14 +68,14 @@
 
 ### 4.2.1 Inventory & Stock Engine
 
-**وضعیت:** In Progress — Recipe/BOM رستوران/کافه فعال است و اتصال صریح Variant پوشاک و پت‌شاپ به Inventory Ledger با Migration 016 و projection مانده پیاده شده؛ backfill خودکار داده‌های قدیمی و production صنف‌های دیگر و stress طولانی‌مدت باز است.
+**وضعیت:** In Progress — Recipe/BOM رستوران/کافه، Variant bridge پوشاک/پت‌شاپ و موتور عمومی Production Recipe/Batch با Migration 018 پیاده شده‌اند؛ اتصال production به جریان‌های صنفی و backfill موجودی قدیمی و stress طولانی‌مدت باز است.
 
 - [x] Variant پوشاک و آیتم پت‌شاپ با SKU یکسان به Inventory Item لینک می‌شوند؛ stock_qty فقط projection دفتر موجودی است و بعد از هر movement در همان transaction همگام می‌شود. لینک‌سازی opt-in است و stock قدیمی بدون رسید/adjustment صریح خودکار وارد Ledger نمی‌شود.
 - [x] انبارها و محل‌های نگهداری را با Tenant/Branch scope مدل کن.
 - [x] رزرو موجودی، آزادسازی رزرو و جلوگیری از فروش بیش از موجودی را اضافه کن.
 - [x] انتقال بین انبار/شعبه با مبدأ، مقصد، وضعیت و audit پیاده کن.
 - [x] Supplier، Purchase Receipt و movementهای purchase_return/return/adjustment/waste پیاده‌سازی شده‌اند؛ workflow کامل برگشت/مرجوعی end-to-end هنوز باقی است.
-- [x] Recipe/BOM محصول کاتالوگ رستوران/کافه را به اقلام Inventory وصل کن؛ شروع Kitchen Ticket مصرف مواد را در همان transaction و به‌صورت idempotent ثبت می‌کند. اتصال Variant و production قنادی/گل‌فروشی/خشکشویی هنوز باقی است.
+- [x] Recipe/BOM محصول کاتالوگ رستوران/کافه به اقلام Inventory متصل است؛ Kitchen Ticket مصرف مواد را idempotent ثبت می‌کند. موتور عمومی Production Recipe/Batch برای چند ورودی و یک خروجی، مصرف و تولید اتمیک، batch idempotency و snapshot خطوط تولید اضافه شده است؛ اتصال این موتور به سفارش‌های قنادی/گل‌فروشی و مصرف مواد خشکشویی در مرحله اتصال Verticalها باقی است.
 - [ ] valuation و بهای تمام‌شده را فقط پس از تعیین روش حسابداری موردنیاز پیاده کن.
 - [x] تطبیق مانده از دفتر گردش و ابزار reconciliation اضافه کن.
 - [x] تست رقابتی چهار process مستقل با connection جدا برای مصرف موجودی، دریافت Purchase Receipt، ارسال/دریافت Transfer و Booking در CI روی MySQL 8.0 و MariaDB 10.11 موفق است؛ stress طولانی‌مدت و سناریوهای چند کالا/انبار باقی‌اند.
@@ -90,7 +90,7 @@
 
 - [x] مدل Resource عمومی با نوع، شناسه، مالکیت، ظرفیت و وضعیت بساز؛ metadata/attributes پیشرفته هنوز محدود است.
 - [x] Resource typeهای staff و hotel-room در مصرف‌کننده‌های واقعی فعال شده‌اند؛ مدل عمومی برای سایر انواع وجود دارد. اتصال خودرو، جایگاه تعمیر، دستگاه و فضای رویداد به workflow هر محصول هنوز مرحله‌ای است.
-- [x] weekly rule و blackout پیاده شده‌اند؛ استثناهای تقویمی، buffer، overnight و بازه‌های چندروزه scheduled کامل نیستند.
+- [x] weekly rule، blackout و buffer قبل/بعد از رزرو در سطح هر Resource پیاده شده‌اند؛ استثناهای تقویمی، overnight و بازه‌های چندروزه scheduled کامل نیستند.
 - [x] تخصیص یک یا چند Resource به یک رزرو/کار را پشتیبانی کن.
 - [x] ظرفیت، overlap و تخصیص چندمنبعی در سطح سرویس enforce می‌شوند؛ تست رقابت چهار process مستقل Booking روی Resource با ظرفیت یک در CI هر دو دیتابیس موفق است.
 - [x] قفل ردیف Resource و محاسبه ظرفیت در تراکنش پیاده شده؛ race چهار worker مستقل برای Booking پوشش داده و CI نهایی سبز است؛ stress طولانی‌مدت باقی است. پنجره‌های overnight تا تعیین timezone/DST صریحاً رد می‌شوند.
@@ -103,9 +103,9 @@
 
 ### 4.2.3 Booking & Scheduling Engine
 
-- [x] lifecycle رزرو با وضعیت‌های pending/confirmed/canceled/no_show/completed پیاده شده؛ reschedule اتمیک با کنترل ظرفیت Resource و ثبت audit/history اضافه شده است؛ buffer و recurring booking باقی است.
+- [x] lifecycle رزرو با وضعیت‌های pending/confirmed/canceled/no_show/completed، reschedule اتمیک، buffer و سری رزرو روزانه/هفتگی all-or-nothing با idempotency پیاده شده‌اند؛ policy لغو/جریمه/پیش‌پرداخت و timezone همچنان مسدودند.
 - [x] Booking به Customer و چند Resource و به‌صورت ضمنی Staff resource متصل است؛ Branch/Product در رکورد و scope enforce می‌شوند.
-- [x] بازه زمانی، ظرفیت و تخصیص چندمنبعی پایه پیاده شده؛ buffer و recurring booking باقی است.
+- [x] بازه زمانی، ظرفیت، تخصیص چندمنبعی، buffer و recurring booking پایه پیاده شده‌اند.
 - [ ] سیاست لغو، مهلت، جریمه و پیش‌پرداخت را به‌صورت قابل پیکربندی و مستقل از Payment پیاده کن.
 - [x] رزروهای Salon به Booking مشترک migrate/backfill شده‌اند و Hotel از طریق Resource room به Booking متصل می‌شود؛ Travel/Clinic/Veterinary/Event/Education/Photography هنوز نیازمند migration/consumer اختصاصی‌اند.
 - [x] Migration 013، Staff Resource و Salon Bookingهای موجود را backfill می‌کند؛ backfill عمودی سایر محصولات باز است.
@@ -129,7 +129,7 @@
 - [x] Staff profile به Membership/User فعال یا contractor بدون User متصل می‌شود.
 - [x] job title، skill/proficiency، employment type و workforce permission پیاده شده‌اند.
 - [x] Staff Profile tenant-wide با membership scope مجاز در شعبه‌های فرعی قابل استفاده است؛ عضویت محدود به شعبه نمی‌تواند tenant-wide ثبت شود.
-- [x] شیفت و time-off به Resource availability/blackout متصل شده‌اند؛ Integration تست ایجاد blackout، رد مرخصی هم‌پوشان با assignment فعال و رد shift شبانه را پوشش می‌دهد؛ ظرفیت کاری پیشرفته و multi-branch scheduling کامل هنوز باقی است.
+- [x] شیفت و time-off به Resource availability/blackout متصل شده‌اند؛ overlap شیفت تکرارشونده برای یک نیرو حتی بین شعب رد می‌شود؛ Integration تست blackout، مرخصی متداخل، شیفت هم‌پوشان و شیفت شبانه را پوشش می‌دهد؛ ظرفیت کاری پیشرفته و dispatch چندشعبه‌ای باقی است.
 - [x] Staff assignment به ۱۷ vertical record از طریق sidecar و shared Booking/Resource پشتیبانی می‌شود؛ اتصال هر صنف به جریان کامل سفارش/تعمیر/مأموریت مرحله‌ای است.
 - [ ] commission و سهم کار را به رویداد/خدمت تکمیل‌شده متصل کن؛ محاسبه تکراری ممنوع.
 - [x] API تخصیص واقعی Staff Profile برای رکوردهای vertical اضافه شد؛ فیلدهای legacy متنی فعلاً برای سازگاری باقی‌اند و باید در موج‌های بعدی deprecated شوند.
@@ -154,18 +154,18 @@
 - [x] قرارداد Notification، Template، Channel و Recipient پیاده شده است.
 - [x] Outbox، retry/backoff، idempotency و delivery status پیاده شده؛ قرارداد Adapter، Webhook HTTPS transport و CLI Worker نیز اضافه شده‌اند؛ ارسال واقعی به endpoint/credential محیط اجرا وابسته است.
 - [x] رضایت channel/purpose در enqueue و دوباره هنگام claim بررسی می‌شود.
-- [ ] رویدادهای قابل اعلان هر محصول را تعریف کن.
+- [x] مسیر قابل پیکربندی از رویداد workflow رزرو به Notification Template اضافه شده؛ مصرف‌کننده فقط پس از بررسی Customer، Branch و consent پیام را idempotent به Notification Outbox می‌فرستد. mapping سایر رویدادها/صنف‌ها نیازمند تعریف template و قواعد همان محصول است.
 - [x] Worker، claim، success/failure، retry و dead state با fake adapter در Integration test پوشش داده شده‌اند؛ خطای provider واقعی فقط پس از پیکربندی endpoint/credential قابل آزمون است.
-- [x] ارسال از transaction اصلی با Outbox جدا شده و enqueue idempotent است؛ Webhook adapter عمومی و worker قابل اجرا اضافه شده‌اند. اتصال provider اختصاصی و credential واقعی باقی است.
+- [x] ارسال از transaction اصلی با Outbox جدا شده و enqueue idempotent است؛ Webhook adapter، worker ارسال و consumer رویداد رزرو به Notification Outbox اضافه شده‌اند. اتصال provider اختصاصی، credential و delivery receipt واقعی باقی است.
 
 **معیار خروج:** رویداد تجاری باعث اعلان قابل ردیابی شود و شکست provider عملیات دامنه را خراب یا تکراری نکند.
 
 ### 4.2.8 Secure Document & File Engine
 
 - [x] مالکیت فایل، Tenant/Product/Branch و subject reference مدل شده؛ اعتبارسنجی وجود همه انواع subject در verticalها هنوز لازم است.
-- [x] ذخیره خصوصی و download authorization سمت Backend پیاده شده؛ تست Integration مسیر private download، checksum، Tenant/Product isolation، soft-delete و access audit را با فایل fixture خصوصی پوشش می‌دهد. تست upload واقعی HTTP و اجرای محیطی به PRIVATE_STORAGE_PATH وابسته است؛ short-lived signed link وجود ندارد.
+- [x] ذخیره خصوصی و download authorization سمت Backend پیاده شده؛ تست Integration مسیر private download، checksum، Tenant/Product isolation، soft-delete و access audit را پوشش می‌دهد. لینک امضاشده single-use با TTL محدود ۶۰ تا ۹۰۰ ثانیه و audit نیز اضافه شده است؛ تست upload واقعی HTTP و اجرای محیطی به PRIVATE_STORAGE_PATH وابسته است.
 - [x] allow-list MIME، سقف ۲۰MB، MIME sniffing، نام تصادفی و checksum پیاده شده‌اند.
-- [x] version chain، soft delete و access audit پیاده شده؛ retention و physical purge تا تصمیم ADR-004-004 Blocked است.
+- [x] version chain، soft delete، access audit و signed download token single-use پیاده شده؛ retention و physical purge تا تصمیم ADR-004-004 Blocked است.
 - [ ] اسناد هتل، تعمیرگاه، املاک، عکاسی و سایر محصولات را با permission متصل کن.
 - [ ] داده حساس درمانی را تا تصویب سیاست جداگانه ذخیره نکن.
 
@@ -175,7 +175,7 @@
 
 - [ ] state machineهای فعلی را از منطق عمومی و قواعد اختصاصی جدا کن.
 - [x] workflow history با actor، reason و metadata پیاده شده و به vertical/booking transitionها hook شده است.
-- [x] domain event outbox و idempotency پیاده شده و هر workflow transition در همان transaction رویداد تولید می‌کند؛ retry/dead-letter و بازیابی claim منقضی‌شده اضافه شده‌اند؛ consumerهای downstream هنوز متصل نیستند.
+- [x] domain event outbox و idempotency پیاده شده و هر workflow transition در همان transaction رویداد تولید می‌کند؛ retry/dead-letter و بازیابی claim منقضی‌شده اضافه شده‌اند؛ consumer رزرو→اعلان نیز پیاده شده و consumerهای سایر aggregateها باز هستند.
 - [x] operational summary با Product/Branch scope پیاده شده؛ filter/pagination و report read models کامل نیستند.
 - [ ] read modelها را از write model جدا نگه دار؛ داده گزارش منبع حقیقت مالی/عملیاتی نیست.
 - [ ] KPIهای اختصاصی هر محصول و timezone تا تعریف محصولی و ADR-004-005 باز هستند.
