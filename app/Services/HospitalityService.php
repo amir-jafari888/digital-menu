@@ -1,0 +1,174 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Services;
+
+use App\Core\Database;
+use App\Core\TenantContext;
+
+final class HospitalityService
+{
+    public function queue(TenantContext $context, string $status = 'active', int $limit = 50): array
+    {
+        $this->authorize($context, 'hospitality.kitchen.view');
+        $where = '';
+        $params = [$context->tenantId,$context->productId,$context->branchId];
+        if ($status !== 'active') {
+            if (!in_array($status, ['queued','preparing','ready','served','canceled'], true)) {
+                throw new \InvalidArgumentException('Invalid kitchen ticket status.');
+            }
+            $where = ' AND k.status=?';
+            $params[] = $status;
+        } else {
+            $where = " AND k.status IN ('queued','preparing','ready')";
+        }
+        $limit = max(1,min(100,$limit));
+
+        return Database::all(
+            'SELECT k.id,k.order_id,k.station,k.status,k.priority,k.queued_at,k.started_at,k.ready_at,k.served_at,
+                    o.code AS order_code,o.type AS order_type,o.note AS order_note,o.total AS order_total
+             FROM hospitality_kitchen_tickets k
+             JOIN orders o ON o.id=k.order_id AND o.tenant_id=k.tenant_id
+             WHERE k.tenant_id=? AND k.product_id=? AND k.branch_id=?' . $where . '
+             ORDER BY k.priority DESC,k.queued_at ASC,k.id ASC LIMIT ' . $limit,
+            $params
+        );
+    }
+
+    public function createTicket(TenantContext $context, int $orderId, string $station = 'main', int $priority = 0): int
+    {
+        $this->authorize($context, 'hospitality.kitchen.manage');
+        $this->assertHospitalityProduct($context);
+        if ($orderId < 1 || !preg_match('/^[a-z][a-z0-9_-]{1,59}$/', $station) || $priority < 0 || $priority > 9) {
+            throw new \InvalidArgumentException('Invalid kitchen ticket details.');
+        }
+        $order = Database::one(
+            'SELECT id FROM orders WHERE id=? AND tenant_id=? LIMIT 1',
+            [$orderId,$context->tenantId]
+        );
+        if (!$order) {
+            throw new \DomainException('Order not found in the selected tenant.');
+        }
+
+        $existing = Database::scalar(
+            'SELECT id FROM hospitality_kitchen_tickets WHERE tenant_id=? AND product_id=? AND order_id=?',
+            [$context->tenantId,$context->productId,$orderId]
+        );
+        if ($existing) {
+            return (int) $existing;
+        }
+
+        try {
+            return Database::insert(
+                "INSERT INTO hospitality_kitchen_tickets
+                    (tenant_id,product_id,branch_id,order_id,station,status,priority,created_by)
+                 VALUES(?,?,?,?,?,'queued',?,?)",
+                [$context->tenantId,$context->productId,$context->branchId,$orderId,$station,$priority,$context->userId]
+            );
+        } catch (\PDOException $error) {
+            // The unique tenant/product/order key makes concurrent retries idempotent.
+            $existing = Database::scalar(
+                'SELECT id FROM hospitality_kitchen_tickets WHERE tenant_id=? AND product_id=? AND order_id=?',
+                [$context->tenantId,$context->productId,$orderId]
+            );
+            if ($existing) {
+                return (int) $existing;
+            }
+            throw $error;
+        }
+    }
+
+    public function transition(TenantContext $context, int $ticketId, string $nextStatus, string $note = ''): void
+    {
+        $this->authorize($context, 'hospitality.kitchen.manage');
+        if (!in_array($nextStatus, ['preparing','ready','served','canceled'], true)) {
+            throw new \InvalidArgumentException('Invalid kitchen transition.');
+        }
+        $note = mb_substr(trim($note),0,255);
+        $pdo = Database::pdo();
+        $pdo->beginTransaction();
+        try {
+            $ticket = Database::one(
+                'SELECT id,status FROM hospitality_kitchen_tickets
+                 WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? FOR UPDATE',
+                [$ticketId,$context->tenantId,$context->productId,$context->branchId]
+            );
+            if (!$ticket) {
+                throw new \DomainException('Kitchen ticket not found in the selected scope.');
+            }
+            $current = (string) $ticket['status'];
+            $allowed = [
+                'queued'=>['preparing','canceled'],
+                'preparing'=>['ready','canceled'],
+                'ready'=>['served','canceled'],
+                'served'=>[],
+                'canceled'=>[],
+            ];
+            if ($current === $nextStatus) {
+                $pdo->commit();
+                return;
+            }
+            if (!in_array($nextStatus,$allowed[$current] ?? [],true)) {
+                throw new \DomainException('Kitchen ticket transition is not allowed.');
+            }
+            Database::run(
+                "UPDATE hospitality_kitchen_tickets
+                 SET status=?,
+                     started_at=CASE WHEN ?='preparing' THEN COALESCE(started_at,NOW()) ELSE started_at END,
+                     ready_at=CASE WHEN ?='ready' THEN NOW() ELSE ready_at END,
+                     served_at=CASE WHEN ?='served' THEN NOW() ELSE served_at END
+                 WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?",
+                [$nextStatus,$nextStatus,$nextStatus,$nextStatus,$ticketId,$context->tenantId,$context->productId,$context->branchId]
+            );
+            Database::run(
+                'INSERT INTO hospitality_kitchen_ticket_events(ticket_id,from_status,to_status,note,actor_user_id)
+                 VALUES(?,?,?,?,?)',
+                [$ticketId,$current,$nextStatus,$note,$context->userId]
+            );
+            Database::run(
+                "INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json)
+                 VALUES(?,?,'hospitality.kitchen.transition','kitchen_ticket',?,?)",
+                [$context->tenantId,$context->userId,$ticketId,json_encode(['product_id'=>$context->productId,'branch_id'=>$context->branchId,'from'=>$current,'to'=>$nextStatus],JSON_THROW_ON_ERROR)]
+            );
+            $pdo->commit();
+        } catch (\Throwable $error) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $error;
+        }
+    }
+
+    public function events(TenantContext $context, int $ticketId): array
+    {
+        $this->authorize($context, 'hospitality.kitchen.view');
+        if (!Database::scalar(
+            'SELECT id FROM hospitality_kitchen_tickets WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',
+            [$ticketId,$context->tenantId,$context->productId,$context->branchId]
+        )) {
+            throw new \DomainException('Kitchen ticket not found in the selected scope.');
+        }
+
+        return Database::all(
+            'SELECT id,from_status,to_status,note,actor_user_id,created_at
+             FROM hospitality_kitchen_ticket_events WHERE ticket_id=? ORDER BY id',
+            [$ticketId]
+        );
+    }
+
+    private function authorize(TenantContext $context, string $permission): void
+    {
+        (new ModuleAccessService())->requirePermission($context,'restaurant-operations',$permission);
+    }
+
+    private function assertHospitalityProduct(TenantContext $context): void
+    {
+        $industry = (string) Database::scalar(
+            'SELECT i.slug FROM saas_products p JOIN industries i ON i.id=p.industry_id WHERE p.id=?',
+            [$context->productId]
+        );
+        if (!in_array($industry,['restaurant','cafe'],true)) {
+            throw new \DomainException('Kitchen operations are only available to restaurant and cafe products.');
+        }
+    }
+}
