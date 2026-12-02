@@ -134,7 +134,7 @@ jobs:
           test "$(query "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='digital_menu' AND table_name='orders' AND column_name='branch_id'")" -eq 1
           test "$(query "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='digital_menu' AND table_name='dining_tables' AND column_name='branch_id'")" -eq 1
           test "$(query "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='digital_menu' AND table_name='salon_commissions' AND column_name='branch_id'")" -eq 1
-          test "$(query "SELECT COUNT(*) FROM module_versions")" -eq 22
+          test "$(query "SELECT COUNT(*) FROM module_versions")" -eq 28
           test "$(query "SELECT COUNT(*) FROM tenant_module_settings")" -eq 0
           test "$(query "SELECT COUNT(*) FROM tenant_memberships")" -eq 2
           test "$(query "SELECT COUNT(*) FROM membership_roles")" -eq 2
@@ -253,7 +253,7 @@ jobs:
           test "$(query "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='digital_menu_canonical' AND table_name='dining_tables' AND column_name='branch_id'")" -eq 1
           test "$(query "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='digital_menu_canonical' AND table_name='salon_commissions' AND column_name='branch_id'")" -eq 1
           test "$(query "SELECT COUNT(*) FROM tenant_module_settings")" -eq 0
-          test "$(query "SELECT COUNT(*) FROM module_versions")" -eq 22
+          test "$(query "SELECT COUNT(*) FROM module_versions")" -eq 28
           test "$(query "SELECT COUNT(*) FROM tenant_memberships")" -eq 2
           test "$(query "SELECT COUNT(*) FROM plans WHERE product_id IS NOT NULL")" -eq 3
           test "$(query "SELECT COUNT(*) FROM subscriptions WHERE product_id IS NOT NULL")" -eq 1
