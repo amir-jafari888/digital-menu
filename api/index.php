@@ -482,6 +482,58 @@ $router->post('/tenant/products/{productId}/customers/{customerId}/contact-prefe
     catch (DomainException $e) { Response::error($e->getMessage(),404); }
 });
 
+
+$router->get('/tenant/products/{productId}/customer-tags', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try { Response::ok(['tags'=>(new CustomerCRMService())->tags($context)]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/customer-tags', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { $id=(new CustomerCRMService())->createTag($context,Request::string('slug'),Request::string('label')); Response::ok(['tag_id'=>$id],201); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (PDOException $e) { Response::error('شناسه این برچسب در این محدوده تکراری است.',409); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->get('/tenant/products/{productId}/customers/{customerId}/tags', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try { Response::ok(['tags'=>(new CustomerCRMService())->customerTags($context,(int)$params['customerId'])]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),404); }
+});
+$router->post('/tenant/products/{productId}/customers/{customerId}/tags', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { $id=(new CustomerCRMService())->assignTag($context,(int)$params['customerId'],Request::int('tag_id')); Response::ok(['assignment_id'=>$id],201); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),404); }
+});
+$router->delete('/tenant/products/{productId}/customers/{customerId}/tags/{tagId}', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { (new CustomerCRMService())->removeTag($context,(int)$params['customerId'],(int)$params['tagId']); Response::ok(['removed'=>true]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),404); }
+});
+$router->get('/tenant/products/{productId}/customers/{customerId}/interactions', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try { Response::ok(['interactions'=>(new CustomerCRMService())->interactions($context,(int)$params['customerId'],(int)Request::query('limit','50'))]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),404); }
+});
+$router->post('/tenant/products/{productId}/customers/{customerId}/interactions', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { $id=(new CustomerCRMService())->recordInteraction($context,(int)$params['customerId'],Request::all()); Response::ok(['interaction_id'=>$id],201); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+});
+
 // Shared staff and workforce scheduling.
 $router->get('/tenant/products/{productId}/staff', static function (array $params): void {
     if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
