@@ -3017,7 +3017,7 @@ CREATE TABLE IF NOT EXISTS customer_interactions (
   occurred_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
-  UNIQUE KEY uq_customer_interaction_idempotency (tenant_id,product_id,idempotency_key),
+  UNIQUE KEY uq_customer_interaction_idempotency (tenant_id,product_id,branch_id,idempotency_key),
   KEY idx_customer_interaction_timeline (tenant_id,product_id,branch_id,customer_id,occurred_at,id),
   CONSTRAINT fk_customer_interaction_tenant FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
   CONSTRAINT fk_customer_interaction_product FOREIGN KEY (product_id) REFERENCES saas_products(id) ON DELETE CASCADE,
