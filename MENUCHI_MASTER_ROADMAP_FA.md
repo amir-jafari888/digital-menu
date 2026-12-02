@@ -289,8 +289,8 @@ Theme        Configuration     Permission UI
 - داده و مجوزهای ماژول در محدوده Tenant باقی بمانند.
 - تست قرارداد برای ماژول‌ها وجود داشته باشد.
 
-**وابستگی:** SaaS Core و قرارداد Dashboard Engine.  
-**نکته:** Industry Engine یک لایه ماژولار در همان برنامه است؛ در شروع به معنی سرویس مستقل یا Microservice نیست.
+**وابستگی:** SaaS Core فاز یک. فاز سه باید بدون اجرای Dashboard Engine قابل توسعه و تست باشد؛ فقط شناسه‌های صفحات، routeها و widgetها را برای اتصال آینده ثبت می‌کند.  
+**نکته:** بنا به تصمیم فعلی مالک محصول، فاز دو موقتاً Skip است و پس از تکمیل فاز سه/پیش از عرضه محصولات، جداگانه اجرا خواهد شد. Industry Engine یک لایه ماژولار در همان برنامه است؛ در شروع به معنی سرویس مستقل یا Microservice نیست.
 
 ## فاز چهار — ساخت و اعتبارسنجی SaaSهای صنفی
 
@@ -526,24 +526,22 @@ Phase 0: Audit & Architecture
              |
              v
 Phase 1: SaaS Core
-             |
-             v
-Phase 2: Dashboard Engine
-             |
-             v
-Phase 3: Industry Registry & Modules
-             |
-             v
-Phase 4: Industry SaaS Products
-             |
-             v
-Phase 5: Sales, Billing & Saragh SSO
-             |
-             v
-Phase 6: Release & Operations
+          /      \
+         v        v
+Phase 2: Dashboard  Phase 3: Industry Registry
+        (deferred)   & Module Architecture
+          \          /
+           v        v
+       Phase 4: Industry SaaS Products
+                    |
+                    v
+       Phase 5: Sales, Billing & Saragh SSO
+                    |
+                    v
+       Phase 6: Release & Operations
 ```
 
-توسعه تست، امنیت، مستندات و بازبینی کیفیت در تمام مراحل موازی است. برخی کارهای مستقل فاز یک و دو می‌توانند پس از تثبیت قراردادها هم‌زمان پیش بروند.
+ترتیب اجرای فعلی: فاز یک → فاز سه. فاز دو عمداً Skip است و فاز سه به آن وابسته نیست؛ اما فاز چهار برای تجربه مدیریتی کامل محصولات به Dashboard Engine نیاز خواهد داشت. تست، امنیت، مستندات و بازبینی کیفیت در تمام مراحل موازی هستند.
 
 ## 10. تصمیم‌هایی که پیش از زمان‌بندی قطعی باید نهایی شوند
 
