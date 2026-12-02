@@ -152,11 +152,11 @@
 ### 4.2.7 Notification Engine
 
 - [x] قرارداد Notification، Template، Channel و Recipient پیاده شده است.
-- [x] Outbox، retry/backoff، idempotency و delivery status پیاده شده؛ Provider delivery هنوز متصل نیست.
+- [x] Outbox، retry/backoff، idempotency و delivery status پیاده شده؛ قرارداد Adapter، Webhook HTTPS transport و CLI Worker نیز اضافه شده‌اند؛ ارسال واقعی به endpoint/credential محیط اجرا وابسته است.
 - [x] رضایت channel/purpose در enqueue و دوباره هنگام claim بررسی می‌شود.
 - [ ] رویدادهای قابل اعلان هر محصول را تعریف کن.
-- [ ] retry و dead state پیاده شده؛ provider error واقعی تا اتصال adapter قابل آزمون نیست.
-- [x] ارسال از transaction اصلی با Outbox جدا شده و enqueue به‌صورت idempotent انجام می‌شود؛ Provider/Worker واقعی هنوز به credential و adapter محیط اجرا نیاز دارد.
+- [x] Worker، claim، success/failure، retry و dead state با fake adapter در Integration test پوشش داده شده‌اند؛ خطای provider واقعی فقط پس از پیکربندی endpoint/credential قابل آزمون است.
+- [x] ارسال از transaction اصلی با Outbox جدا شده و enqueue idempotent است؛ Webhook adapter عمومی و worker قابل اجرا اضافه شده‌اند. اتصال provider اختصاصی و credential واقعی باقی است.
 
 **معیار خروج:** رویداد تجاری باعث اعلان قابل ردیابی شود و شکست provider عملیات دامنه را خراب یا تکراری نکند.
 
