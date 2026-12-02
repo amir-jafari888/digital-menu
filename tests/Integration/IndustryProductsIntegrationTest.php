@@ -147,6 +147,7 @@ foreach($productIds as $industry=>$productId){
         'education'=>['education.operations.enabled'=>true],
     };
     if($industry==='restaurant')$entitlements['inventory.enabled']=true;
+    if($industry==='salon')$entitlements['secure_documents.enabled']=true;
     $planService->setEntitlements($planId,$entitlements);
     $planService->setStatus($planId,'published');
     $subscriptionService->start($tenantId,$planId,'monthly',$ownerId);
