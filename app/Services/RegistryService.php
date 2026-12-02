@@ -66,20 +66,27 @@ final class RegistryService
             );
             $moduleId = (int) Database::scalar('SELECT id FROM modules WHERE slug=?', [$slug]);
 
-            Database::run(
-                "INSERT INTO module_versions(module_id,version,core_constraint,manifest_json,manifest_checksum,status)
-                 VALUES(?,?,?,?,?,'development')
-                 ON DUPLICATE KEY UPDATE core_constraint=VALUES(core_constraint),
-                    manifest_json=VALUES(manifest_json),manifest_checksum=VALUES(manifest_checksum)",
-                [$moduleId, $version, $manifest['core_constraint'], $json, $checksum]
+            $existingVersion = Database::one(
+                'SELECT id,manifest_checksum FROM module_versions WHERE module_id=? AND version=? FOR UPDATE',
+                [$moduleId, $version]
             );
+            if ($existingVersion && !hash_equals((string) $existingVersion['manifest_checksum'], $checksum)) {
+                throw new \\DomainException('Module version metadata is immutable; increment the version.');
+            }
+            if (!$existingVersion) {
+                Database::run(
+                    "INSERT INTO module_versions(module_id,version,core_constraint,manifest_json,manifest_checksum,status)
+                     VALUES(?,?,?,?,?,'development')",
+                    [$moduleId, $version, $manifest['core_constraint'], $json, $checksum]
+                );
+            }
             $versionId = (int) Database::scalar(
                 'SELECT id FROM module_versions WHERE module_id=? AND version=?',
                 [$moduleId, $version]
             );
 
-            Database::run('DELETE FROM module_dependencies WHERE module_version_id=?', [$versionId]);
-            foreach ($manifest['dependencies'] as $dependency) {
+            if (!$existingVersion) {
+                foreach ($manifest['dependencies'] as $dependency) {
                 $dependencyId = Database::scalar('SELECT id FROM modules WHERE slug=?', [$dependency['module']]);
                 if (!$dependencyId) {
                     throw new \DomainException('Unknown module dependency: ' . $dependency['module']);
@@ -91,6 +98,7 @@ final class RegistryService
                     'INSERT INTO module_dependencies(module_version_id,dependency_module_id,version_constraint,dependency_type) VALUES(?,?,?,?)',
                     [$versionId, (int) $dependencyId, $dependency['constraint'], $dependency['type']]
                 );
+                }
             }
 
             foreach ($manifest['permissions'] as $permission) {
@@ -256,6 +264,49 @@ final class RegistryService
         }
     }
 
+    public function setStatus(string $entity, int $id, string $status): void
+    {
+        $tables = ['industries' => 'industries', 'products' => 'saas_products', 'modules' => 'modules'];
+        if (!in_array($status, self::STATES, true) || !isset($tables[$entity])) {
+            throw new \\InvalidArgumentException('Invalid registry state.');
+        }
+        $table = $tables[$entity];
+        if (!Database::scalar('SELECT id FROM ' . $table . ' WHERE id=?', [$id])) {
+            throw new \\DomainException('Registry entity not found.');
+        }
+
+        if ($entity === 'products' && $status === 'published') {
+            $composition = $this->validateProductComposition($id);
+            if (!$composition['valid']) {
+                throw new \\DomainException('Product module composition is invalid: ' . implode('; ', $composition['errors']));
+            }
+            $industryStatus = (string) Database::scalar(
+                'SELECT i.status FROM saas_products p JOIN industries i ON i.id=p.industry_id WHERE p.id=?',
+                [$id]
+            );
+            if ($industryStatus !== 'published') {
+                throw new \\DomainException('Industry must be published before its product.');
+            }
+            foreach ($composition['modules'] as $module) {
+                if ($module['status'] !== 'published') {
+                    throw new \\DomainException('Every resolved module must be published before the product.');
+                }
+            }
+        }
+
+        Database::run('UPDATE ' . $table . ' SET status=? WHERE id=?', [$status, $id]);
+        if ($entity === 'modules') {
+            if ($status === 'disabled') {
+                Database::run('UPDATE module_versions SET status=? WHERE module_id=?', [$status, $id]);
+            } else {
+                Database::run(
+                    'UPDATE module_versions SET status=? WHERE module_id=? AND version=(SELECT current_version.version FROM (SELECT version FROM modules WHERE id=?) current_version)',
+                    [$status, $id, $id]
+                );
+            }
+        }
+    }
+
     /** @return array<int,array<string,mixed>> */
     public function validateProductComposition(int $productId): array
     {
@@ -288,6 +339,13 @@ final class RegistryService
         }
 
         $errors = [];
+        $disabledRequired = (int) Database::scalar(
+            'SELECT COUNT(*) FROM product_modules WHERE product_id=? AND is_required=1 AND is_enabled=0',
+            [$productId]
+        );
+        if ($disabledRequired > 0) {
+            $errors[] = 'A required product module is disabled.';
+        }
         $resolved = [];
         $visiting = [];
         $visit = function (int $moduleId, ?string $constraint = '*') use (&$visit, &$selected, &$errors, &$resolved, &$visiting, $product): void {
@@ -320,6 +378,10 @@ final class RegistryService
                 $errors[] = 'Module version constraint is not satisfied: ' . $row['slug'];
             }
             $manifest = json_decode((string) $row['manifest_json'], true, 512, JSON_THROW_ON_ERROR);
+            if (($manifest['type'] ?? 'shared') === 'industry'
+                && !in_array((string) $product['industry_slug'], $manifest['industries'] ?? [], true)) {
+                $errors[] = 'Industry module is incompatible with product industry: ' . $row['slug'];
+            }
             if (!$this->versionSatisfies(self::CORE_VERSION, (string) ($manifest['core_constraint'] ?? '*'))) {
                 $errors[] = 'Module is incompatible with the SaaS Core version: ' . $row['slug'];
             }
