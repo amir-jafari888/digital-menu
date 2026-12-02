@@ -80,20 +80,36 @@ final class NotificationService
     public function markSent(TenantContext $context,int $notificationId): void
     {
         $this->authorize($context,'notifications.manage');
-        $changed=Database::run("UPDATE notification_outbox SET status='sent',sent_at=NOW(),locked_at=NULL,last_error='' WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status='processing'",[$notificationId,$context->tenantId,$context->productId,$context->branchId])->rowCount();
-        if($changed!==1)throw new \DomainException('Processing notification not found in current scope.');
-        $this->event($context,$notificationId,'sent','Delivery adapter reported success');
+        $pdo=Database::pdo();$pdo->beginTransaction();
+        try {
+            $changed=Database::run("UPDATE notification_outbox SET status='sent',sent_at=NOW(),locked_at=NULL,last_error='' WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status='processing'",[$notificationId,$context->tenantId,$context->productId,$context->branchId])->rowCount();
+            if($changed!==1)throw new \DomainException('Processing notification not found in current scope.');
+            $this->event($context,$notificationId,'sent','Delivery adapter reported success');
+            $pdo->commit();
+        } catch(\Throwable $e) {
+            if($pdo->inTransaction())$pdo->rollBack();
+            throw $e;
+        }
     }
 
     public function markFailed(TenantContext $context,int $notificationId,string $error,int $maxAttempts=5): void
     {
         $this->authorize($context,'notifications.manage');
-        $row=Database::one("SELECT attempts FROM notification_outbox WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status='processing'",[$notificationId,$context->tenantId,$context->productId,$context->branchId]);
-        if(!$row)throw new \DomainException('Processing notification not found in current scope.');
-        $attempts=(int)$row['attempts'];$dead=$attempts>=$maxAttempts;$delay=min(3600,30*(2**min(7,max(0,$attempts-1))));
-        $next=(new \DateTimeImmutable())->modify('+'.$delay.' seconds')->format('Y-m-d H:i:s');
-        Database::run('UPDATE notification_outbox SET status=?,locked_at=NULL,next_attempt_at=?,last_error=? WHERE id=?',[$dead?'dead':'retry',$next,mb_substr(trim($error),0,500),$notificationId]);
-        $this->event($context,$notificationId,$dead?'dead':'retry_scheduled',mb_substr(trim($error),0,500));
+        if($maxAttempts<1||$maxAttempts>20)throw new \InvalidArgumentException('Invalid notification retry limit.');
+        $pdo=Database::pdo();$pdo->beginTransaction();
+        try {
+            $row=Database::one("SELECT attempts FROM notification_outbox WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status='processing' FOR UPDATE",[$notificationId,$context->tenantId,$context->productId,$context->branchId]);
+            if(!$row)throw new \DomainException('Processing notification not found in current scope.');
+            $attempts=(int)$row['attempts'];$dead=$attempts>=$maxAttempts;$delay=min(3600,30*(2**min(7,max(0,$attempts-1))));
+            $next=(new \DateTimeImmutable())->modify('+'.$delay.' seconds')->format('Y-m-d H:i:s');
+            $changed=Database::run('UPDATE notification_outbox SET status=?,locked_at=NULL,next_attempt_at=?,last_error=? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status=\'processing\'',[$dead?'dead':'retry',$next,mb_substr(trim($error),0,500),$notificationId,$context->tenantId,$context->productId,$context->branchId])->rowCount();
+            if($changed!==1)throw new \DomainException('Processing notification not found in current scope.');
+            $this->event($context,$notificationId,$dead?'dead':'retry_scheduled',mb_substr(trim($error),0,500));
+            $pdo->commit();
+        } catch(\Throwable $e) {
+            if($pdo->inTransaction())$pdo->rollBack();
+            throw $e;
+        }
     }
 
     public function list(TenantContext $context,int $limit=50): array
