@@ -746,7 +746,7 @@ $router->get('/public/documents/{token}', static function (array $params): void 
     try {
         $document=(new SecureDocumentService())->resolveSignedDownload((string)$params['token']);
         header('Content-Type: '.$document['mime']);header('Content-Length: '.(string)$document['size']);
-        header('Content-Disposition: attachment; filename="document"; filename*=UTF-8\\'\\''.rawurlencode($document['name']));
+        header('Content-Disposition: attachment; filename="document"; filename*=UTF-8\'\''.rawurlencode($document['name']));
         header('X-Content-Type-Options: nosniff');header('Cache-Control: private, no-store, max-age=0');
         readfile($document['path']);exit;
     } catch (DomainException $e) { Response::error($e->getMessage(),404); }
