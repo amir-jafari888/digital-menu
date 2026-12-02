@@ -24,10 +24,6 @@ final class InventoryRecipeService
         if($catalogProductId<1||$name===''||mb_strlen($name)>160||!preg_match('/^[A-Z0-9][A-Z0-9._-]{1,59}$/',$code)||!is_array($lines)||$lines===[]||count($lines)>100) {
             throw new \InvalidArgumentException('Recipe requires a valid catalog product, code, name and 1-100 ingredient lines.');
         }
-        if(!Database::scalar('SELECT id FROM products WHERE id=? AND tenant_id=? AND is_available=1',[$catalogProductId,$context->tenantId])) {
-            throw new DomainException('Catalog product not found in current tenant.');
-        }
-
         $normalized=[];
         foreach($lines as $line) {
             if(!is_array($line))throw new \InvalidArgumentException('Invalid recipe line.');
@@ -42,12 +38,15 @@ final class InventoryRecipeService
 
         $pdo=Database::pdo();$pdo->beginTransaction();
         try {
+            if(!Database::scalar('SELECT id FROM products WHERE id=? AND tenant_id=? AND is_available=1 FOR UPDATE',[$catalogProductId,$context->tenantId])) {
+                throw new DomainException('Catalog product not found in current tenant.');
+            }
+            $existing=Database::one('SELECT id FROM inventory_recipe_headers WHERE tenant_id=? AND product_id=? AND branch_id=? AND catalog_product_id=? FOR UPDATE',[$context->tenantId,$context->productId,$context->branchId,$catalogProductId]);
             foreach($normalized as $itemId=>$quantity) {
                 if(!Database::scalar('SELECT id FROM inventory_items WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND is_active=1 FOR UPDATE',[$itemId,$context->tenantId,$context->productId,$context->branchId])) {
                     throw new DomainException('Recipe ingredient is not available in the current tenant, product and branch.');
                 }
             }
-            $existing=Database::one('SELECT id FROM inventory_recipe_headers WHERE tenant_id=? AND product_id=? AND branch_id=? AND catalog_product_id=? FOR UPDATE',[$context->tenantId,$context->productId,$context->branchId,$catalogProductId]);
             if($existing) {
                 $recipeId=(int)$existing['id'];
                 Database::run('UPDATE inventory_recipe_headers SET recipe_code=?,recipe_name=?,is_active=1 WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$code,$name,$recipeId,$context->tenantId,$context->productId,$context->branchId]);
@@ -98,7 +97,7 @@ final class InventoryRecipeService
              JOIN inventory_recipe_headers rh ON rh.catalog_product_id=oi.product_id AND rh.tenant_id=? AND rh.product_id=? AND rh.branch_id=? AND rh.is_active=1
              JOIN inventory_recipe_lines rl ON rl.recipe_id=rh.id AND rl.tenant_id=rh.tenant_id AND rl.product_id=rh.product_id AND rl.branch_id=rh.branch_id
              WHERE oi.order_id=? AND oi.product_id IS NOT NULL
-             ORDER BY rl.inventory_item_id,oi.id',
+             ORDER BY rl.inventory_item_id,oi.id FOR UPDATE',
             [$context->tenantId,$context->productId,$context->branchId,(int)$ticket['order_id']]
         );
         if($rows===[])return 0;
