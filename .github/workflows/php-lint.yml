@@ -141,7 +141,7 @@ jobs:
           test "$(query "SELECT COUNT(*) FROM plans WHERE product_id IS NOT NULL")" -eq 3
           test "$(query "SELECT COUNT(*) FROM subscriptions WHERE product_id IS NOT NULL")" -eq 1
           test "$(query "SELECT COUNT(*) FROM tenants WHERE industry_id IS NOT NULL")" -eq 1
-          test "$(query "SELECT COUNT(*) FROM schema_migrations")" -eq 8
+          test "$(query "SELECT COUNT(*) FROM schema_migrations")" -eq 9
       - name: Verify Phase 4 migration is safely resumable
         env:
           DB_HOST: 127.0.0.1
@@ -156,7 +156,7 @@ jobs:
           DB_CONTAINER="$(docker ps --filter "ancestor=${{ matrix.database }}" -q | head -n1)"
           docker exec "$DB_CONTAINER" mysql -uroot -proot -e "DELETE FROM schema_migrations WHERE migration IN ('003_industry_products.sql','004_industry_verticals.sql')" digital_menu
           php bin/migrate.php --apply
-          test "$(docker exec "$DB_CONTAINER" mysql -uroot -proot -N -e "SELECT COUNT(*) FROM schema_migrations" digital_menu)" -eq 8
+          test "$(docker exec "$DB_CONTAINER" mysql -uroot -proot -N -e "SELECT COUNT(*) FROM schema_migrations" digital_menu)" -eq 9
       - name: Run SaaS Core integration tests
         env:
           DB_HOST: 127.0.0.1
@@ -215,6 +215,9 @@ jobs:
           test "$(query "SELECT COUNT(*) FROM bookings")" -eq 0
           test "$(query "SELECT COUNT(*) FROM customer_profiles")" -eq 0
           test "$(query "SELECT COUNT(*) FROM staff_profiles")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM notification_templates")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM notification_outbox")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM notification_delivery_events")" -eq 0
           test "$(query "SELECT COUNT(*) FROM staff_shifts")" -eq 0
           test "$(query "SELECT COUNT(*) FROM staff_assignments")" -eq 0
           test "$(query "SELECT COUNT(*) FROM customer_contact_preferences")" -eq 0
