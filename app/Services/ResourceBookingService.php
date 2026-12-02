@@ -32,12 +32,11 @@ final class ResourceBookingService
         if(!preg_match('/^[a-z][a-z0-9_-]{1,38}$/',$type)||!preg_match('/^[A-Z0-9][A-Z0-9._-]{1,59}$/',$code)||$name===''||mb_strlen($name)>160||$capacity<1||$capacity>10000||$bufferBefore<0||$bufferBefore>1440||$bufferAfter<0||$bufferAfter>1440||!in_array($mode,['always','scheduled'],true)) {
             throw new \InvalidArgumentException('Invalid resource type, code, name, capacity or availability mode.');
         }
-        return Database::insert(
+        $id=Database::insert(
             'INSERT INTO resources(tenant_id,product_id,branch_id,resource_type,code,name,capacity_units,availability_mode,created_by)
              VALUES(?,?,?,?,?,?,?,?,?)',
             [$context->tenantId,$context->productId,$context->branchId,$type,$code,$name,$capacity,$mode,$context->userId]
         );
-        $id=(int)Database::pdo()->lastInsertId();
         Database::run('INSERT INTO resource_booking_policies(tenant_id,product_id,resource_id,buffer_before_minutes,buffer_after_minutes) VALUES(?,?,?,?,?)',[$context->tenantId,$context->productId,$id,$bufferBefore,$bufferAfter]);
         return $id;
     }
@@ -63,7 +62,8 @@ if($weekday<1||$weekday>7||!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?
             $resource=$this->resource($context,$resourceId,true);
             $conflict=(int)Database::scalar(
                 "SELECT COUNT(*) FROM booking_resources br JOIN bookings b ON b.id=br.booking_id AND b.tenant_id=br.tenant_id AND b.product_id=br.product_id
-                 WHERE br.resource_id=? AND br.tenant_id=? AND br.product_id=? AND b.status IN ('pending','confirmed') AND DATE_SUB(b.starts_at,INTERVAL COALESCE(p.buffer_before_minutes,0) MINUTE)<? AND DATE_ADD(b.ends_at,INTERVAL COALESCE(p.buffer_after_minutes,0) MINUTE)>? AND (?=0 OR b.id<>?)",
+                 LEFT JOIN resource_booking_policies p ON p.resource_id=br.resource_id AND p.tenant_id=br.tenant_id AND p.product_id=br.product_id
+                 WHERE br.resource_id=? AND br.tenant_id=? AND br.product_id=? AND b.status IN ('pending','confirmed') AND DATE_SUB(b.starts_at,INTERVAL COALESCE(p.buffer_before_minutes,0) MINUTE)<? AND DATE_ADD(b.ends_at,INTERVAL COALESCE(p.buffer_after_minutes,0) MINUTE)>?",
                 [$resourceId,$context->tenantId,$context->productId,$end,$start]
             );
             if($conflict>0)throw new DomainException('Blackout overlaps an active booking.');
