@@ -235,7 +235,7 @@ final class RegistryService
         $product = Database::one('SELECT industry_id FROM saas_products WHERE id=?', [$productId]);
         $module = Database::one('SELECT manifest_json FROM modules WHERE id=?', [$moduleId]);
         if (!$product || !$module) {
-            throw new \\DomainException('Product or module not found.');
+            throw new \DomainException('Product or module not found.');
         }
         $manifest = json_decode((string) $module['manifest_json'], true, 512, JSON_THROW_ON_ERROR);
         $industrySchemaJson = Database::scalar(
