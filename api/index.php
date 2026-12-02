@@ -180,7 +180,7 @@ $router->post('/tenant/products/{productId}/inventory/items/{itemId}/movements',
     Csrf::assert();
     $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
     try {
-        $result=(new InventoryService())->moveStock($context,(int)$params['itemId'],Request::string('movement_type'),Request::input('quantity'),Request::input('unit_cost'),Request::string('note'),Request::string('reference_type')?:null,Request::input('reference_id')!==null?(int)Request::input('reference_id'):null,Request::string('idempotency_key')?:null);
+        $result=(new InventoryService())->moveStock($context,(int)$params['itemId'],Request::string('movement_type'),Request::input('quantity'),Request::input('unit_cost'),Request::string('note'),Request::string('reference_type')?:null,Request::input('reference_id')!==null?(int)Request::input('reference_id'):null,Request::string('idempotency_key')?:null,Request::string('unit')?:null);
     } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
     catch (DomainException $e) { Response::error($e->getMessage(),403); }
     Response::ok(['movement'=>$result],201);
