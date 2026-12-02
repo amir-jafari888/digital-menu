@@ -127,11 +127,11 @@ $conflicted = $registry->validateProductComposition($salonProductId);
 phase3Assert($conflicted['valid'] === false, 'Conflicts with transitive dependencies must be detected.');
 Database::run('DELETE FROM product_modules WHERE product_id=? AND module_id=?', [$salonProductId, $conflictId]);
 
+$registry->registerModule('cycle-beta', 'Cycle Beta', '1.0.0', ['type' => 'shared']);
 $registry->registerModule('cycle-alpha', 'Cycle Alpha', '1.0.0', [
     'type' => 'shared',
     'dependencies' => [['module' => 'cycle-beta', 'constraint' => '*', 'type' => 'required']],
 ]);
-$registry->registerModule('cycle-beta', 'Cycle Beta', '1.0.0', ['type' => 'shared']);
 $registry->registerModule('cycle-beta', 'Cycle Beta', '1.0.1', [
     'type' => 'shared',
     'dependencies' => [['module' => 'cycle-alpha', 'constraint' => '*', 'type' => 'required']],
