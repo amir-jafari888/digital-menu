@@ -314,6 +314,15 @@ $router->post('/tenant/products/{productId}/education/courses', static function 
     catch (PDOException $e) { Response::error('کد دوره تکراری است.',409); }
     Response::ok(['course_id'=>$id],201);
 });
+$router->post('/tenant/products/{productId}/education/courses/{courseId}/status', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { (new EducationService())->setCourseStatus($context,(int)$params['courseId'],Request::string('status')); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    Response::ok(['updated'=>true]);
+});
 $router->get('/tenant/products/{productId}/education/classes', static function (array $params): void {
     if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
     $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
