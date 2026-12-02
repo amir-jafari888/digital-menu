@@ -59,7 +59,7 @@ if($weekday<1||$weekday>7||!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?
             $resource=$this->resource($context,$resourceId,true);
             $conflict=(int)Database::scalar(
                 "SELECT COUNT(*) FROM booking_resources br JOIN bookings b ON b.id=br.booking_id AND b.tenant_id=br.tenant_id AND b.product_id=br.product_id
-                 WHERE br.resource_id=? AND br.tenant_id=? AND br.product_id=? AND b.status IN ('pending','confirmed') AND b.starts_at<? AND b.ends_at>?",
+                 WHERE br.resource_id=? AND br.tenant_id=? AND br.product_id=? AND b.status IN ('pending','confirmed') AND b.starts_at<? AND b.ends_at>? AND (?=0 OR b.id<>?)",
                 [$resourceId,$context->tenantId,$context->productId,$end,$start]
             );
             if($conflict>0)throw new DomainException('Blackout overlaps an active booking.');
@@ -136,6 +136,32 @@ if($ownsTransaction)$pdo->commit();return $id;
         }catch(\Throwable $e){if($ownsTransaction&&$pdo->inTransaction())$pdo->rollBack();throw $e;}
     }
 
+
+    public function rescheduleBooking(TenantContext $context,int $bookingId,string $startsAt,string $endsAt): void
+    {
+        $this->authorize($context,'bookings.manage');
+        [$start,$end]=$this->range($startsAt,$endsAt);
+        $pdo=Database::pdo();$ownsTransaction=!$pdo->inTransaction();if($ownsTransaction)$pdo->beginTransaction();
+        try{
+            $booking=Database::one("SELECT id,status,starts_at,ends_at FROM bookings WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? FOR UPDATE",[$bookingId,$context->tenantId,$context->productId,$context->branchId]);
+            if(!$booking)throw new \DomainException('Booking not found in current scope.');
+            if(!in_array($booking['status'],['pending','confirmed'],true))throw new \DomainException('Only pending or confirmed bookings can be rescheduled.');
+            $allocations=Database::all('SELECT resource_id,capacity_units FROM booking_resources WHERE booking_id=? AND tenant_id=? AND product_id=? ORDER BY resource_id',[$bookingId,$context->tenantId,$context->productId]);
+            if($allocations===[])throw new \DomainException('Booking has no resource allocation and cannot be rescheduled.');
+            foreach($allocations as $allocation){
+                $resource=$this->resource($context,(int)$allocation['resource_id'],true);
+                $availability=$this->checkAvailability($context,$resource,$start,$end,(int)$allocation['capacity_units'],$bookingId);
+                if(!$availability['available'])throw new \DomainException('Resource is unavailable for the requested reschedule window: '.$resource['code']);
+            }
+            $oldStart=(string)$booking['starts_at'];$oldEnd=(string)$booking['ends_at'];
+            if($oldStart===$start&&$oldEnd===$end){if($ownsTransaction)$pdo->commit();return;}
+            Database::run('UPDATE bookings SET starts_at=?,ends_at=? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$start,$end,$bookingId,$context->tenantId,$context->productId,$context->branchId]);
+            $this->audit($context,'booking.rescheduled',$bookingId,['from_starts_at'=>$oldStart,'from_ends_at'=>$oldEnd,'to_starts_at'=>$start,'to_ends_at'=>$end]);
+            (new WorkflowReportingService())->recordTransition($context,'booking',$bookingId,'rescheduled',$oldStart,$start,'',['from_ends_at'=>$oldEnd,'to_ends_at'=>$end]);
+            if($ownsTransaction)$pdo->commit();
+        }catch(\Throwable $e){if($ownsTransaction&&$pdo->inTransaction())$pdo->rollBack();throw $e;}
+    }
+
     public function transitionBooking(TenantContext $context,int $bookingId,string $next,string $reason=''): void
     {
         $this->authorize($context,'bookings.manage');
@@ -160,7 +186,7 @@ if($ownsTransaction)$pdo->commit();
         return Database::all('SELECT b.id,b.code,b.title,b.starts_at,b.ends_at,b.status,GROUP_CONCAT(r.name ORDER BY r.name SEPARATOR \, \') AS resources FROM bookings b LEFT JOIN booking_resources br ON br.booking_id=b.id AND br.tenant_id=b.tenant_id AND br.product_id=b.product_id LEFT JOIN resources r ON r.id=br.resource_id WHERE b.tenant_id=? AND b.product_id=? AND b.branch_id=? AND b.starts_at<? AND b.ends_at>? GROUP BY b.id ORDER BY b.starts_at,b.id LIMIT '.$limit,[$context->tenantId,$context->productId,$context->branchId,$end,$start]);
     }
 
-    private function checkAvailability(TenantContext $context,array $resource,string $start,string $end,int $units): array
+    private function checkAvailability(TenantContext $context,array $resource,string $start,string $end,int $units,int $excludeBookingId=0): array
     {
         if($resource['status']!=='active'||$units>(int)$resource['capacity_units'])return ['available'=>false,'capacity'=>(int)$resource['capacity_units'],'allocated'=>0,'requested'=>$units];
         if($resource['availability_mode']==='scheduled'){
