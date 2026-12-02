@@ -78,7 +78,7 @@
 - [x] Recipe/BOM محصول کاتالوگ رستوران/کافه به اقلام Inventory متصل است؛ Kitchen Ticket مصرف مواد را idempotent ثبت می‌کند. موتور عمومی Production Recipe/Batch برای چند ورودی و یک خروجی، مصرف و تولید اتمیک، batch idempotency و snapshot خطوط تولید اضافه شده است؛ اتصال این موتور به سفارش‌های قنادی/گل‌فروشی و مصرف مواد خشکشویی در مرحله اتصال Verticalها باقی است.
 - [ ] valuation و بهای تمام‌شده را فقط پس از تعیین روش حسابداری موردنیاز پیاده کن.
 - [x] تطبیق مانده از دفتر گردش و ابزار reconciliation اضافه کن.
-- [x] تست رقابتی چهار process مستقل با connection جدا برای مصرف موجودی، دریافت Purchase Receipt، ارسال/دریافت Transfer و Booking در CI روی MySQL 8.0 و MariaDB 10.11 موفق است؛ stress طولانی‌مدت و سناریوهای چند کالا/انبار باقی‌اند.
+- [x] تست رقابتی چهار process مستقل با connection جدا برای مصرف موجودی، دریافت Purchase Receipt، ارسال/دریافت Transfer، Booking و Production Batch در CI روی MySQL 8.0 و MariaDB 10.11 موفق است؛ رقابت Production روی یک واحد ماده اولیه دقیقاً یک Batch موفق و Ledger متوازن تولید می‌کند؛ stress طولانی‌مدت و سناریوهای چند کالا/انبار باقی‌اند.
 
 **مصرف‌کنندگان اولیه:** رستوران، کافه، پوشاک، پت‌شاپ، قنادی، گل‌فروشی و خشکشویی.
 
@@ -154,7 +154,7 @@
 - [x] قرارداد Notification، Template، Channel و Recipient پیاده شده است.
 - [x] Outbox، retry/backoff، idempotency و delivery status پیاده شده؛ قرارداد Adapter، Webhook HTTPS transport و CLI Worker نیز اضافه شده‌اند؛ ارسال واقعی به endpoint/credential محیط اجرا وابسته است.
 - [x] رضایت channel/purpose در enqueue و دوباره هنگام claim بررسی می‌شود.
-- [x] مسیر قابل پیکربندی از رویداد workflow رزرو به Notification Template اضافه شده؛ مصرف‌کننده فقط پس از بررسی Customer، Branch و consent پیام را idempotent به Notification Outbox می‌فرستد. mapping سایر رویدادها/صنف‌ها نیازمند تعریف template و قواعد همان محصول است.
+- [x] مسیر قابل پیکربندی از رویداد workflow برای Booking، Salon Appointment و ۱۷ aggregate عمودی به Notification Template اضافه شده؛ مصرف‌کننده با allowlist ثابت جدول‌ها و CRM sidecar در scope دقیق Tenant/Product/Branch، consent را بررسی می‌کند و پیام را idempotent به Outbox می‌فرستد. aggregateهای pilot دیگر مانند Kitchen Ticket و Education هنوز consumer اختصاصی ندارند.
 - [x] Worker، claim، success/failure، retry و dead state با fake adapter در Integration test پوشش داده شده‌اند؛ خطای provider واقعی فقط پس از پیکربندی endpoint/credential قابل آزمون است.
 - [x] ارسال از transaction اصلی با Outbox جدا شده و enqueue idempotent است؛ Webhook adapter، worker ارسال و consumer رویداد رزرو به Notification Outbox اضافه شده‌اند. اتصال provider اختصاصی، credential و delivery receipt واقعی باقی است.
 
@@ -162,11 +162,11 @@
 
 ### 4.2.8 Secure Document & File Engine
 
-- [x] مالکیت فایل، Tenant/Product/Branch و subject reference مدل شده؛ اعتبارسنجی وجود همه انواع subject در verticalها هنوز لازم است.
+- [x] مالکیت فایل، Tenant/Product/Branch و subject reference با allowlist ثابت برای Booking، CRM، Staff، Inventory، Salon، Education و ۱۷ نوع رکورد عمودی مدل و در scope جاری اعتبارسنجی می‌شود.
 - [x] ذخیره خصوصی و download authorization سمت Backend پیاده شده؛ تست Integration مسیر private download، checksum، Tenant/Product isolation، soft-delete و access audit را پوشش می‌دهد. لینک امضاشده single-use با TTL محدود ۶۰ تا ۹۰۰ ثانیه و audit نیز اضافه شده است؛ تست upload واقعی HTTP و اجرای محیطی به PRIVATE_STORAGE_PATH وابسته است.
 - [x] allow-list MIME، سقف ۲۰MB، MIME sniffing، نام تصادفی و checksum پیاده شده‌اند.
 - [x] version chain، soft delete، access audit و signed download token single-use پیاده شده؛ retention و physical purge تا تصمیم ADR-004-004 Blocked است.
-- [ ] اسناد هتل، تعمیرگاه، املاک، عکاسی و سایر محصولات را با permission متصل کن.
+- [x] subject typeهای هتل، تعمیرگاه، املاک، عکاسی و سایر verticalها در allowlist Secure Document ثبت شده‌اند و از permission و scope مشترک اسناد استفاده می‌کنند؛ تست Upload واقعی همچنان وابسته به storage runtime است.
 - [ ] داده حساس درمانی را تا تصویب سیاست جداگانه ذخیره نکن.
 
 **معیار خروج:** هیچ فایل خصوصی با دانستن URL یا شناسه قابل دریافت نباشد؛ دسترسی در Backend مجدداً بررسی شود.
@@ -175,7 +175,7 @@
 
 - [ ] state machineهای فعلی را از منطق عمومی و قواعد اختصاصی جدا کن.
 - [x] workflow history با actor، reason و metadata پیاده شده و به vertical/booking transitionها hook شده است.
-- [x] domain event outbox و idempotency پیاده شده و هر workflow transition در همان transaction رویداد تولید می‌کند؛ retry/dead-letter و بازیابی claim منقضی‌شده اضافه شده‌اند؛ consumer رزرو→اعلان نیز پیاده شده و consumerهای سایر aggregateها باز هستند.
+- [x] domain event outbox و idempotency پیاده شده و هر workflow transition در همان transaction رویداد تولید می‌کند؛ retry/dead-letter و بازیابی claim منقضی‌شده اضافه شده‌اند؛ consumer اعلان برای Booking، Salon Appointment و ۱۷ aggregate عمودی با consent و CRM scope پیاده و Integration تست شده است؛ aggregateهای pilot دیگر باز هستند.
 - [x] operational summary با Product/Branch scope پیاده شده؛ filter/pagination و report read models کامل نیستند.
 - [ ] read modelها را از write model جدا نگه دار؛ داده گزارش منبع حقیقت مالی/عملیاتی نیست.
 - [ ] KPIهای اختصاصی هر محصول و timezone تا تعریف محصولی و ADR-004-005 باز هستند.

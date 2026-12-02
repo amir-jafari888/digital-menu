@@ -347,3 +347,15 @@ CI سبز به معنی تکمیل مرحله 4.2 نیست. این نتیجه ف
 **Staff hardening:** ثبت shiftهای هم‌پوشان برای یک Staff Profile در هر Branch رد می‌شود و تست منفی اضافه شده است.
 
 **CI:** آخرین backend commit `89088836aa5f361856e15837388859df1e95e5a6` روی PHP 8.1، MySQL 8.0 و MariaDB 10.11 سبز است؛ migration replay و canonical schema نیز در workflowها از ۲۰ migration پشتیبانی می‌کنند.
+### تکمیل مستقل جدید — رقابت Production و مصرف‌کننده‌های اعلان عمودی
+
+- تست هم‌زمانی چهار process مستقل اصلاح شد: سد شروع فقط پس از آماده‌شدن هر چهار worker آزاد می‌شود؛ پیش از این، شرط آزادسازی پس از آماده‌شدن دو worker بود و هم‌زمانی چهارطرفه تضمین نمی‌شد.
+- سناریوی رقابت Production Batch اضافه شد: چهار worker برای مصرف یک واحد ماده اولیه از یک Recipe رقابت می‌کنند؛ انتظار تست دقیقاً یک موفقیت، سه conflict، یک Batch، یک واحد خروجی و reconciliation متوازن برای ماده اولیه و خروجی است.
+- NotificationEventRoutingService اکنون علاوه بر booking از salon_appointment و ۱۷ aggregate عمودی پشتیبانی می‌کند. شناسه جدول از allowlist ثابت سمت کد می‌آید؛ resolver عمودی فقط با industry_record_links و تطبیق Tenant/Product/Branch/industry_slug به CRM Customer متصل می‌شود. رویداد بدون CRM link یا consent معتبر skip می‌شود؛ هیچ داده درمانی از Clinic/Veterinary وارد متغیرهای اعلان نمی‌شود.
+- Integration test مسیر salon_appointment.status.changed → CRM consent → Notification Outbox را پوشش می‌دهد. سایر aggregateهای pilot مانند Kitchen Ticket و Education هنوز consumer اختصاصی ندارند.
+- Secure Document از قبل allowlist ثابت subject typeهای pilot و ۱۷ vertical را دارد؛ دسترسی به subject در Tenant/Product/Branch جاری مجدداً اعتبارسنجی می‌شود. Upload واقعی همچنان به PRIVATE_STORAGE_PATH در محیط runtime وابسته است.
+- CI روی HEAD کد febc15861db3f780e561284a319a22313c9cdd3d موفق شد:
+  - PHP 8.1 syntax و policy — https://github.com/amir-jafari888/digital-menu/actions/runs/46996468329
+  - Phase 4 Integration — https://github.com/amir-jafari888/digital-menu/actions/runs/46996468334
+  - Integration شامل MySQL 8.0 و MariaDB 10.11، migration/replay، SaaS Core، Industry Modules، Industry Products، Industry Verticals و canonical schema validation است.
+- PR #4 همچنان Draft/Open است؛ Merge و Production migration/deploy انجام نشده‌اند.
