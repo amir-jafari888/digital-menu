@@ -361,6 +361,17 @@ $router->post('/tenant/products/{productId}/resources/{resourceId}/availability-
     catch (DomainException $e) { Response::error($e->getMessage(),403); }
     catch (PDOException $e) { Response::error('این بازه زمانی قبلاً ثبت شده است.',409); }
 });
+$router->post('/tenant/products/{productId}/resources/{resourceId}/blackouts', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try {
+        $id=(new ResourceBookingService())->addBlackout($context,(int)$params['resourceId'],Request::string('starts_at'),Request::string('ends_at'),Request::string('reason'));
+        Response::ok(['blackout_id'=>$id],201);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('ثبت بازه مسدود با محدودیت داده مواجه شد.',409); }
+});
 $router->get('/tenant/products/{productId}/resources/{resourceId}/availability', static function (array $params): void {
     if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
     $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
