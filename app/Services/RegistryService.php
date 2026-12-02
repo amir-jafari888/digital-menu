@@ -399,34 +399,44 @@ final class RegistryService
         if (!Database::scalar('SELECT id FROM industries WHERE id=?', [$industryId])) {
             throw new \DomainException('Industry not found.');
         }
-        foreach ($capabilities as $key => $status) {
-            if (!is_string($key) || !preg_match('/^[a-z][a-z0-9._-]{2,119}$/', $key)
-                || !in_array($status, ['planned', 'available', 'deprecated'], true)) {
-                throw new \InvalidArgumentException('Invalid industry capability map.');
-            }
-            $capabilityId = (int) Database::scalar(
-                'SELECT id FROM industry_capabilities WHERE industry_id=? AND capability_key=?',
-                [$industryId, $key]
-            );
-            if ($capabilityId < 1) {
-                throw new \DomainException('Unknown capability key: ' . $key);
-            }
-            if ($status === 'available') {
-                $providers = (int) Database::scalar(
-                    "SELECT COUNT(*) FROM module_capabilities mc
-                     JOIN modules m ON m.id=mc.module_id
-                     WHERE mc.capability_id=? AND mc.capability_mode IN ('provides','extends')
-                       AND m.status='published'",
-                    [$capabilityId]
-                );
-                if ($providers < 1) {
-                    throw new \DomainException('Capability cannot be marked available without a published provider module.');
+        $pdo = Database::pdo();
+        $pdo->beginTransaction();
+        try {
+            foreach ($capabilities as $key => $status) {
+                if (!is_string($key) || !preg_match('/^[a-z][a-z0-9._-]{2,119}$/', $key)
+                    || !in_array($status, ['planned', 'available', 'deprecated'], true)) {
+                    throw new \InvalidArgumentException('Invalid industry capability map.');
                 }
+                $capabilityId = (int) Database::scalar(
+                    'SELECT id FROM industry_capabilities WHERE industry_id=? AND capability_key=?',
+                    [$industryId, $key]
+                );
+                if ($capabilityId < 1) {
+                    throw new \DomainException('Unknown capability key: ' . $key);
+                }
+                if ($status === 'available') {
+                    $providers = (int) Database::scalar(
+                        "SELECT COUNT(*) FROM module_capabilities mc
+                         JOIN modules m ON m.id=mc.module_id
+                         WHERE mc.capability_id=? AND mc.capability_mode IN ('provides','extends')
+                           AND m.status='published'",
+                        [$capabilityId]
+                    );
+                    if ($providers < 1) {
+                        throw new \DomainException('Capability cannot be marked available without a published provider module.');
+                    }
+                }
+                Database::run(
+                    'UPDATE industry_capabilities SET delivery_status=? WHERE industry_id=? AND capability_key=?',
+                    [$status, $industryId, $key]
+                );
             }
-            Database::run(
-                'UPDATE industry_capabilities SET delivery_status=? WHERE industry_id=? AND capability_key=?',
-                [$status, $industryId, $key]
-            );
+            $pdo->commit();
+        } catch (\Throwable $error) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $error;
         }
     }
 
