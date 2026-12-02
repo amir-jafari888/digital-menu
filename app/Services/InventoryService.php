@@ -117,7 +117,15 @@ final class InventoryService
                     [$itemId,$context->tenantId,$context->productId,$requestedUnit,$baseUnit]
                 );
                 if ($factor === null) {
-                    throw new \InvalidArgumentException('No conversion exists from the requested unit to the inventory base unit.');
+                    $reverse = Database::scalar(
+                        'SELECT factor FROM inventory_unit_conversions
+                         WHERE item_id=? AND tenant_id=? AND product_id=? AND from_unit=? AND to_unit=?',
+                        [$itemId,$context->tenantId,$context->productId,$baseUnit,$requestedUnit]
+                    );
+                    if ($reverse === null || (float)$reverse <= 0) {
+                        throw new \InvalidArgumentException('No conversion exists between the requested unit and inventory base unit.');
+                    }
+                    $factor = 1 / (float)$reverse;
                 }
                 $amount = number_format((float)$amount * (float)$factor, 3, '.', '');
             }
