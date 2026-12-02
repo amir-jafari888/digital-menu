@@ -20,6 +20,7 @@ final class StaffWorkforceService
             if($userId>0){
                 $membership=Database::one("SELECT tm.id,tm.branch_scope_mode FROM tenant_memberships tm JOIN users u ON u.id=tm.user_id WHERE tm.tenant_id=? AND tm.user_id=? AND tm.status='active' AND u.status='active' FOR UPDATE",[$context->tenantId,$userId]);
                 if(!$membership)throw new \DomainException('Staff user must have an active membership in this tenant.');
+                if($context->branchId===0&&$membership['branch_scope_mode']==='selected')throw new \DomainException('A branch-restricted member cannot be registered as tenant-wide staff.');
                 if($context->branchId>0&&$membership['branch_scope_mode']==='selected'&&!Database::scalar('SELECT id FROM membership_branch_scopes WHERE membership_id=? AND branch_id=?',[(int)$membership['id'],$context->branchId]))throw new \DomainException('Staff membership is not authorized for this branch.');
                 $membershipId=(int)$membership['id'];
             }
@@ -34,7 +35,7 @@ final class StaffWorkforceService
     public function list(TenantContext $context): array
     {
         $this->authorize($context,'workforce.view');
-        return Database::all('SELECT id,user_id,resource_id,display_name,job_title,employment_type,status,branch_id,created_at FROM staff_profiles WHERE tenant_id=? AND product_id=? AND branch_id=? ORDER BY display_name,id',[$context->tenantId,$context->productId,$context->branchId]);
+        return Database::all('SELECT id,user_id,resource_id,display_name,job_title,employment_type,status,branch_id,created_at FROM staff_profiles WHERE tenant_id=? AND product_id=? AND branch_id IN (0,?) ORDER BY display_name,id',[$context->tenantId,$context->productId,$context->branchId]);
     }
 
     public function addSkill(TenantContext $context,int $staffId,string $skillKey,int $proficiency=1): int
@@ -78,42 +79,56 @@ final class StaffWorkforceService
     {
         $this->authorize($context,'workforce.assignments.manage');
         if(!preg_match('/^[a-z][a-z0-9._-]{1,39}$/',$referenceType)||$referenceId<1)throw new \InvalidArgumentException('Invalid work reference.');
-        $staff=$this->profile($context,$staffId);
         $code=strtoupper(trim($code));$title=trim($title);
         try{$start=(new \DateTimeImmutable($startsAt))->format('Y-m-d H:i:s');$end=(new \DateTimeImmutable($endsAt))->format('Y-m-d H:i:s');}
         catch(\Throwable){throw new \InvalidArgumentException('Invalid staff assignment time range.');}
         if($end<=$start||$title===''||mb_strlen($title)>180)throw new \InvalidArgumentException('Invalid staff assignment details.');
-        $existing=Database::one('SELECT id,branch_id,booking_id FROM staff_assignments WHERE tenant_id=? AND product_id=? AND reference_type=? AND reference_id=? AND staff_id=?',[$context->tenantId,$context->productId,$referenceType,$referenceId,$staffId]);
-        if($existing){
-            if((int)$existing['branch_id']!==$context->branchId)throw new \DomainException('This staff assignment already exists in another branch scope.');
-            $booking=Database::one('SELECT code,title,starts_at,ends_at,status FROM bookings WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[(int)$existing['booking_id'],$context->tenantId,$context->productId,$context->branchId]);
-            if(!$booking||$booking['code']!==$code||$booking['title']!==$title||$booking['starts_at']!==$start||$booking['ends_at']!==$end||!in_array($booking['status'],['pending','confirmed'],true))throw new \DomainException('Staff assignment reference was reused with different booking details.');
-            return (int)$existing['id'];
+        $pdo=Database::pdo();$pdo->beginTransaction();
+        try {
+            $staff=$this->profile($context,$staffId);
+            $existing=Database::one('SELECT id,branch_id,booking_id FROM staff_assignments WHERE tenant_id=? AND product_id=? AND reference_type=? AND reference_id=? AND staff_id=? FOR UPDATE',[$context->tenantId,$context->productId,$referenceType,$referenceId,$staffId]);
+            if($existing){
+                if((int)$existing['branch_id']!==$context->branchId)throw new \DomainException('This staff assignment already exists in another branch scope.');
+                $booking=Database::one('SELECT code,title,starts_at,ends_at,status FROM bookings WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[(int)$existing['booking_id'],$context->tenantId,$context->productId,$context->branchId]);
+                if(!$booking||$booking['code']!==$code||$booking['title']!==$title||$booking['starts_at']!==$start||$booking['ends_at']!==$end||!in_array($booking['status'],['pending','confirmed'],true))throw new \DomainException('Staff assignment reference was reused with different booking details.');
+                $pdo->commit();return (int)$existing['id'];
+            }
+            $bookingId=(new ResourceBookingService())->createBooking($context,[
+                'code'=>$code,'title'=>$title,'starts_at'=>$start,'ends_at'=>$end,
+                'idempotency_key'=>$key,'resources'=>[['resource_id'=>(int)$staff['resource_id'],'capacity_units'=>1]],
+            ]);
+            $assignmentId=Database::insert('INSERT INTO staff_assignments(tenant_id,product_id,branch_id,staff_id,booking_id,reference_type,reference_id,created_by) VALUES(?,?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,$staffId,$bookingId,$referenceType,$referenceId,$context->userId]);
+            $pdo->commit();return $assignmentId;
+        } catch(\Throwable $e) {
+            if($pdo->inTransaction())$pdo->rollBack();
+            throw $e;
         }
-        $bookingId=(new ResourceBookingService())->createBooking($context,[
-            'code'=>$code,'title'=>$title,'starts_at'=>$start,'ends_at'=>$end,
-            'idempotency_key'=>$key,'resources'=>[['resource_id'=>(int)$staff['resource_id'],'capacity_units'=>1]],
-        ]);
-        return Database::insert('INSERT INTO staff_assignments(tenant_id,product_id,branch_id,staff_id,booking_id,reference_type,reference_id,created_by) VALUES(?,?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,$staffId,$bookingId,$referenceType,$referenceId,$context->userId]);
     }
 
     public function transitionAssignment(TenantContext $context,int $assignmentId,string $status,string $reason=''): void
     {
         $this->authorize($context,'workforce.assignments.manage');
-        $assignment=Database::one('SELECT id,booking_id,status FROM staff_assignments WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$assignmentId,$context->tenantId,$context->productId,$context->branchId]);
-        if(!$assignment)throw new \DomainException('Staff assignment not found in current scope.');
-        if($status==='completed'){
-            (new ResourceBookingService())->transitionBooking($context,(int)$assignment['booking_id'],'completed',$reason);
-        }elseif($status==='canceled'){
-            (new ResourceBookingService())->transitionBooking($context,(int)$assignment['booking_id'],'canceled',$reason);
-        }else throw new \InvalidArgumentException('Unsupported staff assignment transition.');
-        Database::run('UPDATE staff_assignments SET status=? WHERE id=?',[$status,$assignmentId]);
+        if(!in_array($status,['completed','canceled'],true))throw new \InvalidArgumentException('Unsupported staff assignment transition.');
+        $pdo=Database::pdo();$pdo->beginTransaction();
+        try {
+            $assignment=Database::one('SELECT id,booking_id,status FROM staff_assignments WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? FOR UPDATE',[$assignmentId,$context->tenantId,$context->productId,$context->branchId]);
+            if(!$assignment)throw new \DomainException('Staff assignment not found in current scope.');
+            if($assignment['status']===$status){$pdo->commit();return;}
+            if($assignment['status']!=='assigned')throw new \DomainException('Staff assignment is already terminal.');
+            (new ResourceBookingService())->transitionBooking($context,(int)$assignment['booking_id'],$status,$reason);
+            Database::run('UPDATE staff_assignments SET status=? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$status,$assignmentId,$context->tenantId,$context->productId,$context->branchId]);
+            $pdo->commit();
+        } catch(\Throwable $e) {
+            if($pdo->inTransaction())$pdo->rollBack();
+            throw $e;
+        }
     }
 
     private function profile(TenantContext $context,int $id): array
     {
-        $row=Database::one("SELECT id,resource_id FROM staff_profiles WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status='active' FOR UPDATE",[$id,$context->tenantId,$context->productId,$context->branchId]);
+        $row=Database::one("SELECT sp.id,sp.resource_id,sp.branch_id,sp.membership_id,tm.branch_scope_mode FROM staff_profiles sp LEFT JOIN tenant_memberships tm ON tm.id=sp.membership_id AND tm.tenant_id=sp.tenant_id WHERE sp.id=? AND sp.tenant_id=? AND sp.product_id=? AND sp.branch_id IN (0,?) AND sp.status='active' FOR UPDATE",[$id,$context->tenantId,$context->productId,$context->branchId]);
         if(!$row)throw new \DomainException('Active staff profile not found in current scope.');
+        if((int)$row['branch_id']===0&&$row['branch_scope_mode']==='selected'&&($context->branchId===0||!Database::scalar('SELECT id FROM membership_branch_scopes WHERE membership_id=? AND branch_id=?',[(int)$row['membership_id'],$context->branchId])))throw new \DomainException('Staff membership is not authorized for this branch.');
         return $row;
     }
     private function range(string $from,string $to): array
