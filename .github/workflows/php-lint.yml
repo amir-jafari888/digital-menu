@@ -97,6 +97,7 @@ jobs:
         run: |
           DB_CONTAINER="$(docker ps --filter "ancestor=${{ matrix.database }}" -q | head -n1)"
           query() { docker exec "$DB_CONTAINER" mysql -uroot -proot -N -e "$1" digital_menu; }
+          query "SELECT 'industries', COUNT(*) FROM industries UNION ALL SELECT 'saas_products', COUNT(*) FROM saas_products UNION ALL SELECT 'tenant_memberships', COUNT(*) FROM tenant_memberships UNION ALL SELECT 'membership_roles', COUNT(*) FROM membership_roles UNION ALL SELECT 'plans_with_product', COUNT(*) FROM plans WHERE product_id IS NOT NULL UNION ALL SELECT 'subscriptions_with_product', COUNT(*) FROM subscriptions WHERE product_id IS NOT NULL UNION ALL SELECT 'tenants_with_industry', COUNT(*) FROM tenants WHERE industry_id IS NOT NULL UNION ALL SELECT 'schema_migrations', COUNT(*) FROM schema_migrations"
           test "$(query "SELECT COUNT(*) FROM industries")" -eq 22
           test "$(query "SELECT COUNT(*) FROM saas_products")" -eq 1
           test "$(query "SELECT COUNT(*) FROM tenant_memberships")" -eq 2
