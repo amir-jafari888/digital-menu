@@ -22,7 +22,7 @@
 - `app/Dashboard/PageEngine.php`
 - `app/Dashboard/WidgetEngine.php`
 - `app/Dashboard/DashboardTheme.php`
-- `config/dashboard/products/*.json`
+- `config/dashboard/products/restaurant-management.json` و `config/dashboard/products/salon-management.json`
 - `assets/css/dashboard-engine.css`
 - `assets/js/dashboard-engine.js`
 
