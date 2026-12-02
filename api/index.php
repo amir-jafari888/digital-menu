@@ -48,6 +48,7 @@ use App\Services\CustomerCRMService;
 use App\Services\StaffWorkforceService;
 use App\Services\NotificationService;
 use App\Services\WorkflowReportingService;
+use App\Services\SecureDocumentService;
 use App\Services\HospitalityService;
 use App\Services\RestaurantService;
 use App\Services\SalonService;
@@ -514,6 +515,49 @@ $router->get('/tenant/products/{productId}/reports/operational-summary', static 
     try { Response::ok(['summary'=>(new WorkflowReportingService())->operationalSummary($context,Request::query('from',''),Request::query('to',''))]); }
     catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
     catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+
+// Private Document Engine. Bytes never receive a public URL; downloads are re-authorized.
+$router->get('/tenant/products/{productId}/documents/{subjectType}/{subjectId}', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try { Response::ok(['documents'=>(new SecureDocumentService())->listForSubject($context,(string)$params['subjectType'],(int)$params['subjectId'])]); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/documents/{subjectType}/{subjectId}', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try {
+        $id=(new SecureDocumentService())->upload($context,(string)$params['subjectType'],(int)$params['subjectId'],$_FILES['file']??[]);
+        Response::ok(['document_id'=>$id],201);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+    catch (RuntimeException $e) { Response::error($e->getMessage(),503); }
+    catch (PDOException $e) { Response::error('ثبت سند با محدودیت داده مواجه شد.',409); }
+});
+$router->get('/tenant/products/{productId}/documents/{documentId}/download', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try {
+        $document=(new SecureDocumentService())->resolveForDownload($context,(int)$params['documentId']);
+        header('Content-Type: '.$document['mime']);
+        header('Content-Length: '.(string)$document['size']);
+        header('Content-Disposition: attachment; filename="document"; filename*=UTF-8\'\''.rawurlencode($document['name']));
+        header('X-Content-Type-Options: nosniff');
+        header('Cache-Control: private, no-store, max-age=0');
+        readfile($document['path']);
+        exit;
+    } catch (DomainException $e) { Response::error($e->getMessage(),404); }
+    catch (RuntimeException $e) { Response::error('سند خصوصی در دسترس نیست.',503); }
+});
+$router->delete('/tenant/products/{productId}/documents/{documentId}', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { (new SecureDocumentService())->softDelete($context,(int)$params['documentId']); Response::ok(['deleted'=>true]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),404); }
 });
 
 // Restaurant dining tables (branch-aware)
