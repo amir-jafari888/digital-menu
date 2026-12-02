@@ -31,8 +31,13 @@ final class RegistryService
     public function saveProduct(int $industryId, string $slug, string $name, string $description = ''): int
     {
         $this->identity($slug, $name);
-        if ($industryId < 1 || !Database::scalar('SELECT id FROM industries WHERE id=?', [$industryId])) {
-            throw new \DomainException('Industry not found.');
+        $industry = Database::one("SELECT id,status FROM industries WHERE id=? AND status<>'disabled'", [$industryId]);
+        if ($industryId < 1 || !$industry) {
+            throw new \DomainException('Industry not found or disabled.');
+        }
+        $existing = Database::one('SELECT id,industry_id,status FROM saas_products WHERE slug=?', [$slug]);
+        if ($existing && $existing['status'] === 'published' && (int) $existing['industry_id'] !== $industryId) {
+            throw new \DomainException('A published product cannot change its industry.');
         }
         Database::run(
             "INSERT INTO saas_products(industry_id,slug,name,description,status) VALUES(?,?,?,?,'development')
