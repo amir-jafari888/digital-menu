@@ -73,6 +73,22 @@ foreach($products as $industry=>$definition){
     $context=TenantContext::resolve($ownerId,$tenantId,0,$productId);
     $input=$definition['input'];
     $input['code']='VERT-'.strtoupper(str_replace('-','',$industry));
+    if($industry==='travel-agency'){
+        $invalid=$input;
+        $invalid['code']='VERT-TRAVEL-OVER-CAPACITY';
+        $invalid['passenger_count']=21;
+        verticalExpect(InvalidArgumentException::class,static function()use($service,$context,$invalid):void{
+            $service->create($context,$invalid);
+        },'Travel bookings must reject passenger counts above capacity.');
+    }
+    if($industry==='hotel'){
+        $invalid=$input;
+        $invalid['code']='VERT-HOTEL-INVALID-DATES';
+        $invalid['ends_at']='2027-01-14 12:00:00';
+        verticalExpect(InvalidArgumentException::class,static function()use($service,$context,$invalid):void{
+            $service->create($context,$invalid);
+        },'Hotel reservations must reject invalid stay dates.');
+    }
     $id=$service->create($context,$input);
     $rows=$service->list($context,10,$definition['status']);
     verticalAssert(count($rows)===1&&(int)$rows[0]['id']===$id,'List/create scope failed for '.$industry);
