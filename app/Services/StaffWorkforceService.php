@@ -83,7 +83,7 @@ final class StaffWorkforceService
         try{$start=(new \DateTimeImmutable($startsAt))->format('Y-m-d H:i:s');$end=(new \DateTimeImmutable($endsAt))->format('Y-m-d H:i:s');}
         catch(\Throwable){throw new \InvalidArgumentException('Invalid staff assignment time range.');}
         if($end<=$start||$title===''||mb_strlen($title)>180)throw new \InvalidArgumentException('Invalid staff assignment details.');
-        $pdo=Database::pdo();$pdo->beginTransaction();
+        $pdo=Database::pdo();$ownsTransaction=!$pdo->inTransaction();if($ownsTransaction)$pdo->beginTransaction();
         try {
             $staff=$this->profile($context,$staffId);
             $existing=Database::one('SELECT id,branch_id,booking_id FROM staff_assignments WHERE tenant_id=? AND product_id=? AND reference_type=? AND reference_id=? AND staff_id=? FOR UPDATE',[$context->tenantId,$context->productId,$referenceType,$referenceId,$staffId]);
@@ -91,16 +91,16 @@ final class StaffWorkforceService
                 if((int)$existing['branch_id']!==$context->branchId)throw new \DomainException('This staff assignment already exists in another branch scope.');
                 $booking=Database::one('SELECT code,title,starts_at,ends_at,status FROM bookings WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[(int)$existing['booking_id'],$context->tenantId,$context->productId,$context->branchId]);
                 if(!$booking||$booking['code']!==$code||$booking['title']!==$title||$booking['starts_at']!==$start||$booking['ends_at']!==$end||!in_array($booking['status'],['pending','confirmed'],true))throw new \DomainException('Staff assignment reference was reused with different booking details.');
-                $pdo->commit();return (int)$existing['id'];
+                if($ownsTransaction)$pdo->commit();return (int)$existing['id'];
             }
             $bookingId=(new ResourceBookingService())->createBooking($context,[
                 'code'=>$code,'title'=>$title,'starts_at'=>$start,'ends_at'=>$end,
                 'idempotency_key'=>$key,'resources'=>[['resource_id'=>(int)$staff['resource_id'],'capacity_units'=>1]],
             ]);
             $assignmentId=Database::insert('INSERT INTO staff_assignments(tenant_id,product_id,branch_id,staff_id,booking_id,reference_type,reference_id,created_by) VALUES(?,?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,$staffId,$bookingId,$referenceType,$referenceId,$context->userId]);
-            $pdo->commit();return $assignmentId;
+            if($ownsTransaction)$pdo->commit();return $assignmentId;
         } catch(\Throwable $e) {
-            if($pdo->inTransaction())$pdo->rollBack();
+            if($ownsTransaction&&$pdo->inTransaction())$pdo->rollBack();
             throw $e;
         }
     }
@@ -109,11 +109,11 @@ final class StaffWorkforceService
     {
         $this->authorize($context,'workforce.assignments.manage');
         if(!in_array($status,['completed','canceled'],true))throw new \InvalidArgumentException('Unsupported staff assignment transition.');
-        $pdo=Database::pdo();$pdo->beginTransaction();
+        $pdo=Database::pdo();$ownsTransaction=!$pdo->inTransaction();if($ownsTransaction)$pdo->beginTransaction();
         try {
             $assignment=Database::one('SELECT id,booking_id,status FROM staff_assignments WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? FOR UPDATE',[$assignmentId,$context->tenantId,$context->productId,$context->branchId]);
             if(!$assignment)throw new \DomainException('Staff assignment not found in current scope.');
-            if($assignment['status']===$status){$pdo->commit();return;}
+            if($assignment['status']===$status){if($ownsTransaction)$pdo->commit();return;}
             if($assignment['status']!=='assigned')throw new \DomainException('Staff assignment is already terminal.');
             (new ResourceBookingService())->transitionBooking($context,(int)$assignment['booking_id'],$status,$reason);
             Database::run('UPDATE staff_assignments SET status=? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$status,$assignmentId,$context->tenantId,$context->productId,$context->branchId]);
