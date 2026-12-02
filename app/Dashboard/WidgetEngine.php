@@ -4,6 +4,8 @@ declare(strict_types=1);
 namespace App\Dashboard;
 
 use App\Core\TenantContext;
+use App\Services\AuthorizationService;
+use App\Services\EntitlementService;
 
 /**
  * Executes only server-registered providers. A manifest can select a widget
@@ -12,7 +14,13 @@ use App\Core\TenantContext;
 final class WidgetEngine
 {
     /** @var array<string,callable(TenantContext,array<string,mixed>):array<string,mixed>> */
-    private array $providers = [];\n\n    public function __construct(\n        private readonly AuthorizationService $authorization = new AuthorizationService(),\n        private readonly EntitlementService $entitlements = new EntitlementService()\n    ) {\n    }
+    private array $providers = [];
+
+    public function __construct(
+        private readonly AuthorizationService $authorization = new AuthorizationService(),
+        private readonly EntitlementService $entitlements = new EntitlementService()
+    ) {
+    }
 
     public function register(string $type, callable $provider): void
     {
@@ -28,6 +36,13 @@ final class WidgetEngine
      */
     public function resolve(array $widget, TenantContext $context): array
     {
+        if (isset($widget['permission']) && !$this->authorization->allows($context, (string) $widget['permission'])) {
+            return $this->state($widget, 'forbidden');
+        }
+        if (isset($widget['entitlement']) && !$this->entitlements->allows($context, (string) $widget['entitlement'])) {
+            return $this->state($widget, 'unavailable');
+        }
+
         $type = $widget['type'] ?? '';
         if (!is_string($type) || !isset($this->providers[$type])) {
             return $this->state($widget, 'unavailable');
