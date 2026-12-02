@@ -145,6 +145,7 @@ return [
 - تغییر Manifest با همان نسخه ممنوع است؛ برای تغییر قرارداد باید نسخه جدید ثبت شود.
 - نسخه جاری ماژول نمی‌تواند به نسخه پایین‌تر برگردد.
 - constraintهای پشتیبانی‌شده در نسخه اول: `*`، نسخه دقیق، `^x.y.z`، `~x.y.z` و `>=x.y.z`.
+- در این نسخه فقط یک نسخه اجرایی جاری از هر ماژول در deployment فعال است؛ `version_constraint` نسخه جاری را validate می‌کند و snapshotهای قدیمی برای audit/compatibility نگهداری می‌شوند، نه اینکه runtime هم‌زمان چند نسخه از کد را اجرا کند.
 - dependency solver عمومی یا rangeهای پیچیده در این مرحله ساخته نمی‌شود.
 - نسخه Core فعلی برای ارزیابی constraint برابر `1.0.0` است؛ هنگام انتشار breaking change در Core باید این مقدار و قرارداد compatibility با ADR جدید به‌روزرسانی شود.
 - dependencyهای required به‌صورت transitive resolve می‌شوند؛ optional خودکار فعال نمی‌شود؛ conflicts باعث invalid شدن ترکیب می‌شود.
