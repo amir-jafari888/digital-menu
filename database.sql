@@ -2752,3 +2752,22 @@ CREATE TABLE IF NOT EXISTS inventory_operation_keys (
   CONSTRAINT fk_inventory_operation_product FOREIGN KEY (product_id) REFERENCES saas_products(id) ON DELETE CASCADE,
   CONSTRAINT fk_inventory_operation_movement FOREIGN KEY (movement_id) REFERENCES inventory_movements(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+
+-- Phase 4.2.1: allow the same SKU in multiple warehouses of one branch.
+SET @menuchi_ddl = IF(
+  (SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name='inventory_items' AND index_name='uq_inventory_item_sku')>0,
+  'ALTER TABLE inventory_items DROP INDEX uq_inventory_item_sku',
+  'DO 0'
+);
+PREPARE menuchi_stmt FROM @menuchi_ddl;
+EXECUTE menuchi_stmt;
+DEALLOCATE PREPARE menuchi_stmt;
+SET @menuchi_ddl = IF(
+  (SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name='inventory_items' AND index_name='uq_inventory_item_warehouse_sku')=0,
+  'CREATE UNIQUE INDEX uq_inventory_item_warehouse_sku ON inventory_items(tenant_id,product_id,branch_id,warehouse_id,sku)',
+  'DO 0'
+);
+PREPARE menuchi_stmt FROM @menuchi_ddl;
+EXECUTE menuchi_stmt;
+DEALLOCATE PREPARE menuchi_stmt;
