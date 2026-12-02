@@ -230,6 +230,25 @@ final class RegistryService
         );
     }
 
+    public function validateProductModuleConfig(int $productId, int $moduleId, array $config): string
+    {
+        $product = Database::one('SELECT industry_id FROM saas_products WHERE id=?', [$productId]);
+        $module = Database::one('SELECT manifest_json FROM modules WHERE id=?', [$moduleId]);
+        if (!$product || !$module) {
+            throw new \\DomainException('Product or module not found.');
+        }
+        $manifest = json_decode((string) $module['manifest_json'], true, 512, JSON_THROW_ON_ERROR);
+        $industrySchemaJson = Database::scalar(
+            'SELECT config_schema_json FROM industry_modules WHERE industry_id=? AND module_id=?',
+            [(int) $product['industry_id'], $moduleId]
+        );
+        $schema = $industrySchemaJson
+            ? json_decode((string) $industrySchemaJson, true, 512, JSON_THROW_ON_ERROR)
+            : ($manifest['settings_schema'] ?? []);
+
+        return $this->encodeModuleConfig($config, $schema) ?? '{}';
+    }
+
     public function registerIndustryModule(
         int $industryId,
         int $moduleId,
