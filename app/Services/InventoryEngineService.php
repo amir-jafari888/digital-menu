@@ -65,7 +65,7 @@ final class InventoryEngineService
             $lines=Database::all('SELECT item_id,quantity FROM inventory_reservation_lines WHERE reservation_id=? ORDER BY item_id',[$reservationId]);
             foreach($lines as $line) {
                 $item=Database::one('SELECT id,reserved_quantity FROM inventory_items WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? FOR UPDATE',[(int)$line['item_id'],$context->tenantId,$context->productId,$context->branchId]);
-                if(!$item||(float)$item['reserved_quantity']+0.000001<(float)$line['quantity'])throw new \\DomainException('Expired reservation stock projection is inconsistent.');
+                if(!$item||(float)$item['reserved_quantity']+0.000001<(float)$line['quantity'])throw new \DomainException('Expired reservation stock projection is inconsistent.');
                 Database::run('UPDATE inventory_items SET reserved_quantity=reserved_quantity-? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$line['quantity'],(int)$line['item_id'],$context->tenantId,$context->productId,$context->branchId]);
             }
             Database::run("UPDATE inventory_reservations SET status='expired' WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status='reserved'",[$reservationId,$context->tenantId,$context->productId,$context->branchId]);
