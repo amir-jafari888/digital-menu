@@ -28,7 +28,8 @@ final class ResourceBookingService
         $name=trim((string)($input['name']??''));
         $capacity=(int)($input['capacity_units']??1);
         $mode=(string)($input['availability_mode']??'always');
-        if(!preg_match('/^[a-z][a-z0-9_-]{1,38}$/',$type)||!preg_match('/^[A-Z0-9][A-Z0-9._-]{1,59}$/',$code)||$name===''||mb_strlen($name)>160||$capacity<1||$capacity>10000||!in_array($mode,['always','scheduled'],true)) {
+        $bufferBefore=(int)($input['buffer_before_minutes']??0);$bufferAfter=(int)($input['buffer_after_minutes']??0);
+        if(!preg_match('/^[a-z][a-z0-9_-]{1,38}$/',$type)||!preg_match('/^[A-Z0-9][A-Z0-9._-]{1,59}$/',$code)||$name===''||mb_strlen($name)>160||$capacity<1||$capacity>10000||$bufferBefore<0||$bufferBefore>1440||$bufferAfter<0||$bufferAfter>1440||!in_array($mode,['always','scheduled'],true)) {
             throw new \InvalidArgumentException('Invalid resource type, code, name, capacity or availability mode.');
         }
         return Database::insert(
@@ -36,6 +37,9 @@ final class ResourceBookingService
              VALUES(?,?,?,?,?,?,?,?,?)',
             [$context->tenantId,$context->productId,$context->branchId,$type,$code,$name,$capacity,$mode,$context->userId]
         );
+        $id=(int)Database::pdo()->lastInsertId();
+        Database::run('INSERT INTO resource_booking_policies(tenant_id,product_id,resource_id,buffer_before_minutes,buffer_after_minutes) VALUES(?,?,?,?,?)',[$context->tenantId,$context->productId,$id,$bufferBefore,$bufferAfter]);
+        return $id;
     }
 
     public function addAvailabilityRule(TenantContext $context,int $resourceId,int $weekday,string $opens,string $closes): int
@@ -59,7 +63,7 @@ if($weekday<1||$weekday>7||!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?
             $resource=$this->resource($context,$resourceId,true);
             $conflict=(int)Database::scalar(
                 "SELECT COUNT(*) FROM booking_resources br JOIN bookings b ON b.id=br.booking_id AND b.tenant_id=br.tenant_id AND b.product_id=br.product_id
-                 WHERE br.resource_id=? AND br.tenant_id=? AND br.product_id=? AND b.status IN ('pending','confirmed') AND b.starts_at<? AND b.ends_at>? AND (?=0 OR b.id<>?)",
+                 WHERE br.resource_id=? AND br.tenant_id=? AND br.product_id=? AND b.status IN ('pending','confirmed') AND DATE_SUB(b.starts_at,INTERVAL COALESCE(p.buffer_before_minutes,0) MINUTE)<? AND DATE_ADD(b.ends_at,INTERVAL COALESCE(p.buffer_after_minutes,0) MINUTE)>? AND (?=0 OR b.id<>?)",
                 [$resourceId,$context->tenantId,$context->productId,$end,$start]
             );
             if($conflict>0)throw new DomainException('Blackout overlaps an active booking.');
@@ -162,6 +166,47 @@ if($ownsTransaction)$pdo->commit();return $id;
         }catch(\Throwable $e){if($ownsTransaction&&$pdo->inTransaction())$pdo->rollBack();throw $e;}
     }
 
+
+    /** Create an all-or-nothing daily or weekly recurring booking series. */
+    public function createRecurringBookings(TenantContext $context,array $input): array
+    {
+        $this->authorize($context,'bookings.manage');
+        $frequency=(string)($input['frequency']??'weekly');$interval=(int)($input['interval']??1);$occurrences=(int)($input['occurrences']??0);
+        $seriesKey=trim((string)($input['series_key']??''));$booking=$input['booking']??null;
+        if(!in_array($frequency,['daily','weekly'],true)||$interval<1||$interval>12||$occurrences<2||$occurrences>52||!preg_match('/^[A-Za-z0-9._:-]{8,80}$/',$seriesKey)||!is_array($booking))throw new \InvalidArgumentException('Recurring booking requires daily/weekly frequency, interval 1-12, 2-52 occurrences, a series key and a booking payload.');
+        [$start,$end]=$this->range((string)($booking['starts_at']??''),(string)($booking['ends_at']??''));
+        $baseCode=strtoupper(trim((string)($booking['code']??'')));$baseKey=trim((string)($booking['idempotency_key']??''));$title=trim((string)($booking['title']??''));
+        if(!preg_match('/^[A-Z0-9][A-Z0-9._-]{1,52}$/',$baseCode)||!preg_match('/^[A-Za-z0-9._:-]{8,80}$/',$baseKey)||$title==='')throw new \InvalidArgumentException('Invalid recurring booking template.');
+        $payloadHash=hash('sha256',json_encode(['frequency'=>$frequency,'interval'=>$interval,'occurrences'=>$occurrences,'booking'=>$booking],JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE));
+        $pdo=Database::pdo();$ownsTransaction=!$pdo->inTransaction();if($ownsTransaction)$pdo->beginTransaction();
+        try{
+            $existing=Database::one('SELECT id,payload_hash FROM booking_recurrence_groups WHERE tenant_id=? AND product_id=? AND branch_id=? AND series_key=? FOR UPDATE',[$context->tenantId,$context->productId,$context->branchId,$seriesKey]);
+            if($existing){
+                if(!hash_equals((string)$existing['payload_hash'],$payloadHash))throw new DomainException('Recurring series key was reused with a different payload.');
+                $rows=Database::all('SELECT booking_id FROM booking_recurrence_instances WHERE group_id=? AND tenant_id=? AND product_id=? AND branch_id=? ORDER BY occurrence_index',[(int)$existing['id'],$context->tenantId,$context->productId,$context->branchId]);
+                if(count($rows)!==$occurrences)throw new DomainException('Recurring series is incomplete and requires operator review.');
+                if($ownsTransaction)$pdo->commit();
+                return ['group_id'=>(int)$existing['id'],'booking_ids'=>array_map(static fn(array $row):int=>(int)$row['booking_id'],$rows)];
+            }
+            $groupId=Database::insert('INSERT INTO booking_recurrence_groups(tenant_id,product_id,branch_id,series_key,frequency,interval_count,occurrence_count,payload_hash,created_by) VALUES(?,?,?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,$seriesKey,$frequency,$interval,$occurrences,$payloadHash,$context->userId]);
+            $ids=[];$duration=(new \DateTimeImmutable($end))->getTimestamp()-(new \DateTimeImmutable($start))->getTimestamp();
+            for($index=0;$index<$occurrences;$index++){
+                $offset=$frequency==='daily'?$interval*$index:$interval*7*$index;
+                $occurrenceStart=(new \DateTimeImmutable($start))->modify('+'.$offset.' days');$occurrenceEnd=$occurrenceStart->modify('+'.$duration.' seconds');
+                $suffix='-R'.str_pad((string)($index+1),2,'0',STR_PAD_LEFT);
+                $payload=$booking;$payload['code']=substr($baseCode,0,60-strlen($suffix)).$suffix;$payload['idempotency_key']=$baseKey.$suffix;
+                if(strlen($payload['idempotency_key'])>100)throw new \InvalidArgumentException('Recurring idempotency key is too long.');
+                $payload['starts_at']=$occurrenceStart->format('Y-m-d H:i:s');$payload['ends_at']=$occurrenceEnd->format('Y-m-d H:i:s');
+                $id=$this->createBooking($context,$payload);
+                Database::insert('INSERT INTO booking_recurrence_instances(tenant_id,product_id,branch_id,group_id,booking_id,occurrence_index) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,$groupId,$id,$index+1]);
+                $ids[]=$id;
+            }
+            $this->audit($context,'booking.recurrence.created',$groupId,['frequency'=>$frequency,'interval'=>$interval,'occurrences'=>count($ids)]);
+            if($ownsTransaction)$pdo->commit();
+            return ['group_id'=>$groupId,'booking_ids'=>$ids];
+        }catch(\Throwable $error){if($ownsTransaction&&$pdo->inTransaction())$pdo->rollBack();throw $error;}
+    }
+
     public function transitionBooking(TenantContext $context,int $bookingId,string $next,string $reason=''): void
     {
         $this->authorize($context,'bookings.manage');
@@ -189,24 +234,26 @@ if($ownsTransaction)$pdo->commit();
     private function checkAvailability(TenantContext $context,array $resource,string $start,string $end,int $units,int $excludeBookingId=0): array
     {
         if($resource['status']!=='active'||$units>(int)$resource['capacity_units'])return ['available'=>false,'capacity'=>(int)$resource['capacity_units'],'allocated'=>0,'requested'=>$units];
+        $bufferStart=(new \DateTimeImmutable($start))->modify('-'.(int)($resource['buffer_before_minutes']??0).' minutes')->format('Y-m-d H:i:s');
+        $bufferEnd=(new \DateTimeImmutable($end))->modify('+'.(int)($resource['buffer_after_minutes']??0).' minutes')->format('Y-m-d H:i:s');
         if($resource['availability_mode']==='scheduled'){
-            if(substr($start,0,10)!==substr($end,0,10))return ['available'=>false,'capacity'=>(int)$resource['capacity_units'],'allocated'=>0,'requested'=>$units];
-            $weekday=(int)(new \DateTimeImmutable($start))->format('N');
-            $rule=(int)Database::scalar('SELECT COUNT(*) FROM resource_availability_rules WHERE resource_id=? AND tenant_id=? AND product_id=? AND weekday=? AND is_active=1 AND opens_at<=TIME(?) AND closes_at>=TIME(?)',[(int)$resource['id'],$context->tenantId,$context->productId,$weekday,$start,$end]);
-            if($rule===0)return ['available'=>false,'capacity'=>(int)$resource['capacity_units'],'allocated'=>0,'requested'=>$units];
+            if(substr($bufferStart,0,10)!==substr($bufferEnd,0,10))return ['available'=>false,'capacity'=>(int)$resource['capacity_units'],'allocated'=>0,'requested'=>$units,'buffered_starts_at'=>$bufferStart,'buffered_ends_at'=>$bufferEnd];
+            $weekday=(int)(new \DateTimeImmutable($bufferStart))->format('N');
+            $rule=(int)Database::scalar('SELECT COUNT(*) FROM resource_availability_rules WHERE resource_id=? AND tenant_id=? AND product_id=? AND weekday=? AND is_active=1 AND opens_at<=TIME(?) AND closes_at>=TIME(?)',[(int)$resource['id'],$context->tenantId,$context->productId,$weekday,$bufferStart,$bufferEnd]);
+            if($rule===0)return ['available'=>false,'capacity'=>(int)$resource['capacity_units'],'allocated'=>0,'requested'=>$units,'buffered_starts_at'=>$bufferStart,'buffered_ends_at'=>$bufferEnd];
         }
-        $blocked=(int)Database::scalar('SELECT COUNT(*) FROM resource_blackouts WHERE resource_id=? AND tenant_id=? AND product_id=? AND starts_at<? AND ends_at>? ',[(int)$resource['id'],$context->tenantId,$context->productId,$end,$start]);
+        $blocked=(int)Database::scalar('SELECT COUNT(*) FROM resource_blackouts WHERE resource_id=? AND tenant_id=? AND product_id=? AND starts_at<? AND ends_at>? ',[(int)$resource['id'],$context->tenantId,$context->productId,$bufferEnd,$bufferStart]);
         $allocated=(int)Database::scalar(
-            "SELECT COALESCE(SUM(br.capacity_units),0) FROM booking_resources br JOIN bookings b ON b.id=br.booking_id AND b.tenant_id=br.tenant_id AND b.product_id=br.product_id
+            "SELECT COALESCE(SUM(br.capacity_units),0) FROM booking_resources br JOIN bookings b ON b.id=br.booking_id AND b.tenant_id=br.tenant_id AND b.product_id=br.product_id JOIN resources r ON r.id=br.resource_id AND r.tenant_id=br.tenant_id AND r.product_id=br.product_id LEFT JOIN resource_booking_policies p ON p.resource_id=r.id AND p.tenant_id=r.tenant_id AND p.product_id=r.product_id
              WHERE br.resource_id=? AND br.tenant_id=? AND br.product_id=? AND b.status IN ('pending','confirmed') AND b.starts_at<? AND b.ends_at>? AND (?=0 OR b.id<>?)",
-            [(int)$resource['id'],$context->tenantId,$context->productId,$end,$start,$excludeBookingId,$excludeBookingId]
+            [(int)$resource['id'],$context->tenantId,$context->productId,$bufferEnd,$bufferStart,$excludeBookingId,$excludeBookingId]
         );
-        return ['available'=>$blocked===0&&$allocated+$units<=(int)$resource['capacity_units'],'capacity'=>(int)$resource['capacity_units'],'allocated'=>$allocated,'requested'=>$units];
+        return ['available'=>$blocked===0&&$allocated+$units<=(int)$resource['capacity_units'],'capacity'=>(int)$resource['capacity_units'],'allocated'=>$allocated,'requested'=>$units,'buffered_starts_at'=>$bufferStart,'buffered_ends_at'=>$bufferEnd];
     }
 
     private function resource(TenantContext $context,int $id,bool $lock): array
     {
-        $sql='SELECT id,branch_id,resource_type,code,name,capacity_units,availability_mode,status FROM resources WHERE id=? AND tenant_id=? AND product_id=? AND branch_id IN (0,?)';
+        $sql='SELECT r.id,r.branch_id,r.resource_type,r.code,r.name,r.capacity_units,r.availability_mode,r.status,COALESCE(p.buffer_before_minutes,0) AS buffer_before_minutes,COALESCE(p.buffer_after_minutes,0) AS buffer_after_minutes FROM resources r LEFT JOIN resource_booking_policies p ON p.resource_id=r.id AND p.tenant_id=r.tenant_id AND p.product_id=r.product_id WHERE r.id=? AND r.tenant_id=? AND r.product_id=? AND r.branch_id IN (0,?)';
         if($lock)$sql.=' FOR UPDATE';
         $row=Database::one($sql,[$id,$context->tenantId,$context->productId,$context->branchId]);
         if(!$row)throw new \DomainException('Resource not found in current tenant, product and branch.');
