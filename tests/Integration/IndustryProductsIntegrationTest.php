@@ -217,14 +217,6 @@ $notificationEngine->markSent($contexts['salon'],$notificationId);
 $notificationRows=$notificationEngine->list($contexts['salon']);
 phase4Assert(($notificationRows[0]['status']??'')==='sent','Notification delivery result must be tracked.');
 
-$workflowEngine=new WorkflowReportingService();
-$bookingHistory=$workflowEngine->history($contexts['salon'],'booking',$bookingId);
-phase4Assert(count($bookingHistory)>=2,'Booking creation and cancellation must be present in shared workflow history.');
-$summaryFrom=$bookingStart->modify('-1 hour')->format('Y-m-d H:i:s');
-$summaryTo=$bookingStart->modify('+4 days')->format('Y-m-d H:i:s');
-$operationalSummary=$workflowEngine->operationalSummary($contexts['salon'],$summaryFrom,$summaryTo);
-phase4Assert(array_sum($operationalSummary['bookings_by_status'])>=1&&$operationalSummary['financial_metrics']===null,'Operational reporting must be scoped and must not invent financial metrics.');
-
 $resourceEngine=new ResourceBookingService();
 $resourceId=$resourceEngine->createResource($contexts['salon'],[
     'resource_type'=>'treatment-room','code'=>'ROOM-01','name'=>'Treatment Room 01','capacity_units'=>1
@@ -249,6 +241,14 @@ phase4Expect(DomainException::class,static function()use($resourceEngine,$contex
 $resourceEngine->transitionBooking($contexts['salon'],$bookingId,'canceled','test cancellation');
 $secondBookingId=$resourceEngine->createBooking($contexts['salon'],$conflictingBooking);
 phase4Assert($secondBookingId>0,'Canceled bookings must release resource capacity.');
+$workflowEngine=new WorkflowReportingService();
+$bookingHistory=$workflowEngine->history($contexts['salon'],'booking',$bookingId);
+phase4Assert(count($bookingHistory)>=2,'Booking creation and cancellation must be present in shared workflow history.');
+$summaryFrom=$bookingStart->modify('-1 hour')->format('Y-m-d H:i:s');
+$summaryTo=$bookingStart->modify('+4 days')->format('Y-m-d H:i:s');
+$operationalSummary=$workflowEngine->operationalSummary($contexts['salon'],$summaryFrom,$summaryTo);
+phase4Assert(array_sum($operationalSummary['bookings_by_status'])>=1&&$operationalSummary['financial_metrics']===null,'Operational reporting must be scoped and must not invent financial metrics.');
+
 $scheduledResourceId=$resourceEngine->createResource($contexts['salon'],[
     'resource_type'=>'staff-calendar','code'=>'STAFF-CALENDAR-01','name'=>'Scheduled staff calendar','capacity_units'=>1,'availability_mode'=>'scheduled'
 ]);
