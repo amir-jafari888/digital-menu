@@ -171,7 +171,7 @@ final class HospitalityService
             (new ModuleAccessService())->requirePermission($context,'cafe-operations',$cafePermission);
             return;
         }
-        throw new \\DomainException('Hospitality operations are only available to restaurant and cafe products.');
+        throw new \DomainException('Hospitality operations are only available to restaurant and cafe products.');
     }
 
     private function assertHospitalityProduct(TenantContext $context): void
