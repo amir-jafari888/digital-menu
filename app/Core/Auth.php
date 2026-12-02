@@ -73,7 +73,7 @@ final class Auth
                      WHERE tm.user_id = ? AND tm.status = 'active' AND t.status IN ('pending','active')",
                     [$id]
                 ) > 0;
-            } catch (\\Throwable) {
+            } catch (\Throwable) {
                 $hasOtherActiveMembership = false;
             }
             if (!$hasOtherActiveMembership) {
@@ -113,7 +113,7 @@ final class Auth
                  ORDER BY t.name ASC",
                 [self::id()]
             );
-        } catch (\\Throwable) {
+        } catch (\Throwable) {
             $user = self::user() ?? [];
             if (!empty($user['tenant_id'])) return [[
                 'membership_id' => 0, 'tenant_id' => (int) $user['tenant_id'],
@@ -128,7 +128,7 @@ final class Auth
     public static function selectTenant(int $tenantId): void
     {
         if (!self::check() || (self::user()['role'] ?? '') === 'super_admin') {
-            throw new \\DomainException('Tenant selection is unavailable for this account.');
+            throw new \DomainException('Tenant selection is unavailable for this account.');
         }
         $membership = Database::one(
             "SELECT tm.id AS membership_id, t.id AS tenant_id, t.name, t.slug
@@ -136,7 +136,7 @@ final class Auth
              WHERE tm.user_id = ? AND tm.tenant_id = ? AND tm.status = 'active' AND t.status IN ('pending','active') LIMIT 1",
             [self::id(), $tenantId]
         );
-        if ($membership === null) throw new \\DomainException('You are not an active member of this tenant.');
+        if ($membership === null) throw new \DomainException('You are not an active member of this tenant.');
         Session::set('active_tenant_id', $tenantId);
         if (self::$user !== null) {
             self::$user['tenant_id'] = $tenantId;
@@ -204,7 +204,7 @@ final class Auth
                 [self::id(), $tenantId]
             );
             if ($rows !== []) return array_values(array_map(static fn(array $row): string => (string) $row['slug'], $rows));
-        } catch (\\Throwable) {
+        } catch (\Throwable) {
             // Before migration, keep the legacy role behavior.
         }
         return (int) ($user['tenant_id'] ?? 0) === $tenantId ? [(string) ($user['role'] ?? '')] : [];
@@ -241,7 +241,7 @@ final class Auth
                     [self::id(), $tenantId, $ability]
                 );
                 if ($allowed > 0) return true;
-            } catch (\\Throwable) {
+            } catch (\Throwable) {
                 // Legacy role rules remain available before the schema migration.
             }
         }
@@ -367,7 +367,7 @@ final class Auth
                          WHERE tm.user_id = ? AND tm.status = 'active' AND t.status = 'active'",
                         [(int) $user['id']]
                     ) > 0;
-                } catch (\\Throwable) {
+                } catch (\Throwable) {
                     $hasOtherActiveMembership = false;
                 }
                 if (!$hasOtherActiveMembership) {
