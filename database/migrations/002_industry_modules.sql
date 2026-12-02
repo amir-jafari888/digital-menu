@@ -1,12 +1,34 @@
 -- Phase 3: industry capability registry, module composition and versioned manifests.
 -- Additive only. Existing module/product rows and customer data are preserved.
 
-ALTER TABLE product_modules
-    ADD COLUMN version_constraint VARCHAR(80) NOT NULL DEFAULT '*',
-    ADD COLUMN is_enabled TINYINT(1) NOT NULL DEFAULT 1,
-    ADD COLUMN config_json JSON NULL;
+SET @menuchi_ddl = IF(
+    (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='product_modules' AND column_name='version_constraint')=0,
+    'ALTER TABLE product_modules ADD COLUMN version_constraint VARCHAR(80) NOT NULL DEFAULT ''*''',
+    'SELECT 1'
+);
+PREPARE menuchi_stmt FROM @menuchi_ddl;
+EXECUTE menuchi_stmt;
+DEALLOCATE PREPARE menuchi_stmt;
 
-CREATE TABLE module_versions (
+SET @menuchi_ddl = IF(
+    (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='product_modules' AND column_name='is_enabled')=0,
+    'ALTER TABLE product_modules ADD COLUMN is_enabled TINYINT(1) NOT NULL DEFAULT 1',
+    'SELECT 1'
+);
+PREPARE menuchi_stmt FROM @menuchi_ddl;
+EXECUTE menuchi_stmt;
+DEALLOCATE PREPARE menuchi_stmt;
+
+SET @menuchi_ddl = IF(
+    (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='product_modules' AND column_name='config_json')=0,
+    'ALTER TABLE product_modules ADD COLUMN config_json JSON NULL',
+    'SELECT 1'
+);
+PREPARE menuchi_stmt FROM @menuchi_ddl;
+EXECUTE menuchi_stmt;
+DEALLOCATE PREPARE menuchi_stmt;
+
+CREATE TABLE IF NOT EXISTS module_versions (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     module_id INT UNSIGNED NOT NULL,
     version VARCHAR(30) NOT NULL,
@@ -21,7 +43,7 @@ CREATE TABLE module_versions (
     CONSTRAINT fk_module_versions_module FOREIGN KEY (module_id) REFERENCES modules(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE module_dependencies (
+CREATE TABLE IF NOT EXISTS module_dependencies (
     module_version_id BIGINT UNSIGNED NOT NULL,
     dependency_module_id INT UNSIGNED NOT NULL,
     version_constraint VARCHAR(80) NOT NULL DEFAULT '*',
@@ -32,7 +54,7 @@ CREATE TABLE module_dependencies (
     CONSTRAINT fk_module_dependencies_module FOREIGN KEY (dependency_module_id) REFERENCES modules(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE module_permissions (
+CREATE TABLE IF NOT EXISTS module_permissions (
     module_id INT UNSIGNED NOT NULL,
     permission_id INT UNSIGNED NOT NULL,
     PRIMARY KEY (module_id, permission_id),
@@ -40,7 +62,7 @@ CREATE TABLE module_permissions (
     CONSTRAINT fk_module_permissions_permission FOREIGN KEY (permission_id) REFERENCES permissions(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE module_entitlements (
+CREATE TABLE IF NOT EXISTS module_entitlements (
     module_id INT UNSIGNED NOT NULL,
     feature_key VARCHAR(120) NOT NULL,
     is_required TINYINT(1) NOT NULL DEFAULT 1,
@@ -49,7 +71,7 @@ CREATE TABLE module_entitlements (
     CONSTRAINT fk_module_entitlements_feature FOREIGN KEY (feature_key) REFERENCES features(feature_key) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE industry_modules (
+CREATE TABLE IF NOT EXISTS industry_modules (
     industry_id INT UNSIGNED NOT NULL,
     module_id INT UNSIGNED NOT NULL,
     requirement ENUM('required','recommended','optional') NOT NULL DEFAULT 'optional',
@@ -61,7 +83,7 @@ CREATE TABLE industry_modules (
     CONSTRAINT fk_industry_modules_module FOREIGN KEY (module_id) REFERENCES modules(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE industry_capabilities (
+CREATE TABLE IF NOT EXISTS industry_capabilities (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     industry_id INT UNSIGNED NOT NULL,
     capability_key VARCHAR(120) NOT NULL,
@@ -82,7 +104,7 @@ CREATE TABLE industry_capabilities (
     CONSTRAINT fk_industry_capabilities_entitlement FOREIGN KEY (entitlement_key) REFERENCES features(feature_key) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE module_capabilities (
+CREATE TABLE IF NOT EXISTS module_capabilities (
     module_id INT UNSIGNED NOT NULL,
     capability_id BIGINT UNSIGNED NOT NULL,
     capability_mode ENUM('provides','extends','requires') NOT NULL DEFAULT 'provides',
@@ -91,7 +113,7 @@ CREATE TABLE module_capabilities (
     CONSTRAINT fk_module_capabilities_capability FOREIGN KEY (capability_id) REFERENCES industry_capabilities(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE tenant_module_settings (
+CREATE TABLE IF NOT EXISTS tenant_module_settings (
     tenant_id INT UNSIGNED NOT NULL,
     product_id INT UNSIGNED NOT NULL,
     module_id INT UNSIGNED NOT NULL,
