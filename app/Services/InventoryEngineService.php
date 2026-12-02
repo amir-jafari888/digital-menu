@@ -43,21 +43,26 @@ final class InventoryEngineService
     {
         $this->authorize($context,'inventory.manage');
         $this->validateReference($referenceType,$referenceId,$key,$lines);
+        $normalized=$this->normalizeLines($lines);
+        $expiry=$expiresAt===null?null:$this->dateTime($expiresAt);
+        $normalizedNote=mb_substr(trim($note),0,255);
         $pdo=Database::pdo();$pdo->beginTransaction();
         try {
             $warehouse=$this->warehouse($context,$warehouseId);
-            $existing=Database::one('SELECT id,status FROM inventory_reservations WHERE tenant_id=? AND product_id=? AND idempotency_key=? FOR UPDATE',[$context->tenantId,$context->productId,$key]);
+            $existing=Database::one('SELECT id,branch_id,warehouse_id,reference_type,reference_id,status,expires_at,note FROM inventory_reservations WHERE tenant_id=? AND product_id=? AND idempotency_key=? FOR UPDATE',[$context->tenantId,$context->productId,$key]);
             if($existing){
-                if($existing['status']!=='reserved')throw new \DomainException('Idempotency key belongs to a completed reservation.');
+                $saved=[];
+                foreach(Database::all('SELECT item_id,quantity FROM inventory_reservation_lines WHERE reservation_id=? ORDER BY item_id',[(int)$existing['id']]) as $line)$saved[(int)$line['item_id']]=number_format((float)$line['quantity'],3,'.','');
+                if($existing['status']!=='reserved'||(int)$existing['branch_id']!==$context->branchId||(int)$existing['warehouse_id']!==$warehouseId||$existing['reference_type']!==$referenceType||(int)$existing['reference_id']!==$referenceId||$existing['expires_at']!==$expiry||$existing['note']!==$normalizedNote||$saved!==$normalized) {
+                    throw new \DomainException('Reservation idempotency key was reused with different content or finalized.');
+                }
                 $pdo->commit();return (int)$existing['id'];
             }
-            $expiry=$expiresAt===null?null:$this->dateTime($expiresAt);
             $id=Database::insert(
                 'INSERT INTO inventory_reservations(tenant_id,product_id,branch_id,warehouse_id,reference_type,reference_id,idempotency_key,expires_at,note,actor_user_id)
                  VALUES(?,?,?,?,?,?,?,?,?,?)',
-                [$context->tenantId,$context->productId,$context->branchId,$warehouseId,$referenceType,$referenceId,$key,$expiry,mb_substr(trim($note),0,255),$context->userId]
+                [$context->tenantId,$context->productId,$context->branchId,$warehouseId,$referenceType,$referenceId,$key,$expiry,$normalizedNote,$context->userId]
             );
-            $normalized=$this->normalizeLines($lines);
             foreach($normalized as $itemId=>$quantity){
                 $item=$this->lockItem($context,$itemId,$warehouseId);
                 $available=(float)$item['quantity_on_hand']-(float)$item['reserved_quantity'];
@@ -93,8 +98,14 @@ final class InventoryEngineService
             $from=$this->warehouse($context,$fromWarehouseId);
             $to=Database::one('SELECT id,branch_id FROM inventory_warehouses WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND is_active=1 FOR UPDATE',[$toWarehouseId,$context->tenantId,$context->productId,$toBranchId]);
             if(!$to)throw new \DomainException('Destination warehouse is outside this tenant, product or branch.');
-            $existing=Database::scalar('SELECT id FROM inventory_transfers WHERE tenant_id=? AND product_id=? AND idempotency_key=?',[$context->tenantId,$context->productId,$key]);
-            if($existing){$pdo->commit();return (int)$existing;}
+            if(!preg_match('/^[A-Za-z0-9._:-]{8,100}$/',$key))throw new \InvalidArgumentException('Invalid transfer idempotency key.');
+            $existing=Database::one('SELECT * FROM inventory_transfers WHERE tenant_id=? AND product_id=? AND idempotency_key=? FOR UPDATE',[$context->tenantId,$context->productId,$key]);
+            if($existing){
+                $saved=[];
+                foreach(Database::all('SELECT item_id,quantity FROM inventory_transfer_lines WHERE transfer_id=? ORDER BY item_id',[(int)$existing['id']]) as $line)$saved[(int)$line['item_id']]=number_format((float)$line['quantity'],3,'.','');
+                if((int)$existing['from_branch_id']!==$context->branchId||(int)$existing['to_branch_id']!==$toBranchId||(int)$existing['from_warehouse_id']!==$fromWarehouseId||(int)$existing['to_warehouse_id']!==$toWarehouseId||$existing['code']!==strtoupper($code)||$saved!==$normalized)throw new \DomainException('Transfer idempotency key was reused with different content.');
+                $pdo->commit();return (int)$existing['id'];
+            }
             $id=Database::insert(
                 'INSERT INTO inventory_transfers(tenant_id,product_id,from_branch_id,to_branch_id,from_warehouse_id,to_warehouse_id,code,idempotency_key,note,actor_user_id)
                  VALUES(?,?,?,?,?,?,?,?,?,?)',
@@ -204,8 +215,13 @@ final class InventoryEngineService
         try{
             $this->warehouse($context,$warehouseId);
             if($supplierId!==null&&!Database::scalar('SELECT id FROM inventory_suppliers WHERE id=? AND tenant_id=? AND product_id=? AND is_active=1 FOR UPDATE',[$supplierId,$context->tenantId,$context->productId]))throw new \DomainException('Supplier not found in current product scope.');
-            $existing=Database::scalar('SELECT id FROM inventory_purchase_receipts WHERE tenant_id=? AND product_id=? AND idempotency_key=? FOR UPDATE',[$context->tenantId,$context->productId,$key]);
-            if($existing){$pdo->commit();return (int)$existing;}
+            $existing=Database::one('SELECT * FROM inventory_purchase_receipts WHERE tenant_id=? AND product_id=? AND idempotency_key=? FOR UPDATE',[$context->tenantId,$context->productId,$key]);
+            if($existing){
+                $saved=[];
+                foreach(Database::all('SELECT item_id,quantity,unit_cost FROM inventory_purchase_lines WHERE receipt_id=? ORDER BY item_id',[(int)$existing['id']]) as $line)$saved[(int)$line['item_id']]=['quantity'=>number_format((float)$line['quantity'],3,'.',''),'cost'=>number_format((float)$line['unit_cost'],2,'.','')];
+                if((int)$existing['branch_id']!==$context->branchId||(int)$existing['warehouse_id']!==$warehouseId||(int)($existing['supplier_id']??0)!==(int)($supplierId??0)||$existing['code']!==strtoupper($code)||$saved!==$normalized)throw new \DomainException('Purchase receipt idempotency key was reused with different content.');
+                $pdo->commit();return (int)$existing['id'];
+            }
             $normalized=[];
             foreach($lines as $line){
                 if(!is_array($line))throw new \InvalidArgumentException('Invalid purchase line.');
