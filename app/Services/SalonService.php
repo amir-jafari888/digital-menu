@@ -111,61 +111,73 @@ final class SalonService
         $staffId=(int)($input['staff_id']??0);
         $customer=trim((string)($input['customer_name']??''));
         $phone=trim((string)($input['customer_phone']??''));
+        $customerProfileId=(int)($input['customer_id']??0);
         $starts=$this->dateTime((string)($input['starts_at']??''));
         $note=mb_substr(trim((string)($input['note']??'')),0,500);
-        if($serviceId<1||$staffId<1||$customer===''||mb_strlen($customer)>120||mb_strlen($phone)>20||$starts<new \DateTimeImmutable()){
+        if($serviceId<1||$staffId<1||$customer===''||mb_strlen($customer)>120||mb_strlen($phone)>20||$starts<new \DateTimeImmutable()) {
             throw new \InvalidArgumentException('Invalid salon appointment details or start time.');
         }
-        $pdo=Database::pdo();
-        $pdo->beginTransaction();
-        try{
+        $idempotencyKey=trim((string)($input['idempotency_key']??''));
+        if($idempotencyKey==='') {
+            $idempotencyKey='salon-'.hash('sha256',json_encode([$context->tenantId,$context->productId,$context->branchId,$serviceId,$staffId,$customer,$phone,$starts->format('Y-m-d H:i:s'),$note,$customerProfileId],JSON_THROW_ON_ERROR));
+        }
+        if(!preg_match('/^[A-Za-z0-9._:-]{8,100}$/',$idempotencyKey))throw new \InvalidArgumentException('Invalid salon appointment idempotency key.');
+
+        $pdo=Database::pdo();$pdo->beginTransaction();
+        try {
             $staff=Database::one(
-                'SELECT id,branch_id,commission_percent FROM salon_staff
+                'SELECT id,branch_id,resource_id,commission_percent FROM salon_staff
                  WHERE id=? AND tenant_id=? AND product_id=? AND branch_id IN (0,?) AND is_active=1 FOR UPDATE',
                 [$staffId,$context->tenantId,$context->productId,$context->branchId]
             );
-            if(!$staff)throw new \DomainException('Active salon staff member not found in this branch.');
+            if(!$staff||!(int)$staff['resource_id'])throw new \DomainException('Active salon staff member is not linked to a shared resource.');
             $service=Database::one(
-                'SELECT id,duration_minutes,price FROM salon_services
+                'SELECT id,name,duration_minutes,price FROM salon_services
                  WHERE id=? AND tenant_id=? AND product_id=? AND branch_id IN (0,?) AND is_active=1',
                 [$serviceId,$context->tenantId,$context->productId,$context->branchId]
             );
             if(!$service)throw new \DomainException('Active salon service not found in this product and branch.');
-            $ends=$starts->modify('+' . (int)$service['duration_minutes'] . ' minutes');
-            // Tenant-wide staff (branch_id=0) can be booked from any branch.
-            // Their calendar must therefore be checked across every branch;
-            // branch-assigned staff remain isolated to their own branch.
-            $branchFilter = (int)$staff['branch_id'] === 0 ? '' : ' AND branch_id=?';
-            $overlapSql = "SELECT COUNT(*) FROM salon_appointments
-                 WHERE tenant_id=? AND product_id=? AND staff_id=?
-                   AND status NOT IN ('canceled','no_show')
-                   AND starts_at<? AND ends_at>?" . $branchFilter;
-            $overlapParams = [
-                $context->tenantId,
-                $context->productId,
-                $staffId,
-                $ends->format('Y-m-d H:i:s'),
-                $starts->format('Y-m-d H:i:s'),
-            ];
-            if ((int)$staff['branch_id'] !== 0) {
-                $overlapParams[] = (int)$staff['branch_id'];
+            if($customerProfileId>0&&!Database::scalar("SELECT id FROM customer_profiles WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status='active' FOR UPDATE",[$customerProfileId,$context->tenantId,$context->productId,$context->branchId])) {
+                throw new \DomainException('Selected CRM customer is not active in the current product and branch.');
             }
-            $overlap = (int)Database::scalar($overlapSql, $overlapParams);
-            if($overlap>0)throw new \DomainException('The selected staff member already has an overlapping appointment.');
+            $ends=$starts->modify('+' . (int)$service['duration_minutes'] . ' minutes');
+            $startValue=$starts->format('Y-m-d H:i:s');$endValue=$ends->format('Y-m-d H:i:s');
+            $existing=Database::one(
+                'SELECT id,branch_id,service_id,staff_id,customer_name,customer_phone,customer_profile_id,starts_at,ends_at,note
+                 FROM salon_appointments WHERE tenant_id=? AND product_id=? AND idempotency_key=? FOR UPDATE',
+                [$context->tenantId,$context->productId,$idempotencyKey]
+            );
+            if($existing) {
+                if((int)$existing['branch_id']!==$context->branchId||(int)$existing['service_id']!==$serviceId||(int)$existing['staff_id']!==$staffId||$existing['customer_name']!==$customer||$existing['customer_phone']!==$phone||(int)($existing['customer_profile_id']??0)!==$customerProfileId||$existing['starts_at']!==$startValue||$existing['ends_at']!==$endValue||$existing['note']!==$note) {
+                    throw new \DomainException('Salon appointment idempotency key was reused with a different payload.');
+                }
+                $pdo->commit();return (int)$existing['id'];
+            }
+
             $id=Database::insert(
                 "INSERT INTO salon_appointments
-                    (tenant_id,product_id,branch_id,service_id,staff_id,customer_name,customer_phone,starts_at,ends_at,status,price_snapshot,commission_percent_snapshot,note,created_by)
-                 VALUES(?,?,?,?,?,?,?,?,?,'confirmed',?,?,?,?)",
-                [$context->tenantId,$context->productId,$context->branchId,$serviceId,$staffId,$customer,$phone,$starts->format('Y-m-d H:i:s'),$ends->format('Y-m-d H:i:s'),(int)$service['price'],$staff['commission_percent'],$note,$context->userId]
+                    (tenant_id,product_id,branch_id,service_id,staff_id,customer_profile_id,idempotency_key,customer_name,customer_phone,starts_at,ends_at,status,price_snapshot,commission_percent_snapshot,note,created_by)
+                 VALUES(?,?,?,?,?,?,?,?,?, ?,?,'confirmed',?,?,?,?)",
+                [$context->tenantId,$context->productId,$context->branchId,$serviceId,$staffId,$customerProfileId>0?$customerProfileId:null,$idempotencyKey,$customer,$phone,$startValue,$endValue,(int)$service['price'],$staff['commission_percent'],$note,$context->userId]
             );
+            $bookingId=(new ResourceBookingService())->createBooking($context,[
+                'code'=>'SALON-APPT-'.$id,
+                'title'=>mb_substr((string)$service['name'].' - '.$customer,0,180),
+                'starts_at'=>$startValue,
+                'ends_at'=>$endValue,
+                'idempotency_key'=>'salon-booking-'.$id,
+                'customer_id'=>$customerProfileId>0?$customerProfileId:null,
+                'note'=>$note,
+                'resources'=>[['resource_id'=>(int)$staff['resource_id'],'capacity_units'=>1]],
+            ]);
+            Database::run('UPDATE salon_appointments SET booking_id=? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$bookingId,$id,$context->tenantId,$context->productId,$context->branchId]);
             Database::run(
                 "INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json)
                  VALUES(?,?,'salon.appointment.created','salon_appointment',?,?)",
-                [$context->tenantId,$context->userId,$id,json_encode(['product_id'=>$context->productId,'branch_id'=>$context->branchId,'staff_id'=>$staffId,'service_id'=>$serviceId],JSON_THROW_ON_ERROR)]
+                [$context->tenantId,$context->userId,$id,json_encode(['product_id'=>$context->productId,'branch_id'=>$context->branchId,'staff_id'=>$staffId,'service_id'=>$serviceId,'booking_id'=>$bookingId,'customer_profile_id'=>$customerProfileId?:null],JSON_THROW_ON_ERROR)]
             );
-            $pdo->commit();
-            return $id;
-        }catch(\Throwable $error){
+            $pdo->commit();return $id;
+        } catch(\Throwable $error) {
             if($pdo->inTransaction())$pdo->rollBack();
             throw $error;
         }
