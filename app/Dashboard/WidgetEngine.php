@@ -12,7 +12,7 @@ use App\Core\TenantContext;
 final class WidgetEngine
 {
     /** @var array<string,callable(TenantContext,array<string,mixed>):array<string,mixed>> */
-    private array $providers = [];
+    private array $providers = [];\n\n    public function __construct(\n        private readonly AuthorizationService $authorization = new AuthorizationService(),\n        private readonly EntitlementService $entitlements = new EntitlementService()\n    ) {\n    }
 
     public function register(string $type, callable $provider): void
     {
