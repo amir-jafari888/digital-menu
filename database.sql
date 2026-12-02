@@ -2929,3 +2929,35 @@ SET @menuchi_ddl = IF((SELECT COUNT(*) FROM information_schema.table_constraints
 PREPARE menuchi_stmt FROM @menuchi_ddl; EXECUTE menuchi_stmt; DEALLOCATE PREPARE menuchi_stmt;
 SET @menuchi_ddl = IF((SELECT COUNT(*) FROM information_schema.table_constraints WHERE constraint_schema=DATABASE() AND table_name='salon_appointments' AND constraint_name='fk_salon_appointment_customer_profile')=0,'ALTER TABLE salon_appointments ADD CONSTRAINT fk_salon_appointment_customer_profile FOREIGN KEY(customer_profile_id) REFERENCES customer_profiles(id) ON DELETE SET NULL','DO 0');
 PREPARE menuchi_stmt FROM @menuchi_ddl; EXECUTE menuchi_stmt; DEALLOCATE PREPARE menuchi_stmt;
+
+
+-- Phase 4.2: CRM/workforce links for industry records.
+-- Phase 4.2: explicit CRM and workforce associations for all 17 vertical workflows.
+CREATE TABLE IF NOT EXISTS industry_record_links (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  tenant_id INT UNSIGNED NOT NULL,
+  product_id INT UNSIGNED NOT NULL,
+  branch_id INT UNSIGNED NOT NULL DEFAULT 0,
+  industry_slug VARCHAR(40) NOT NULL,
+  record_id BIGINT UNSIGNED NOT NULL,
+  customer_profile_id BIGINT UNSIGNED NULL,
+  staff_profile_id BIGINT UNSIGNED NULL,
+  staff_assignment_id BIGINT UNSIGNED NULL,
+  booking_id BIGINT UNSIGNED NULL,
+  created_by INT UNSIGNED NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_industry_record_link (tenant_id,product_id,branch_id,industry_slug,record_id),
+  UNIQUE KEY uq_industry_record_staff_assignment (staff_assignment_id),
+  UNIQUE KEY uq_industry_record_booking (booking_id),
+  KEY idx_industry_record_link_customer (tenant_id,product_id,customer_profile_id),
+  KEY idx_industry_record_link_staff (tenant_id,product_id,staff_profile_id),
+  CONSTRAINT fk_industry_record_link_tenant FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
+  CONSTRAINT fk_industry_record_link_product FOREIGN KEY (product_id) REFERENCES saas_products(id) ON DELETE CASCADE,
+  CONSTRAINT fk_industry_record_link_customer FOREIGN KEY (customer_profile_id) REFERENCES customer_profiles(id) ON DELETE SET NULL,
+  CONSTRAINT fk_industry_record_link_staff FOREIGN KEY (staff_profile_id) REFERENCES staff_profiles(id) ON DELETE SET NULL,
+  CONSTRAINT fk_industry_record_link_assignment FOREIGN KEY (staff_assignment_id) REFERENCES staff_assignments(id) ON DELETE SET NULL,
+  CONSTRAINT fk_industry_record_link_booking FOREIGN KEY (booking_id) REFERENCES bookings(id) ON DELETE SET NULL,
+  CONSTRAINT fk_industry_record_link_creator FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
