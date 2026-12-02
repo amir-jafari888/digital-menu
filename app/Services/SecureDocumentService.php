@@ -54,7 +54,7 @@ final class SecureDocumentService
     public function listForSubject(TenantContext $context,string $subjectType,int $subjectId): array
     {
         $this->authorize($context,'documents.view');
-        if(!preg_match('/^[a-z][a-z0-9._-]{1,79}$/',$subjectType)||$subjectId<1)throw new \InvalidArgumentException('Invalid document subject.');
+        $this->assertSubjectExists($context,$subjectType,$subjectId);
         return Database::all("SELECT id,subject_type,subject_id,version_number,original_name,mime_type,byte_size,sha256,status,created_at FROM secure_documents WHERE tenant_id=? AND product_id=? AND branch_id=? AND subject_type=? AND subject_id=? AND status='active' ORDER BY version_number DESC,id DESC",[$context->tenantId,$context->productId,$context->branchId,$subjectType,$subjectId]);
     }
 
