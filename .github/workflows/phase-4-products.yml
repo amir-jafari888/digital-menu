@@ -79,8 +79,12 @@ jobs:
         run: |
           DB_CONTAINER="$(docker ps --filter "ancestor=${{ matrix.database }}" -q | head -n1)"
           query() { docker exec "$DB_CONTAINER" mysql -uroot -proot -N -e "$1" digital_menu; }
-          test "$(query "SELECT COUNT(*) FROM schema_migrations")" -eq 4
+          test "$(query "SELECT COUNT(*) FROM schema_migrations")" -eq 5
           test "$(query "SELECT COUNT(*) FROM inventory_items")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM inventory_warehouses")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM inventory_reservations")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM inventory_transfers")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM inventory_purchase_receipts")" -eq 0
           test "$(query "SELECT COUNT(*) FROM salon_appointments")" -eq 0
           test "$(query "SELECT COUNT(*) FROM education_students")" -eq 0
           test "$(query "SELECT COUNT(*) FROM gym_memberships")" -eq 0
@@ -168,6 +172,10 @@ jobs:
           test "$(query "SELECT COUNT(*) FROM industry_capabilities")" -eq 63
           test "$(query "SELECT COUNT(*) FROM module_versions")" -eq 22
           test "$(query "SELECT COUNT(*) FROM inventory_items")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM inventory_warehouses")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM inventory_reservations")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM inventory_transfers")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM inventory_purchase_receipts")" -eq 0
           test "$(query "SELECT COUNT(*) FROM salon_appointments")" -eq 0
           test "$(query "SELECT COUNT(*) FROM education_students")" -eq 0
           test "$(query "SELECT COUNT(*) FROM gym_memberships")" -eq 0
