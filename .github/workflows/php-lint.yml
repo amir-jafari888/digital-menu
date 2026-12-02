@@ -81,7 +81,7 @@ jobs:
         run: |
           DB_CONTAINER="$(docker ps --filter "ancestor=${{ matrix.database }}" -q | head -n1)"
           test -n "$DB_CONTAINER"
-          docker exec "$DB_CONTAINER" mysql -uroot -proot < /tmp/legacy-database.sql
+          docker exec -i "$DB_CONTAINER" mysql -uroot -proot < /tmp/legacy-database.sql
       - name: Apply additive SaaS Core migration
         env:
           DB_HOST: 127.0.0.1
