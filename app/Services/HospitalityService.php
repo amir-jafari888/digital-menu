@@ -28,7 +28,7 @@ final class HospitalityService
             'SELECT k.id,k.order_id,k.station,k.status,k.priority,k.queued_at,k.started_at,k.ready_at,k.served_at,
                     o.code AS order_code,o.type AS order_type,o.note AS order_note,o.total AS order_total
              FROM hospitality_kitchen_tickets k
-             JOIN orders o ON o.id=k.order_id AND o.tenant_id=k.tenant_id
+             JOIN orders o ON o.id=k.order_id AND o.tenant_id=k.tenant_id AND o.branch_id=k.branch_id
              WHERE k.tenant_id=? AND k.product_id=? AND k.branch_id=?' . $where . '
              ORDER BY k.priority DESC,k.queued_at ASC,k.id ASC LIMIT ' . $limit,
             $params
@@ -43,8 +43,8 @@ final class HospitalityService
             throw new \InvalidArgumentException('Invalid kitchen ticket details.');
         }
         $order = Database::one(
-            'SELECT id FROM orders WHERE id=? AND tenant_id=? LIMIT 1',
-            [$orderId,$context->tenantId]
+            'SELECT id FROM orders WHERE id=? AND tenant_id=? AND branch_id=? LIMIT 1',
+            [$orderId,$context->tenantId,$context->branchId]
         );
         if (!$order) {
             throw new \DomainException('Order not found in the selected tenant.');
