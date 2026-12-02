@@ -26,6 +26,23 @@ USE `digital_menu`;
 
 -- Drop in reverse dependency order so a re-import always starts clean.
 -- Drop phase-one platform tables before their dependencies.
+DROP TABLE IF EXISTS `service_work_orders`;
+DROP TABLE IF EXISTS `event_bookings`;
+DROP TABLE IF EXISTS `photography_projects`;
+DROP TABLE IF EXISTS `cleaning_requests`;
+DROP TABLE IF EXISTS `laundry_orders`;
+DROP TABLE IF EXISTS `florist_orders`;
+DROP TABLE IF EXISTS `bakery_custom_orders`;
+DROP TABLE IF EXISTS `veterinary_appointments`;
+DROP TABLE IF EXISTS `clinic_appointments`;
+DROP TABLE IF EXISTS `petshop_catalog_items`;
+DROP TABLE IF EXISTS `car_wash_queue`;
+DROP TABLE IF EXISTS `auto_repair_work_orders`;
+DROP TABLE IF EXISTS `hotel_reservations`;
+DROP TABLE IF EXISTS `travel_bookings`;
+DROP TABLE IF EXISTS `real_estate_listings`;
+DROP TABLE IF EXISTS `apparel_variants`;
+DROP TABLE IF EXISTS `gym_memberships`;
 DROP TABLE IF EXISTS `schema_migrations`;
 DROP TABLE IF EXISTS `tenant_module_settings`;
 DROP TABLE IF EXISTS `module_capabilities`;
