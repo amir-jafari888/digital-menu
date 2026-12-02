@@ -6,6 +6,7 @@ require dirname(__DIR__,2).'/app/bootstrap.php';
 use App\Core\Database;
 use App\Core\TenantContext;
 use App\Services\InventoryService;
+use App\Services\InventoryEngineService;
 use App\Services\ResourceBookingService;
 
 [$script,$action,$tenantId,$productId,$userId,$branchId,$targetId,$barrierId,$workerKey]=$argv+array_fill(0,9,'');
@@ -25,15 +26,15 @@ try {
         exit(0);
     }
     if($action==='purchase-receipt') {
-        (new \\App\\Services\\InventoryEngineService())->receivePurchaseReceipt($context,(int)$targetId);
+        (new InventoryEngineService())->receivePurchaseReceipt($context,(int)$targetId);
         exit(0);
     }
     if($action==='ship-transfer') {
-        (new \\App\\Services\\InventoryEngineService())->shipTransfer($context,(int)$targetId);
+        (new InventoryEngineService())->shipTransfer($context,(int)$targetId);
         exit(0);
     }
     if($action==='receive-transfer') {
-        (new \\App\\Services\\InventoryEngineService())->receiveTransfer($context,(int)$targetId);
+        (new InventoryEngineService())->receiveTransfer($context,(int)$targetId);
         exit(0);
     }
     if($action==='booking') {
