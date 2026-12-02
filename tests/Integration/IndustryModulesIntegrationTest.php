@@ -10,6 +10,7 @@ use App\Services\PlanService;
 use App\Services\RegistryService;
 use App\Services\SubscriptionService;
 use App\Services\TenantService;
+use App\Services\TenantModuleSettingsService;
 
 function phase3Assert(bool $condition, string $message): void
 {
@@ -219,5 +220,18 @@ $ownerRoleId = (int) Database::scalar("SELECT id FROM roles WHERE tenant_id IS N
 $permissionId = (int) Database::scalar("SELECT id FROM permissions WHERE slug='salon.appointments.manage'");
 Database::run('INSERT IGNORE INTO role_permissions(role_id,permission_id) VALUES(?,?)', [$ownerRoleId, $permissionId]);
 $access->requirePermission($context, 'salon-appointments', 'salon.appointments.manage');
+
+$settingsService = new TenantModuleSettingsService();
+$settingsService->save($context, 'salon-appointments', ['reminder_minutes' => 30]);
+$branchId = Database::insert(
+    "INSERT INTO branches(tenant_id,name,slug,status) VALUES(?,?,?,'active')",
+    [$tenantId, 'Main Branch', 'main-branch']
+);
+$branchContext = TenantContext::resolve($ownerId, $tenantId, $branchId, $salonProductId);
+$settingsService->save($branchContext, 'salon-appointments', ['reminder_minutes' => 45]);
+$branchSettings = $settingsService->get($branchContext, 'salon-appointments');
+$tenantSettings = $settingsService->get($context, 'salon-appointments');
+phase3Assert($branchSettings['scope'] === 'branch' && $branchSettings['settings']['reminder_minutes'] === 45, 'Branch settings must override tenant defaults.');
+phase3Assert($tenantSettings['scope'] === 'tenant' && $tenantSettings['settings']['reminder_minutes'] === 30, 'Tenant settings must remain isolated from branch overrides.');
 
 echo "Industry Modules integration tests passed.\n";
