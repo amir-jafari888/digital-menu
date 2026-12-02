@@ -639,7 +639,8 @@ $router->post('/tenant/products/{productId}/notifications', static function (arr
 $router->get('/tenant/products/{productId}/workflow/{subjectType}/{subjectId}/history', static function (array $params): void {
     if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
     $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
-    try { Response::ok(['events'=>(new WorkflowReportingService())->history($context,(string)$params['subjectType'],(int)$params['subjectId'],(int)Request::query('limit','50'))]); }
+    try { $page=(new WorkflowReportingService())->historyPage($context,(string)$params['subjectType'],(int)$params['subjectId'],(int)Request::query('limit','50'),(int)Request::query('before_id','0'));
+        Response::ok($page); }
     catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
     catch (DomainException $e) { Response::error($e->getMessage(),403); }
 });
