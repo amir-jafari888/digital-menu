@@ -184,7 +184,7 @@ Product فقط وقتی قابل انتشار است که:
 - تمام ماژول‌های resolved منتشر شده باشند.
 - ماژول required خاموش یا ناسازگار وجود نداشته باشد.
 
-خاموش کردن ماژول فقط دسترسی به قابلیت را می‌بندد؛ حذف داده یا migration معکوس خودکار انجام نمی‌شود. تنظیمات Tenant در `tenant_module_settings` ذخیره می‌شوند؛ تنظیمات شعبه فقط برای ماژول‌هایی که `branch_scoped=true` دارند قابل override است و در نبود override از مقدار Tenant استفاده می‌شود. ذخیره تنظیمات باید پس از authorization مجوز مدیریتی ماژول انجام شود.
+خاموش کردن ماژول فقط دسترسی به قابلیت را می‌بندد؛ حذف داده یا migration معکوس خودکار انجام نمی‌شود. ترتیب تنظیمات از مقدار پیش‌فرض Product در `product_modules.config_json` شروع می‌شود، سپس تنظیمات Tenant در `tenant_module_settings` آن را override می‌کند؛ تنظیمات شعبه فقط برای ماژول‌هایی که `branch_scoped=true` دارند قابل override است و در نبود override از مقدار Tenant استفاده می‌شود. ذخیره تنظیمات باید پس از authorization مجوز مدیریتی ماژول انجام شود.
 
 ## ۹. Permission و Entitlement
 
