@@ -311,3 +311,9 @@ CI سبز به معنی تکمیل مرحله 4.2 نیست. این نتیجه ف
 - NotificationWorker پیام‌ها را از outbox claim می‌کند، از adapter تحویل می‌گیرد و نتیجه را sent یا retry/dead ثبت می‌کند.
 - CLI command به‌صورت tenant/product/branch scoped اضافه شد: bin/notifications-worker.php. اجرا نیازمند user مجاز و envهای NOTIFICATION_WEBHOOK_URL و NOTIFICATION_WEBHOOK_TOKEN است.
 - Integration test با fake adapter مسیر claim → send → markSent را پوشش می‌دهد. ارسال واقعی تا فراهم‌شدن endpoint و credential محیط اجرا تأیید نشده است.
+
+
+### Workflow history pagination
+
+- endpoint تاریخچه workflow اکنون cursor-based pagination با before_id، next_cursor و has_more دارد؛ cursor از id رویداد استفاده می‌کند و از تکرار رکورد بین صفحه‌ها جلوگیری می‌کند.
+- Integration test صفحه اول/دوم و عدم تکرار event را پوشش می‌دهد. Operational reporting read modelها و KPIهای محصولی همچنان باز هستند.
