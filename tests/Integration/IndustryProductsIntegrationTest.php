@@ -12,6 +12,7 @@ use App\Services\InventoryService;
 use App\Services\InventoryEngineService;
 use App\Services\ResourceBookingService;
 use App\Services\CustomerCRMService;
+use App\Services\StaffWorkforceService;
 use App\Services\PlanService;
 use App\Services\RegistryService;
 use App\Services\RestaurantService;
@@ -47,6 +48,9 @@ foreach(['inventory-ledger','restaurant-operations','cafe-operations','salon-ope
     phase4Assert($moduleIds[$slug]>0,'Missing phase-four module: '.$slug);
 }
 $registry->setStatus('modules',$moduleIds['inventory-ledger'],'published');
+$staffModuleId=(int)Database::scalar("SELECT id FROM modules WHERE slug='staff-workforce-engine'");
+phase4Assert($staffModuleId>0,'Shared staff workforce module seed is missing.');
+$registry->setStatus('modules',$staffModuleId,'published');
 $customerModuleId=(int)Database::scalar("SELECT id FROM modules WHERE slug='customer-crm-engine'");
 phase4Assert($customerModuleId>0,'Shared customer CRM module seed is missing.');
 $registry->setStatus('modules',$customerModuleId,'published');
@@ -178,6 +182,18 @@ phase4Expect(DomainException::class,static function()use($customerEngine,$otherC
     $customerEngine->get($otherContext,$customerId);
 },'Customer identifiers must not cross tenant and product boundaries.');
 
+$staffEngine=new StaffWorkforceService();
+$staffId=$staffEngine->createProfile($contexts['salon'],['user_id'=>$ownerId,'display_name'=>'Workforce Stylist','job_title'=>'Stylist','employment_type'=>'employee']);
+$staffEngine->addSkill($contexts['salon'],$staffId,'hair.styling',4);
+$staffStart=(new DateTimeImmutable('+4 days'))->setTime(10,0,0);
+$staffEnd=$staffStart->modify('+60 minutes');
+$staffEngine->addShift($contexts['salon'],$staffId,(int)$staffStart->format('N'),'09:00:00','17:00:00');
+$assignmentId=$staffEngine->assign($contexts['salon'],$staffId,'salon_appointment',88001,'P4-STAFF-ASSIGN-001','staff-assign-key-0001','Stylist appointment',$staffStart->format('Y-m-d H:i:s'),$staffEnd->format('Y-m-d H:i:s'));
+phase4Assert($assignmentId>0,'Staff assignment must create an availability-backed booking.');
+phase4Expect(DomainException::class,static function()use($staffEngine,$contexts,$staffId,$staffStart,$staffEnd):void{
+    $staffEngine->assign($contexts['salon'],$staffId,'salon_appointment',88002,'P4-STAFF-ASSIGN-002','staff-assign-key-0002','Conflicting stylist appointment',$staffStart->format('Y-m-d H:i:s'),$staffEnd->format('Y-m-d H:i:s'));
+},'One staff resource cannot receive overlapping assignments.');
+$staffEngine->transitionAssignment($contexts['salon'],$assignmentId,'completed','work done');
 $resourceEngine=new ResourceBookingService();
 $resourceId=$resourceEngine->createResource($contexts['salon'],[
     'resource_type'=>'treatment-room','code'=>'ROOM-01','name'=>'Treatment Room 01','capacity_units'=>1
