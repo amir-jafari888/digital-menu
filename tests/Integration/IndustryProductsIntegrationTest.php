@@ -251,6 +251,10 @@ $staffEnd=$staffStart->modify('+60 minutes');
 $staffEngine->addShift($contexts['salon'],$staffId,(int)$staffStart->format('N'),'09:00:00','17:00:00');
 $assignmentId=$staffEngine->assign($contexts['salon'],$staffId,'salon_appointment',88001,'P4-STAFF-ASSIGN-001','staff-assign-key-0001','Stylist appointment',$staffStart->format('Y-m-d H:i:s'),$staffEnd->format('Y-m-d H:i:s'));
 phase4Assert($assignmentId>0,'Staff assignment must create an availability-backed booking.');
+phase4Assert($assignmentId===$staffEngine->assign($contexts['salon'],$staffId,'salon_appointment',88001,'P4-STAFF-ASSIGN-001','staff-assign-key-0001','Stylist appointment',$staffStart->format('Y-m-d H:i:s'),$staffEnd->format('Y-m-d H:i:s')),'Staff assignment replay must return the original assignment.');
+phase4Expect(DomainException::class,static function()use($staffEngine,$contexts,$staffId,$staffStart,$staffEnd):void{
+    $staffEngine->assign($contexts['salon'],$staffId,'salon_appointment',88001,'P4-STAFF-ASSIGN-001','staff-assign-key-0001','Changed appointment title',$staffStart->format('Y-m-d H:i:s'),$staffEnd->format('Y-m-d H:i:s'));
+},'Staff assignment idempotency must reject changed booking details.');
 phase4Expect(DomainException::class,static function()use($staffEngine,$contexts,$staffId,$staffStart,$staffEnd):void{
     $staffEngine->assign($contexts['salon'],$staffId,'salon_appointment',88002,'P4-STAFF-ASSIGN-002','staff-assign-key-0002','Conflicting stylist appointment',$staffStart->format('Y-m-d H:i:s'),$staffEnd->format('Y-m-d H:i:s'));
 },'One staff resource cannot receive overlapping assignments.');
