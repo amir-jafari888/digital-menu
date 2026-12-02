@@ -79,7 +79,7 @@ final class SalonService
             Database::run('UPDATE salon_staff SET resource_id=? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$resourceId,$staffId,$context->tenantId,$context->productId,$context->branchId]);
             Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'salon.staff.resource_linked','salon_staff',$staffId,json_encode(['resource_id'=>$resourceId,'branch_id'=>$context->branchId],JSON_THROW_ON_ERROR)]);
             $pdo->commit();return $staffId;
-        } catch (\\Throwable $error) {
+        } catch (\Throwable $error) {
             if($pdo->inTransaction())$pdo->rollBack();
             throw $error;
         }
