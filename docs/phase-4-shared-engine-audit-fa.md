@@ -99,8 +99,9 @@
 
 برای جزئیات واقعی، مسیر API، محدودیت‌ها و موارد باقی‌مانده به [گزارش پیاده‌سازی مرحله 4.2](phase-4-shared-engines-implementation-fa.md) مراجعه شود. این Engineها هنوز همه مصرف‌کننده‌های vertical را migrate نکرده‌اند؛ بنابراین وضعیت «موجود» نباید با «تکمیل عملیاتی تمام محصولات» اشتباه شود.
 
-CI روی commit کد `65c6efef0d31209dccfbbed5f68ee519dc7bc259` موفق بوده است:
-- PHP syntax: Run #353 — success
-- Phase 4 industry products: Run #168 — MySQL 8.0 و MariaDB 10.11 هر دو success
+CI روی HEAD کد `34dbd1c9bfac58b3f90b83986aec51b59ec3ccc9` موفق بوده است:
+- PHP syntax: Run #403 — success
+- Phase 4 industry products: Run #218 — MySQL 8.0 و MariaDB 10.11 هر دو success
+- Migration resumability و canonical schema double-import — success
 
-پس از این commit، فقط اسناد roadmap/گزارش به‌روزرسانی شده‌اند و تغییر اجرایی جدیدی به کد اضافه نشده است.
+پس از این commit، فقط اسناد وضعیت به‌روزرسانی شده‌اند و تغییر اجرایی جدیدی به کد اضافه نشده است.
