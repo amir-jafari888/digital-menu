@@ -104,7 +104,8 @@ final class ResourceBookingService
             );
             Database::run('INSERT INTO booking_events(tenant_id,product_id,booking_id,from_status,to_status,reason,actor_user_id) VALUES(?,?,?,NULL,?,?,?)',[$context->tenantId,$context->productId,$id,$status,'created',$context->userId]);
             $this->audit($context,'booking.created',$id,['resource_count'=>count($resources),'starts_at'=>$start,'ends_at'=>$end]);
-            $pdo->commit();return $id;
+                        (new WorkflowReportingService())->recordTransition($context,'booking',$id,'created','',$status,'');
+$pdo->commit();return $id;
         }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
     }
 
@@ -121,7 +122,8 @@ final class ResourceBookingService
             Database::run('UPDATE bookings SET status=? WHERE id=?',[$next,$bookingId]);
             Database::run('INSERT INTO booking_events(tenant_id,product_id,booking_id,from_status,to_status,reason,actor_user_id) VALUES(?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$bookingId,$from,$next,mb_substr(trim($reason),0,255),$context->userId]);
             $this->audit($context,'booking.'.$next,$bookingId,['from'=>$from,'to'=>$next]);
-            $pdo->commit();
+                        (new WorkflowReportingService())->recordTransition($context,'booking',$bookingId,'status.changed',$from,$next,$reason);
+$pdo->commit();
         }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
     }
 
