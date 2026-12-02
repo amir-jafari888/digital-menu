@@ -109,7 +109,7 @@ final class Auth
                 "SELECT tm.id AS membership_id, tm.tenant_id, t.name AS tenant_name, t.slug AS tenant_slug,
                         t.status AS tenant_status, tm.joined_at
                  FROM tenant_memberships tm JOIN tenants t ON t.id = tm.tenant_id
-                 WHERE tm.user_id = ? AND tm.status = 'active' AND t.status = 'active'
+                 WHERE tm.user_id = ? AND tm.status = 'active' AND t.status IN ('pending','active')
                  ORDER BY t.name ASC",
                 [self::id()]
             );
@@ -364,7 +364,7 @@ final class Auth
                 try {
                     $hasOtherActiveMembership = (int) Database::scalar(
                         "SELECT COUNT(*) FROM tenant_memberships tm JOIN tenants t ON t.id = tm.tenant_id
-                         WHERE tm.user_id = ? AND tm.status = 'active' AND t.status = 'active'",
+                         WHERE tm.user_id = ? AND tm.status = 'active' AND t.status IN ('pending','active')",
                         [(int) $user['id']]
                     ) > 0;
                 } catch (\Throwable) {
