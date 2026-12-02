@@ -443,6 +443,7 @@ $bookingInput=[
 ];
 $bookingId=$resourceEngine->createBooking($contexts['salon'],$bookingInput);
 
+$customerEngine->setPreference($contexts['salon'],$customerId,'sms','marketing',true,'event_route_test_opt_in');
 $eventRouting=new NotificationEventRoutingService();
 $eventRouting->saveRoute($contexts['salon'],['event_key'=>'workflow.transitioned','aggregate_type'=>'booking','action_key'=>'created','template_key'=>'appointment.reminder']);
 $eventDispatch=$eventRouting->process($contexts['salon'],20);
