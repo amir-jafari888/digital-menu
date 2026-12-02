@@ -41,7 +41,7 @@ final class ResourceBookingService
             );
             Database::run('INSERT INTO resource_booking_policies(tenant_id,product_id,resource_id,buffer_before_minutes,buffer_after_minutes) VALUES(?,?,?,?,?)',[$context->tenantId,$context->productId,$id,$bufferBefore,$bufferAfter]);
             $pdo->commit();return $id;
-        } catch (\\Throwable $error) {
+        } catch (\Throwable $error) {
             if($pdo->inTransaction())$pdo->rollBack();
             throw $error;
         }
@@ -195,10 +195,10 @@ if($ownsTransaction)$pdo->commit();return $id;
                 return ['group_id'=>(int)$existing['id'],'booking_ids'=>array_map(static fn(array $row):int=>(int)$row['booking_id'],$rows)];
             }
             $groupId=Database::insert('INSERT INTO booking_recurrence_groups(tenant_id,product_id,branch_id,series_key,frequency,interval_count,occurrence_count,payload_hash,created_by) VALUES(?,?,?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,$seriesKey,$frequency,$interval,$occurrences,$payloadHash,$context->userId]);
-            $ids=[];$duration=(new \DateTimeImmutable($end))->getTimestamp()-(new \DateTimeImmutable($start))->getTimestamp();
+            $ids=[];$utc=new \DateTimeZone('UTC');$duration=(new \DateTimeImmutable($end,$utc))->getTimestamp()-(new \DateTimeImmutable($start,$utc))->getTimestamp();
             for($index=0;$index<$occurrences;$index++){
                 $offset=$frequency==='daily'?$interval*$index:$interval*7*$index;
-                $occurrenceStart=(new \DateTimeImmutable($start))->modify('+'.$offset.' days');$occurrenceEnd=$occurrenceStart->modify('+'.$duration.' seconds');
+                $occurrenceStart=(new \DateTimeImmutable($start,$utc))->modify('+'.$offset.' days');$occurrenceEnd=$occurrenceStart->modify('+'.$duration.' seconds');
                 $suffix='-R'.str_pad((string)($index+1),2,'0',STR_PAD_LEFT);
                 $payload=$booking;$payload['code']=substr($baseCode,0,60-strlen($suffix)).$suffix;$payload['idempotency_key']=$baseKey.$suffix;
                 if(strlen($payload['idempotency_key'])>100)throw new \InvalidArgumentException('Recurring idempotency key is too long.');
