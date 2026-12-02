@@ -37,6 +37,12 @@ try {
         (new InventoryEngineService())->receiveTransfer($context,(int)$targetId);
         exit(0);
     }
+    if($action==='production') {
+        $recipeId=(int)$targetId;
+        $batchCode='RACE-'.strtoupper(substr(hash('sha256',$workerKey),0,16));
+        (new \\App\\Services\\InventoryProductionService())->produce($context,$recipeId,'1.000',$batchCode,$workerKey);
+        exit(0);
+    }
     if($action==='booking') {
         $startsAt=(string)($argv[9]??'');
         $endsAt=(string)($argv[10]??'');

@@ -61,7 +61,7 @@ function phase4ConcurrentRace(string $action,TenantContext $context,int $targetI
     $deadline=microtime(true)+15;
     do {
         $started=(int)Database::scalar('SELECT COUNT(*) FROM test_inventory_concurrency_workers WHERE barrier_id=?',[$barrier]);
-        if($started===2)break;
+        if($started===4)break;
         usleep(10000);
     } while(microtime(true)<$deadline);
     Database::run('UPDATE test_inventory_concurrency_barriers SET released=1 WHERE barrier_id=?',[$barrier]);
@@ -74,7 +74,7 @@ function phase4ConcurrentRace(string $action,TenantContext $context,int $targetI
     }
     Database::run('DELETE FROM test_inventory_concurrency_workers WHERE barrier_id=?',[$barrier]);
     Database::run('DELETE FROM test_inventory_concurrency_barriers WHERE barrier_id=?',[$barrier]);
-    if($started!==2)throw new RuntimeException('Concurrency workers did not reach the synchronized start barrier.');
+    if($started!==4)throw new RuntimeException('All four independent concurrency workers did not reach the synchronized start barrier.');
     $exits=array_column($results,'exit');sort($exits);
     if($exits!==[0,10,10,10])throw new RuntimeException('Expected exactly one successful operation and three conflicts across four independent workers: '.json_encode($results));
     return $results;
@@ -188,6 +188,23 @@ phase4Assert($inventory->reconcileItem($contexts['restaurant'],$itemId)['balance
 phase4Assert(abs($productionOutput-2.0)<0.001,'Production batch must add finished output stock.');
 $productionReplay=$production->produce($contexts['restaurant'],$productionRecipeId,'2.000','BATCH-ROAST-001','production-batch-0001');
 phase4Assert(($productionReplay['idempotent_replay']??false)===true&&abs((float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$outputItemId])-2.0)<0.001,'Production batch idempotency must prevent duplicate component consumption and output.');
+
+// Four independent workers compete to consume the same single component unit.
+// The test proves production batches cannot over-consume shared ingredients.
+$productionRaceComponentId=$inventory->createItem($contexts['restaurant'],['sku'=>'RACE-PRODUCTION-COMPONENT','name'=>'Concurrent production component','unit'=>'unit']);
+$productionRaceOutputId=$inventory->createItem($contexts['restaurant'],['sku'=>'RACE-PRODUCTION-OUTPUT','name'=>'Concurrent production output','unit'=>'unit']);
+$inventory->moveStock($contexts['restaurant'],$productionRaceComponentId,'purchase','1.000',null,'Concurrent production opening stock',null,null,'race-production-open-01');
+$productionRaceRecipeId=$production->saveRecipe($contexts['restaurant'],[
+    'code'=>'RACE-PRODUCTION-RECIPE','name'=>'Concurrent production recipe',
+    'output_item_id'=>$productionRaceOutputId,'output_quantity'=>'1.000',
+    'lines'=>[['inventory_item_id'=>$productionRaceComponentId,'quantity_per_batch'=>'1.000']],
+]);
+phase4ConcurrentRace('production',$contexts['restaurant'],$productionRaceRecipeId);
+$productionRaceComponentBalance=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=0',[$productionRaceComponentId,$tenantIds['restaurant'],$productIds['restaurant']]);
+$productionRaceOutputBalance=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=0',[$productionRaceOutputId,$tenantIds['restaurant'],$productIds['restaurant']]);
+$productionRaceBatchCount=(int)Database::scalar('SELECT COUNT(*) FROM inventory_production_batches WHERE recipe_id=? AND tenant_id=? AND product_id=? AND branch_id=0',[$productionRaceRecipeId,$tenantIds['restaurant'],$productIds['restaurant']]);
+phase4Assert(abs($productionRaceComponentBalance)<0.001&&abs($productionRaceOutputBalance-1.0)<0.001&&$productionRaceBatchCount===1,'Four concurrent production batches must consume one available component and produce exactly one output batch.');
+phase4Assert($inventory->reconcileItem($contexts['restaurant'],$productionRaceComponentId)['balanced']===true&&$inventory->reconcileItem($contexts['restaurant'],$productionRaceOutputId)['balanced']===true,'Concurrent production batch ledger movements must reconcile for both components and output.');
 phase4Expect(DomainException::class,static function()use($production,$otherContext,$productionRecipeId):void{$production->produce($otherContext,$productionRecipeId,'1.000','BATCH-OTHER-001','production-other-0001');},'Production recipes must not cross tenant/product scope.');
 
 $reconciliation=$inventory->reconcileItem($contexts['restaurant'],$itemId);
