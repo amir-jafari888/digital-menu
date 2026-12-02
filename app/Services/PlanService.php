@@ -25,6 +25,11 @@ final class PlanService {
             $pdo->commit();
         }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
     }
+    public function setStatus(int $planId,string $status,bool $active=true):void {
+        if(!in_array($status,['development','testing','published','disabled'],true))throw new \\InvalidArgumentException('Invalid plan status.');
+        if(!Database::scalar('SELECT id FROM plans WHERE id=?',[$planId]))throw new \\DomainException('Plan not found.');
+        Database::run('UPDATE plans SET status=?,is_active=?,version=version+1 WHERE id=?',[$status,$active?1:0,$planId]);
+    }
     public function registerFeature(string $key,string $name,string $type='boolean'):void {
         if(!preg_match('/^[a-z][a-z0-9_.-]{1,118}$/',$key)||!in_array($type,['boolean','integer','json'],true))throw new \InvalidArgumentException('Invalid feature.');
         Database::run('INSERT INTO features(feature_key,name,value_type) VALUES(?,?,?) ON DUPLICATE KEY UPDATE name=VALUES(name),value_type=VALUES(value_type)',[$key,$name,$type]);

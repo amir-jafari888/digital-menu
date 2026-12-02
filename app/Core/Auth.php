@@ -65,10 +65,21 @@ final class Auth
             return null;
         }
 
-        if (($row['tenant_status'] ?? null) === 'suspended') {
-            self::logout(false);
-
-            return null;
+        if (in_array(($row['tenant_status'] ?? null), ['suspended', 'archived'], true)) {
+            $hasOtherActiveMembership = false;
+            try {
+                $hasOtherActiveMembership = (int) Database::scalar(
+                    "SELECT COUNT(*) FROM tenant_memberships tm JOIN tenants t ON t.id = tm.tenant_id
+                     WHERE tm.user_id = ? AND tm.status = 'active' AND t.status = 'active'",
+                    [$id]
+                ) > 0;
+            } catch (\\Throwable) {
+                $hasOtherActiveMembership = false;
+            }
+            if (!$hasOtherActiveMembership) {
+                self::logout(false);
+                return null;
+            }
         }
 
         return self::$user = $row;
@@ -175,37 +186,43 @@ final class Auth
         return null;
     }
 
-    public static function role(): string
+    /** @return array<int, string> */
+    public static function roles(): array
     {
         $user = self::user();
-        if ($user === null) return '';
-        if (($user['role'] ?? '') === 'super_admin') return 'super_admin';
+        if ($user === null) return [];
+        if (($user['role'] ?? '') === 'super_admin') return ['super_admin'];
         $tenantId = self::tenantId();
-        if ($tenantId === null) return '';
+        if ($tenantId === null) return [];
         try {
-            $role = Database::one(
-                "SELECT r.slug FROM tenant_memberships tm
+            $rows = Database::all(
+                "SELECT DISTINCT r.slug FROM tenant_memberships tm
                  JOIN membership_roles mr ON mr.membership_id = tm.id
                  JOIN roles r ON r.id = mr.role_id
                  WHERE tm.user_id = ? AND tm.tenant_id = ? AND tm.status = 'active' AND r.status = 'active'
-                 ORDER BY r.id ASC LIMIT 1",
+                 ORDER BY r.id ASC",
                 [self::id(), $tenantId]
             );
-            if ($role !== null) return (string) $role['slug'];
+            if ($rows !== []) return array_values(array_map(static fn(array $row): string => (string) $row['slug'], $rows));
         } catch (\\Throwable) {
             // Before migration, keep the legacy role behavior.
         }
-        return (int) ($user['tenant_id'] ?? 0) === $tenantId ? (string) ($user['role'] ?? '') : '';
+        return (int) ($user['tenant_id'] ?? 0) === $tenantId ? [(string) ($user['role'] ?? '')] : [];
+    }
+
+    public static function role(): string
+    {
+        return self::roles()[0] ?? '';
     }
 
     public static function isSuperAdmin(): bool
     {
-        return self::role() === 'super_admin';
+        return in_array('super_admin', self::roles(), true);
     }
 
     public static function is(string ...$roles): bool
     {
-        return in_array(self::role(), $roles, true);
+        return count(array_intersect(self::roles(), $roles)) > 0;
     }
 
     public static function can(string $ability): bool
@@ -260,7 +277,7 @@ final class Auth
         if (!self::check()) {
             self::redirectToLogin();
         }
-        if (!in_array(self::role(), $roles, true)) {
+        if (!self::is(...$roles)) {
             self::forbidden();
         }
     }
@@ -342,10 +359,21 @@ final class Auth
 
         if ($user['tenant_id'] !== null) {
             $tenantStatus = Database::scalar('SELECT status FROM tenants WHERE id = ?', [(int) $user['tenant_id']]);
-            if ($tenantStatus === 'suspended') {
-                self::recordAttempt($idHash, $ipHash, false);
-
-                return ['ok' => false, 'message' => 'دسترسی این کسب‌وکار موقتاً غیرفعال شده است.'];
+            if (in_array($tenantStatus, ['suspended', 'archived'], true)) {
+                $hasOtherActiveMembership = false;
+                try {
+                    $hasOtherActiveMembership = (int) Database::scalar(
+                        "SELECT COUNT(*) FROM tenant_memberships tm JOIN tenants t ON t.id = tm.tenant_id
+                         WHERE tm.user_id = ? AND tm.status = 'active' AND t.status = 'active'",
+                        [(int) $user['id']]
+                    ) > 0;
+                } catch (\\Throwable) {
+                    $hasOtherActiveMembership = false;
+                }
+                if (!$hasOtherActiveMembership) {
+                    self::recordAttempt($idHash, $ipHash, false);
+                    return ['ok' => false, 'message' => 'دسترسی این کسب‌وکار موقتاً غیرفعال شده است.'];
+                }
             }
         }
 
