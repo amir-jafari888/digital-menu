@@ -292,3 +292,14 @@ CI سبز به معنی تکمیل مرحله 4.2 نیست. این نتیجه ف
 - `ResourceBookingService::rescheduleBooking` و endpoint مربوط اضافه شده‌اند. رزرو در transaction قفل می‌شود، همه Resourceهای تخصیص‌یافته دوباره availability-check می‌شوند (با exclude کردن همان Booking از محاسبه ظرفیت)، سپس زمان جدید و audit/domain history در همان transaction ثبت می‌شود.
 - Integration test برای tag assignment idempotency، branch/tenant isolation، interaction replay و reschedule موفق/متعارض اضافه شده است.
 - Migration replay count و canonical schema checks از ۱۴ به ۱۵ تغییر کرده‌اند. CI روی commit فعلی در حال اجراست؛ تا پایان اجرای هر دو دیتابیس، این برش‌ها هنوز Accepted اعلام نمی‌شوند.
+
+
+### اتصال Variant به Inventory Ledger — Migration 016
+
+- جدول industry_inventory_links برای اتصال یک‌به‌یک رکوردهای apparel_variants و petshop_catalog_items به inventory_items اضافه شد.
+- APIهای GET/POST برای مشاهده و ایجاد لینک زیر مسیر industry-workflow/{recordId}/links/inventory اضافه شدند.
+- لینک فقط با SKU یکسان و تطبیق دقیق Tenant/Product/Branch پذیرفته می‌شود؛ هر Inventory Item فقط به یک رکورد صنفی متصل می‌شود.
+- پس از اتصال، stock_qty در پوشاک و پت‌شاپ projection دفتر Inventory است و در همان transaction هر movement به‌روزرسانی می‌شود.
+- موجودی قبلی عمداً خودکار import نمی‌شود؛ اپراتور باید موجودی را در Ledger با purchase/adjustment ثبت کند و سپس Variant را لینک کند تا از دوباره‌شماری جلوگیری شود.
+- تست Integration برای هر دو صنف، همگام‌سازی مانده پس از consumption و رد لینک بین شعب اضافه شد.
+- Migration replay count به ۱۶ و canonical schema/CI assertions به‌روزرسانی شدند.
