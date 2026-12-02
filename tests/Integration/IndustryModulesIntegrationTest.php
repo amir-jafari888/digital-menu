@@ -55,6 +55,20 @@ $registry->registerModule('shared-calendar', 'Shared Calendar', '1.0.0', [
     'data' => ['tables' => ['calendar_events'], 'tenant_scoped' => true, 'branch_scoped' => true],
 ]);
 
+$registry->registerModule('pending-shared-dependency', 'Pending Shared Dependency', '1.0.0', [
+    'type' => 'shared',
+]);
+$registry->registerModule('requires-pending-dependency', 'Requires Pending Dependency', '1.0.0', [
+    'type' => 'shared',
+    'dependencies' => [
+        ['module' => 'pending-shared-dependency', 'constraint' => '*', 'type' => 'required'],
+    ],
+]);
+$pendingModuleId = (int) Database::scalar("SELECT id FROM modules WHERE slug='requires-pending-dependency'");
+phase3Expect(DomainException::class, static function () use ($registry, $pendingModuleId): void {
+    $registry->setStatus('modules', $pendingModuleId, 'published');
+}, 'A module cannot be published before its required dependency is published.');
+
 $registry->registerModule('salon-basic-tools', 'Salon Basic Tools', '1.0.0', [
     'type' => 'industry',
     'industries' => ['salon'],
@@ -178,6 +192,9 @@ $alphaId = (int) Database::scalar("SELECT id FROM modules WHERE slug='cycle-alph
 $registry->attachModule($salonProductId, $alphaId, false);
 $cyclic = $registry->validateProductComposition($salonProductId);
 phase3Assert($cyclic['valid'] === false, 'Circular dependencies must be rejected.');
+phase3Expect(DomainException::class, static function () use ($registry, $alphaId): void {
+    $registry->setStatus('modules', $alphaId, 'published');
+}, 'A module with a circular required dependency graph must not be published.');
 Database::run('DELETE FROM product_modules WHERE product_id=? AND module_id=?', [$salonProductId, $alphaId]);
 
 $registry->registerModule('core-incompatible', 'Core Incompatible', '1.0.0', [
