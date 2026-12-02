@@ -688,6 +688,11 @@ phase4Expect(DomainException::class,static function()use($salon,$contexts,$confl
     $salon->bookAppointment($contexts['salon'],$conflictingSalonInput);
 },'A distinct salon appointment must not overlap an already booked shared staff resource.');
 $salon->transitionAppointment($contexts['salon'],$appointmentId,'completed');
+$eventRouting->saveRoute($contexts['salon'],['event_key'=>'workflow.transitioned','aggregate_type'=>'salon_appointment','action_key'=>'status.changed','template_key'=>'appointment.reminder']);
+$salonEventDispatch=$eventRouting->process($contexts['salon'],100);
+$salonWorkflowEventId=(int)Database::scalar("SELECT id FROM domain_event_outbox WHERE tenant_id=? AND product_id=? AND branch_id=0 AND event_key='workflow.transitioned' AND aggregate_type='salon_appointment' AND aggregate_id=? ORDER BY id DESC LIMIT 1",[$tenantIds['salon'],$productIds['salon'],$appointmentId]);
+phase4Assert($salonWorkflowEventId>0&&(int)Database::scalar('SELECT COUNT(*) FROM notification_outbox WHERE tenant_id=? AND product_id=? AND idempotency_key=?',[$tenantIds['salon'],$productIds['salon'],'domain-event:'.$salonWorkflowEventId])===1&&$salonEventDispatch['notifications_enqueued']>=1,'Salon appointment workflow events must route through the shared notification outbox using the explicit CRM link and consent.');
+
 $sharedSalonBookingStatus=(string)Database::scalar('SELECT b.status FROM bookings b JOIN salon_appointments a ON a.booking_id=b.id WHERE a.id=? AND a.tenant_id=? AND a.product_id=? AND a.branch_id=0',[$appointmentId,$tenantIds['salon'],$productIds['salon']]);
 phase4Assert($sharedSalonBookingStatus==='completed','Salon completion must transition the shared Booking in the same transaction.');
 $commissions=$salon->commissions($contexts['salon']);

@@ -10,6 +10,26 @@ use Throwable;
 
 final class NotificationEventRoutingService
 {
+    /** Static allow-list: table names are never accepted from event payloads. */
+    private const VERTICAL_AGGREGATES = [
+        'gym_memberships'=>'gym',
+        'apparel_variants'=>'apparel',
+        'real_estate_listings'=>'real-estate',
+        'travel_bookings'=>'travel-agency',
+        'hotel_reservations'=>'hotel',
+        'auto_repair_work_orders'=>'auto-repair',
+        'car_wash_queue'=>'car-wash',
+        'petshop_catalog_items'=>'pet-shop',
+        'clinic_appointments'=>'clinic',
+        'veterinary_appointments'=>'veterinary',
+        'bakery_custom_orders'=>'bakery',
+        'florist_orders'=>'florist',
+        'laundry_orders'=>'laundry',
+        'cleaning_requests'=>'cleaning',
+        'photography_projects'=>'photography',
+        'event_bookings'=>'event-venue',
+        'service_work_orders'=>'service-company',
+    ];
     public function saveRoute(TenantContext $context,array $input): int
     {
         $this->authorize($context);
@@ -17,7 +37,7 @@ final class NotificationEventRoutingService
         $aggregateType=strtolower(trim((string)($input['aggregate_type']??'')));
         $actionKey=strtolower(trim((string)($input['action_key']??'*')));
         $templateKey=strtolower(trim((string)($input['template_key']??'')));
-        if(!preg_match('/^[a-z][a-z0-9._-]{1,99}$/',$eventKey)||$eventKey!=='workflow.transitioned'||$aggregateType!=='booking'||(!preg_match('/^[a-z][a-z0-9._-]{1,79}$/',$actionKey)&&$actionKey!=='*')||!preg_match('/^[a-z][a-z0-9._-]{1,79}$/',$templateKey))throw new \InvalidArgumentException('Only scoped booking workflow event routes are currently supported.');
+        if(!preg_match('/^[a-z][a-z0-9._-]{1,99}$/',$eventKey)||$eventKey!=='workflow.transitioned'||!in_array($aggregateType,['booking','salon_appointment',...array_keys(self::VERTICAL_AGGREGATES)],true)||(!preg_match('/^[a-z][a-z0-9._-]{1,79}$/',$actionKey)&&$actionKey!=='*')||!preg_match('/^[a-z][a-z0-9._-]{1,79}$/',$templateKey))throw new \\InvalidArgumentException('Unsupported workflow notification aggregate or route.');
         if(!Database::scalar("SELECT id FROM notification_templates WHERE tenant_id=? AND product_id=? AND template_key=? AND is_active=1",[$context->tenantId,$context->productId,$templateKey]))throw new DomainException('An active notification template is required before creating an event route.');
         Database::run('INSERT INTO notification_event_routes(tenant_id,product_id,branch_id,event_key,aggregate_type,action_key,template_key,created_by) VALUES(?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE template_key=VALUES(template_key),is_active=1,updated_at=NOW()',[$context->tenantId,$context->productId,$context->branchId,$eventKey,$aggregateType,$actionKey,$templateKey,$context->userId]);
         return (int)Database::scalar('SELECT id FROM notification_event_routes WHERE tenant_id=? AND product_id=? AND branch_id=? AND event_key=? AND aggregate_type=? AND action_key=?',[$context->tenantId,$context->productId,$context->branchId,$eventKey,$aggregateType,$actionKey]);
@@ -44,23 +64,47 @@ final class NotificationEventRoutingService
                 $action=(string)($payload['action']??'');
                 $route=Database::one("SELECT template_key FROM notification_event_routes WHERE tenant_id=? AND product_id=? AND branch_id=? AND event_key=? AND aggregate_type=? AND action_key IN (?, '*') AND is_active=1 ORDER BY (action_key=?) DESC,id DESC LIMIT 1",[$context->tenantId,$context->productId,$context->branchId,(string)$event['event_key'],(string)$event['aggregate_type'],$action,$action]);
                 if(!$route){$workflow->markDomainEventPublished($context,$eventId);$result['published']++;$result['skipped']++;continue;}
-                if((string)$event['aggregate_type']!=='booking')throw new DomainException('Unsupported notification event aggregate.');
-                $booking=Database::one('SELECT id,customer_id,title,starts_at,ends_at,status FROM bookings WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[(int)$event['aggregate_id'],$context->tenantId,$context->productId,$context->branchId]);
-                if(!$booking||(int)($booking['customer_id']??0)<1){$workflow->markDomainEventPublished($context,$eventId);$result['published']++;$result['skipped']++;continue;}
-                $template=Database::one('SELECT channel,purpose FROM notification_templates WHERE tenant_id=? AND product_id=? AND template_key=? AND is_active=1 ORDER BY id DESC LIMIT 1',[$context->tenantId,$context->productId,(string)$route['template_key']]);
-                if(!$template)throw new DomainException('Notification route template is no longer active.');
-                if(!$crm->canContact($context,(int)$booking['customer_id'],(string)$template['channel'],(string)$template['purpose'])){$workflow->markDomainEventPublished($context,$eventId);$result['published']++;$result['skipped']++;continue;}
-                $customer=$crm->get($context,(int)$booking['customer_id']);
+                $aggregateType=(string)$event['aggregate_type'];
+                $aggregateId=(int)$event['aggregate_id'];
+                $customerId=0;
                 $variables=[
-                    'customer_name'=>(string)$customer['display_name'],
-                    'booking_title'=>(string)$booking['title'],
-                    'starts_at'=>(string)$booking['starts_at'],
-                    'ends_at'=>(string)$booking['ends_at'],
-                    'booking_status'=>(string)$booking['status'],
                     'event_action'=>$action,
                     'reason'=>(string)($payload['reason']??''),
+                    'record_type'=>$aggregateType,
+                    'record_reference'=>(string)$aggregateId,
                 ];
-                $notifications->enqueue($context,(int)$booking['customer_id'],(string)$route['template_key'],$variables,'domain-event:'.$eventId);
+                if($aggregateType==='booking'){
+                    $record=Database::one('SELECT id,customer_id,title,starts_at,ends_at,status FROM bookings WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$aggregateId,$context->tenantId,$context->productId,$context->branchId]);
+                    if($record){
+                        $customerId=(int)($record['customer_id']??0);
+                        $variables['booking_title']=(string)$record['title'];
+                        $variables['starts_at']=(string)$record['starts_at'];
+                        $variables['ends_at']=(string)$record['ends_at'];
+                        $variables['booking_status']=(string)$record['status'];
+                        $variables['record_status']=(string)$record['status'];
+                    }
+                }elseif($aggregateType==='salon_appointment'){
+                    $record=Database::one('SELECT id,customer_profile_id,status FROM salon_appointments WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$aggregateId,$context->tenantId,$context->productId,$context->branchId]);
+                    if($record){$customerId=(int)($record['customer_profile_id']??0);$variables['record_status']=(string)$record['status'];}
+                }elseif(isset(self::VERTICAL_AGGREGATES[$aggregateType])){
+                    $industry=self::VERTICAL_AGGREGATES[$aggregateType];
+                    $record=Database::one(
+                        'SELECT r.id,r.status,l.customer_profile_id FROM '.$aggregateType.' r
+                         JOIN industry_record_links l ON l.record_id=r.id AND l.industry_slug=? AND l.tenant_id=r.tenant_id AND l.product_id=r.product_id AND l.branch_id=r.branch_id
+                         WHERE r.id=? AND r.tenant_id=? AND r.product_id=? AND r.branch_id=?',
+                        [$industry,$aggregateId,$context->tenantId,$context->productId,$context->branchId]
+                    );
+                    if($record){$customerId=(int)($record['customer_profile_id']??0);$variables['record_status']=(string)$record['status'];}
+                }else{
+                    throw new DomainException('Unsupported notification event aggregate.');
+                }
+                if($customerId<1){$workflow->markDomainEventPublished($context,$eventId);$result['published']++;$result['skipped']++;continue;}
+                $template=Database::one('SELECT channel,purpose FROM notification_templates WHERE tenant_id=? AND product_id=? AND template_key=? AND is_active=1 ORDER BY id DESC LIMIT 1',[$context->tenantId,$context->productId,(string)$route['template_key']]);
+                if(!$template)throw new DomainException('Notification route template is no longer active.');
+                if(!$crm->canContact($context,$customerId,(string)$template['channel'],(string)$template['purpose'])){$workflow->markDomainEventPublished($context,$eventId);$result['published']++;$result['skipped']++;continue;}
+                $customer=$crm->get($context,$customerId);
+                $variables['customer_name']=(string)$customer['display_name'];
+                $notifications->enqueue($context,$customerId,(string)$route['template_key'],$variables,'domain-event:'.$eventId);
                 $workflow->markDomainEventPublished($context,$eventId);
                 $result['published']++;$result['notifications_enqueued']++;
             }catch(Throwable $error){
