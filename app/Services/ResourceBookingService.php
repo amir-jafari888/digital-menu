@@ -82,6 +82,8 @@ final class ResourceBookingService
                 if($existing['code']!==$code||$existing['starts_at']!==$start||$existing['ends_at']!==$end)throw new \DomainException('Idempotency key was already used for a different booking payload.');
                 $pdo->commit();return (int)$existing['id'];
             }
+            $customerId=isset($input['customer_id'])?(int)$input['customer_id']:0;
+            if($customerId>0&&!Database::scalar('SELECT id FROM customer_profiles WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status=\'active\' FOR UPDATE',[$customerId,$context->tenantId,$context->productId,$context->branchId]))throw new \\DomainException('Customer not found in current product and branch.');
             $resources=[];
             foreach($normalized as $id=>$units){
                 $resource=$this->resource($context,(int)$id,true);
@@ -90,9 +92,9 @@ final class ResourceBookingService
                 $resources[]=['id'=>(int)$id,'units'=>(int)$units];
             }
             $id=Database::insert(
-                'INSERT INTO bookings(tenant_id,product_id,branch_id,code,title,starts_at,ends_at,status,idempotency_key,note,created_by)
-                 VALUES(?,?,?,?,?,?,?,?,?,?,?)',
-                [$context->tenantId,$context->productId,$context->branchId,$code,$title,$start,$end,$status,$key,mb_substr(trim((string)($input['note']??'')),0,500),$context->userId]
+                'INSERT INTO bookings(tenant_id,product_id,branch_id,code,title,customer_id,starts_at,ends_at,status,idempotency_key,note,created_by)
+                 VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
+                [$context->tenantId,$context->productId,$context->branchId,$code,$title,$customerId>0?$customerId:null,$start,$end,$status,$key,mb_substr(trim((string)($input['note']??'')),0,500),$context->userId]
             );
             foreach($resources as $resource)Database::run(
                 'INSERT INTO booking_resources(tenant_id,product_id,branch_id,booking_id,resource_id,capacity_units) VALUES(?,?,?,?,?,?)',
