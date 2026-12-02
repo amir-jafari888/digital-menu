@@ -41,7 +41,7 @@ function phase4ConcurrentRace(string $action,TenantContext $context,int $targetI
     $barrier=bin2hex(random_bytes(12));
     Database::run('INSERT INTO test_inventory_concurrency_barriers(barrier_id,released) VALUES(?,0)',[$barrier]);
     $processes=[];
-    for($i=1;$i<=2;$i++) {
+    for($i=1;$i<=4;$i++) {
         $key='race-'.$barrier.'-'.$i;
         $command=[PHP_BINARY,__DIR__.'/InventoryConcurrencyWorker.php',$action,(string)$context->tenantId,(string)$context->productId,(string)$context->userId,(string)$context->branchId,(string)$targetId,$barrier,$key];
         if($action==='booking') {
@@ -71,7 +71,7 @@ function phase4ConcurrentRace(string $action,TenantContext $context,int $targetI
     Database::run('DELETE FROM test_inventory_concurrency_barriers WHERE barrier_id=?',[$barrier]);
     if($started!==2)throw new RuntimeException('Concurrency workers did not reach the synchronized start barrier.');
     $exits=array_column($results,'exit');sort($exits);
-    if($exits!==[0,10])throw new RuntimeException('Expected exactly one successful concurrent operation and one conflict: '.json_encode($results));
+    if($exits!==[0,10,10,10])throw new RuntimeException('Expected exactly one successful operation and three conflicts across four independent workers: '.json_encode($results));
     return $results;
 }
 
