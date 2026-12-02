@@ -1222,7 +1222,7 @@ INSERT IGNORE INTO features(feature_key,name,value_type) VALUES
 
 INSERT IGNORE INTO modules(slug,name,version,status,manifest_json) VALUES
 ('inventory-ledger','دفتر موجودی مشترک','1.0.0','development','{"schema_version":1,"type":"shared","core_constraint":"*","industries":["restaurant","cafe","apparel","pet-shop","bakery","florist","auto-repair","hotel"],"permissions":["inventory.view","inventory.manage"],"entitlements":["inventory.enabled"],"dependencies":[],"capabilities":[],"data":{"tables":["inventory_items","inventory_movements"],"tenant_scoped":true,"branch_scoped":true,"sensitive":false}}'),
-('restaurant-operations','عملیات رستوران','1.0.0','development','{"schema_version":1,"type":"industry","core_constraint":"*","industries":["restaurant"],"permissions":["hospitality.kitchen.view","hospitality.kitchen.manage"],"entitlements":["restaurant.operations.enabled"],"dependencies":[],"capabilities":[{"industry":"restaurant","key":"restaurant.orders","mode":"provides"},{"industry":"restaurant","key":"restaurant.tables","mode":"provides"},{"industry":"restaurant","key":"restaurant.kitchen","mode":"provides"}],"data":{"tables":["hospitality_kitchen_tickets","hospitality_kitchen_ticket_events"],"tenant_scoped":true,"branch_scoped":true,"sensitive":false}}'),
+('restaurant-operations','عملیات رستوران','1.0.0','development','{"schema_version":1,"type":"industry","core_constraint":"*","industries":["restaurant"],"permissions":["tables.view","tables.manage","hospitality.kitchen.view","hospitality.kitchen.manage"],"entitlements":["restaurant.operations.enabled"],"dependencies":[],"capabilities":[{"industry":"restaurant","key":"restaurant.orders","mode":"provides"},{"industry":"restaurant","key":"restaurant.tables","mode":"provides"},{"industry":"restaurant","key":"restaurant.kitchen","mode":"provides"}],"data":{"tables":["hospitality_kitchen_tickets","hospitality_kitchen_ticket_events"],"tenant_scoped":true,"branch_scoped":true,"sensitive":false}}'),
 ('cafe-operations','عملیات کافه','1.0.0','development','{"schema_version":1,"type":"industry","core_constraint":"*","industries":["cafe"],"permissions":["cafe.orders.view","cafe.orders.manage"],"entitlements":["cafe.operations.enabled"],"dependencies":[{"module":"inventory-ledger","constraint":"^1.0.0","type":"required"}],"capabilities":[{"industry":"cafe","key":"cafe.orders","mode":"provides"},{"industry":"cafe","key":"cafe.menu","mode":"provides"}],"data":{"tables":[],"tenant_scoped":true,"branch_scoped":true,"sensitive":false}}'),
 ('salon-operations','عملیات سالن زیبایی','1.0.0','development','{"schema_version":1,"type":"industry","core_constraint":"*","industries":["salon"],"permissions":["salon.services.view","salon.services.manage","salon.staff.view","salon.staff.manage","salon.appointments.view","salon.appointments.manage","salon.commissions.view"],"entitlements":["salon.operations.enabled"],"dependencies":[],"capabilities":[{"industry":"salon","key":"salon.appointments","mode":"provides"},{"industry":"salon","key":"salon.staff","mode":"provides"},{"industry":"salon","key":"salon.commissions","mode":"provides"}],"data":{"tables":["salon_services","salon_staff","salon_appointments","salon_commissions"],"tenant_scoped":true,"branch_scoped":true,"sensitive":false}}'),
 ('education-operations','عملیات آموزشگاه','1.0.0','development','{"schema_version":1,"type":"industry","core_constraint":"*","industries":["education"],"permissions":["education.students.view","education.students.manage","education.courses.view","education.courses.manage","education.classes.view","education.classes.manage","education.attendance.view","education.attendance.manage"],"entitlements":["education.operations.enabled"],"dependencies":[],"capabilities":[{"industry":"education","key":"education.students","mode":"provides"},{"industry":"education","key":"education.courses","mode":"provides"},{"industry":"education","key":"education.attendance","mode":"provides"}],"data":{"tables":["education_students","education_courses","education_classes","education_enrollments","education_attendance"],"tenant_scoped":true,"branch_scoped":true,"sensitive":false}}');
@@ -1235,6 +1235,7 @@ INSERT IGNORE INTO permissions(slug,name)
 SELECT p.slug,p.slug FROM (
     SELECT 'inventory.view' slug UNION ALL SELECT 'inventory.manage'
     UNION ALL SELECT 'hospitality.kitchen.view' UNION ALL SELECT 'hospitality.kitchen.manage'
+    UNION ALL SELECT 'tables.view' UNION ALL SELECT 'tables.manage'
     UNION ALL SELECT 'cafe.orders.view' UNION ALL SELECT 'cafe.orders.manage'
     UNION ALL SELECT 'salon.services.view' UNION ALL SELECT 'salon.services.manage'
     UNION ALL SELECT 'salon.staff.view' UNION ALL SELECT 'salon.staff.manage'
@@ -1249,7 +1250,7 @@ SELECT p.slug,p.slug FROM (
 INSERT IGNORE INTO module_permissions(module_id,permission_id)
 SELECT m.id,p.id FROM modules m JOIN permissions p ON
     (m.slug='inventory-ledger' AND p.slug IN ('inventory.view','inventory.manage')) OR
-    (m.slug='restaurant-operations' AND p.slug IN ('hospitality.kitchen.view','hospitality.kitchen.manage')) OR
+    (m.slug='restaurant-operations' AND p.slug IN ('tables.view','tables.manage','hospitality.kitchen.view','hospitality.kitchen.manage')) OR
     (m.slug='cafe-operations' AND p.slug IN ('cafe.orders.view','cafe.orders.manage')) OR
     (m.slug='salon-operations' AND p.slug LIKE 'salon.%') OR
     (m.slug='education-operations' AND p.slug LIKE 'education.%')
@@ -1260,7 +1261,7 @@ INSERT IGNORE INTO role_permissions(role_id,permission_id)
 SELECT r.id,p.id FROM roles r JOIN permissions p
 WHERE r.tenant_id IS NULL AND r.slug='owner'
   AND p.slug IN (
-    'inventory.view','inventory.manage','hospitality.kitchen.view','hospitality.kitchen.manage',
+    'inventory.view','inventory.manage','tables.view','tables.manage','hospitality.kitchen.view','hospitality.kitchen.manage',
     'cafe.orders.view','cafe.orders.manage','salon.services.view','salon.services.manage',
     'salon.staff.view','salon.staff.manage','salon.appointments.view','salon.appointments.manage',
     'salon.commissions.view','education.students.view','education.students.manage',
@@ -1281,7 +1282,7 @@ WHERE r.tenant_id IS NULL AND r.slug='manager'
 INSERT IGNORE INTO role_permissions(role_id,permission_id)
 SELECT r.id,p.id FROM roles r JOIN permissions p
 WHERE r.tenant_id IS NULL AND r.slug='staff'
-  AND p.slug IN ('inventory.view','hospitality.kitchen.view','cafe.orders.view','salon.services.view',
+  AND p.slug IN ('inventory.view','tables.view','hospitality.kitchen.view','cafe.orders.view','salon.services.view',
     'salon.staff.view','salon.appointments.view','salon.commissions.view','education.students.view',
     'education.courses.view','education.classes.view','education.attendance.view');
 
@@ -1371,6 +1372,16 @@ DEALLOCATE PREPARE menuchi_stmt;
 SET @menuchi_ddl = IF(
     (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='salon_commissions' AND column_name='branch_id')=0,
     'ALTER TABLE salon_commissions ADD COLUMN branch_id INT UNSIGNED NOT NULL DEFAULT 0 AFTER product_id',
+    'DO 0'
+);
+PREPARE menuchi_stmt FROM @menuchi_ddl;
+EXECUTE menuchi_stmt;
+DEALLOCATE PREPARE menuchi_stmt;
+
+-- Canonical branch-aware dining table labels.
+SET @menuchi_ddl = IF(
+    (SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name='dining_tables' AND index_name='uq_tables_branch_label')=0,
+    'ALTER TABLE dining_tables DROP INDEX uq_tables_label, ADD UNIQUE KEY uq_tables_branch_label(tenant_id,branch_id,label)',
     'DO 0'
 );
 PREPARE menuchi_stmt FROM @menuchi_ddl;
