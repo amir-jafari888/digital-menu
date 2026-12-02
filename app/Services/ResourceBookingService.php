@@ -83,7 +83,7 @@ final class ResourceBookingService
                 $pdo->commit();return (int)$existing['id'];
             }
             $customerId=isset($input['customer_id'])?(int)$input['customer_id']:0;
-            if($customerId>0&&!Database::scalar('SELECT id FROM customer_profiles WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status=\'active\' FOR UPDATE',[$customerId,$context->tenantId,$context->productId,$context->branchId]))throw new \\DomainException('Customer not found in current product and branch.');
+            if($customerId>0&&!Database::scalar('SELECT id FROM customer_profiles WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status=\'active\' FOR UPDATE',[$customerId,$context->tenantId,$context->productId,$context->branchId]))throw new \DomainException('Customer not found in current product and branch.');
             $resources=[];
             foreach($normalized as $id=>$units){
                 $resource=$this->resource($context,(int)$id,true);
