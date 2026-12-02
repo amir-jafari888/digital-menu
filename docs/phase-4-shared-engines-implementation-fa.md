@@ -303,3 +303,11 @@ CI سبز به معنی تکمیل مرحله 4.2 نیست. این نتیجه ف
 - موجودی قبلی عمداً خودکار import نمی‌شود؛ اپراتور باید موجودی را در Ledger با purchase/adjustment ثبت کند و سپس Variant را لینک کند تا از دوباره‌شماری جلوگیری شود.
 - تست Integration برای هر دو صنف، همگام‌سازی مانده پس از consumption و رد لینک بین شعب اضافه شد.
 - Migration replay count به ۱۶ و canonical schema/CI assertions به‌روزرسانی شدند.
+
+
+### Notification transport و worker
+
+- قرارداد NotificationTransportAdapter و پیاده‌سازی Webhook HTTPS با Bearer token، TLS verification، timeout و عدم دنبال‌کردن redirect اضافه شد.
+- NotificationWorker پیام‌ها را از outbox claim می‌کند، از adapter تحویل می‌گیرد و نتیجه را sent یا retry/dead ثبت می‌کند.
+- CLI command به‌صورت tenant/product/branch scoped اضافه شد: bin/notifications-worker.php. اجرا نیازمند user مجاز و envهای NOTIFICATION_WEBHOOK_URL و NOTIFICATION_WEBHOOK_TOKEN است.
+- Integration test با fake adapter مسیر claim → send → markSent را پوشش می‌دهد. ارسال واقعی تا فراهم‌شدن endpoint و credential محیط اجرا تأیید نشده است.
