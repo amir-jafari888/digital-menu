@@ -562,6 +562,15 @@ $summaryFrom=$bookingStart->modify('-1 hour')->format('Y-m-d H:i:s');
 $summaryTo=$bookingStart->modify('+4 days')->format('Y-m-d H:i:s');
 $operationalSummary=$workflowEngine->operationalSummary($contexts['salon'],$summaryFrom,$summaryTo);
 phase4Assert(array_sum($operationalSummary['bookings_by_status'])>=1&&$operationalSummary['financial_metrics']===null,'Operational reporting must be scoped and must not invent financial metrics.');
+
+// Reporting must obey the same tenant/product/branch boundary as write services.
+phase4Expect(DomainException::class,static function()use($workflowEngine,$otherContext,$summaryFrom,$summaryTo):void{
+    $workflowEngine->operationalSummary($otherContext,$summaryFrom,$summaryTo);
+},'Operational reporting must not expose another tenant or product data.');
+$salonReportBranchId=(new BranchService())->create($contexts['salon']->tenantId,'Reporting isolation branch','reporting-isolation-branch');
+$salonReportBranch=TenantContext::resolve($ownerId,$contexts['salon']->tenantId,$salonReportBranchId,$contexts['salon']->productId);
+$branchSummary=$workflowEngine->operationalSummary($salonReportBranch,$summaryFrom,$summaryTo);
+phase4Assert(array_sum($branchSummary['bookings_by_status'])===0&&$branchSummary['inventory']['active_items']===0&&$branchSummary['active_customers']===0&&$branchSummary['active_staff']===0,'Operational reporting must not leak parent-branch bookings, inventory, customers or staff into a child branch.');
 $automaticEvent=Database::one("SELECT id,payload_json FROM domain_event_outbox WHERE tenant_id=? AND product_id=? AND branch_id=0 AND event_key='workflow.transitioned' AND aggregate_type='booking' AND aggregate_id=? ORDER BY id LIMIT 1",[$tenantIds['salon'],$productIds['salon'],$bookingId]);
 phase4Assert((int)($automaticEvent['id']??0)>0,'Every committed workflow transition must atomically enqueue a domain event.');
 $domainEventId=$workflowEngine->enqueueDomainEvent($contexts['salon'],'booking.created','booking',$bookingId,'booking-event-key-0001',['status'=>'pending']);
