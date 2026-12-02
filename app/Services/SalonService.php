@@ -126,7 +126,7 @@ final class SalonService
             $id=Database::insert(
                 "INSERT INTO salon_appointments
                     (tenant_id,product_id,branch_id,service_id,staff_id,customer_name,customer_phone,starts_at,ends_at,status,price_snapshot,commission_percent_snapshot,note,created_by)
-                 VALUES(?,?,?,?,?,?,?,?,?,'confirmed',?,?,?,?,?)",
+                 VALUES(?,?,?,?,?,?,?,?,?,'confirmed',?,?,?,?)",
                 [$context->tenantId,$context->productId,$context->branchId,$serviceId,$staffId,$customer,$phone,$starts->format('Y-m-d H:i:s'),$ends->format('Y-m-d H:i:s'),(int)$service['price'],$staff['commission_percent'],$note,$context->userId]
             );
             Database::run(
