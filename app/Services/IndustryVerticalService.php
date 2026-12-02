@@ -161,6 +161,7 @@ final class IndustryVerticalService
                 'INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',
                 [$context->tenantId,$context->userId,'industry.workflow.transition',$definition['table'],$recordId,json_encode(['product_id'=>$context->productId,'branch_id'=>$context->branchId,'from'=>$current,'to'=>$nextStatus],JSON_THROW_ON_ERROR)]
             );
+            (new WorkflowReportingService())->recordTransition($context,$definition['table'],$recordId,'status.changed',$current,$nextStatus,'',['industry'=>$definition['industry']]);
             $pdo->commit();
         } catch (\Throwable $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
