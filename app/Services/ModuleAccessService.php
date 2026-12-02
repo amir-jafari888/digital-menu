@@ -22,6 +22,9 @@ final class ModuleAccessService
         }
 
         $composition = (new RegistryService())->validateProductComposition($context->productId);
+        if ($composition['product']['status'] !== 'published' || $composition['product']['industry_status'] !== 'published') {
+            throw new \DomainException('Only published products and industries can be accessed by tenants.');
+        }
         if (!$composition['valid']) {
             throw new \DomainException('Product module composition is invalid.');
         }
