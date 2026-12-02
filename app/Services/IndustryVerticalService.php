@@ -267,7 +267,7 @@ final class IndustryVerticalService
             $existing=Database::one('SELECT booking_id,customer_profile_id,staff_assignment_id FROM industry_record_links WHERE tenant_id=? AND product_id=? AND branch_id=? AND industry_slug=? AND record_id=? FOR UPDATE',[$context->tenantId,$context->productId,$context->branchId,$definition['industry'],$recordId]);
             if((int)($existing['staff_assignment_id']??0)>0)throw new \DomainException('This record already uses a staff-assignment booking; attach additional resources to that assignment instead of creating a second booking.');
             $customerId=$requestedCustomerId>0?$requestedCustomerId:(int)($existing['customer_profile_id']??0);
-            if($customerId>0&&!Database::scalar("SELECT id FROM customer_profiles WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status='active' FOR UPDATE',[$customerId,$context->tenantId,$context->productId,$context->branchId])) {
+            if($customerId>0&&!Database::scalar("SELECT id FROM customer_profiles WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status='active' FOR UPDATE",[$customerId,$context->tenantId,$context->productId,$context->branchId])) {
                 throw new \DomainException('CRM customer is not active in the current tenant, product and branch.');
             }
             $bookingInput=[
