@@ -138,7 +138,7 @@ jobs:
           DB_CONTAINER="$(docker ps --filter "ancestor=${{ matrix.database }}" -q | head -n1)"
           docker exec "$DB_CONTAINER" mysql -uroot -proot -e "DELETE FROM schema_migrations WHERE migration IN ('003_industry_products.sql','004_industry_verticals.sql','012_inventory_recipe_consumption.sql','013_salon_shared_engine_bridge.sql','014_industry_record_links.sql','015_customer_crm_tags_timeline.sql')" digital_menu
           php bin/migrate.php --apply
-          test "$(docker exec "$DB_CONTAINER" mysql -uroot -proot -N -e "SELECT COUNT(*) FROM schema_migrations" digital_menu)" -eq 14
+          test "$(docker exec "$DB_CONTAINER" mysql -uroot -proot -N -e "SELECT COUNT(*) FROM schema_migrations" digital_menu)" -eq 15
       - name: Run SaaS Core integration
         env:
           DB_HOST: 127.0.0.1
