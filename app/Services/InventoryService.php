@@ -216,6 +216,23 @@ final class InventoryService
         );
     }
 
+
+    public function refreshIndustryProjection(TenantContext $context,int $itemId,string $quantity): void
+    {
+        $this->authorize($context,'inventory.manage');
+        if(!preg_match('/^\d{1,11}(?:\.\d{1,3})?$/',$quantity))throw new \InvalidArgumentException('Invalid stock projection quantity.');
+        $this->syncIndustryStockProjection($context,$itemId,number_format((float)$quantity,3,'.',''));
+    }
+
+    private function syncIndustryStockProjection(TenantContext $context,int $itemId,string $quantity): void
+    {
+        $link=Database::one('SELECT industry_slug,record_id FROM industry_inventory_links WHERE tenant_id=? AND product_id=? AND branch_id=? AND inventory_item_id=?',[$context->tenantId,$context->productId,$context->branchId,$itemId]);
+        if(!$link)return;
+        $table=match((string)$link['industry_slug']){'apparel'=>'apparel_variants','pet-shop'=>'petshop_catalog_items',default=>null};
+        if($table===null)return;
+        Database::run('UPDATE '.$table.' SET stock_qty=? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$quantity,(int)$link['record_id'],$context->tenantId,$context->productId,$context->branchId]);
+    }
+
     private function authorize(TenantContext $context, string $permission): void
     {
         (new ModuleAccessService())->requirePermission($context, 'inventory-ledger', $permission);
