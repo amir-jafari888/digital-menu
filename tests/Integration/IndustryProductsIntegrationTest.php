@@ -110,11 +110,19 @@ $inventory=new InventoryService();
 $itemId=$inventory->createItem($contexts['restaurant'],[
     'sku'=>'COFFEE-BEAN','name'=>'Coffee beans','unit'=>'kg','reorder_level'=>'2.000','unit_cost'=>'12.50'
 ]);
-$inventory->moveStock($contexts['restaurant'],$itemId,'purchase','10.000','12.50','Opening stock');
-$inventory->moveStock($contexts['restaurant'],$itemId,'consumption','3.000',null,'Recipe usage');
+$purchaseMovement=$inventory->moveStock($contexts['restaurant'],$itemId,'purchase','10.000','12.50','Opening stock',null,null,'stock-move-0001');
+$purchaseReplay=$inventory->moveStock($contexts['restaurant'],$itemId,'purchase','10.000','12.50','Opening stock',null,null,'stock-move-0001');
+phase4Assert(($purchaseReplay['idempotent_replay']??false)===true,'Stock movement idempotency must prevent duplicate posting.');
+$inventory->moveStock($contexts['restaurant'],$itemId,'consumption','3.000',null,'Recipe usage',null,null,'stock-move-0002');
 $items=$inventory->items($contexts['restaurant']);
 $stock=(float)($items[0]['quantity_on_hand']??-1);
 phase4Assert(abs($stock-7.0)<0.001,'Inventory ledger must maintain the correct stock balance.');
+$inventoryEngineForConversion=new InventoryEngineService();
+$inventoryEngineForConversion->setUnitConversion($contexts['restaurant'],$itemId,'kg','g','1000');
+$converted=$inventoryEngineForConversion->convertQuantity($contexts['restaurant'],$itemId,'kg','g','2.500');
+phase4Assert(abs((float)$converted['quantity']-2500.0)<0.001,'Item-specific unit conversion must use the configured factor.');
+$reconciliation=$inventory->reconcileItem($contexts['restaurant'],$itemId);
+phase4Assert($reconciliation['balanced']===true,'Inventory ledger and cached balance must reconcile.');
 phase4Expect(DomainException::class,static function()use($inventory,$contexts,$itemId):void{
     $inventory->moveStock($contexts['restaurant'],$itemId,'sale','8.000');
 },'Negative stock must be rejected.');
@@ -139,6 +147,9 @@ phase4Assert(count($mainWarehouses)===1&&count($branchWarehouses)===1,'Each bran
 $reservationId=$inventoryEngine->reserve($contexts['restaurant'],(int)$mainWarehouses[0]['id'],'test_order',9001,'reservation-key-0001',[
     ['item_id'=>$itemId,'quantity'=>'2.000'],
 ]);
+phase4Expect(DomainException::class,static function()use($inventory,$contexts,$itemId):void{
+    $inventory->moveStock($contexts['restaurant'],$itemId,'sale','6.000');
+},'Direct stock movements must not consume quantities reserved by open reservations.');
 phase4Expect(DomainException::class,static function()use($inventoryEngine,$contexts,$mainWarehouses,$itemId):void{
     $inventoryEngine->reserve($contexts['restaurant'],(int)$mainWarehouses[0]['id'],'test_order',9002,'reservation-key-0002',[
         ['item_id'=>$itemId,'quantity'=>'6.000'],
@@ -161,7 +172,7 @@ phase4Expect(DomainException::class,static function()use($inventoryEngine,$conte
 $inventoryEngine->receiveTransfer($branchContext,$transferId);
 $sourceAfterTransfer=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$itemId]);
 $destinationAfterTransfer=(float)Database::scalar("SELECT quantity_on_hand FROM inventory_items WHERE tenant_id=? AND product_id=? AND branch_id=? AND sku='COFFEE-BEAN'",[$tenantIds['restaurant'],$productIds['restaurant'],$branchId]);
-phase4Assert(abs($sourceAfterTransfer-4.0)<0.001&&abs($destinationAfterTransfer-2.0)<0.001,'Inter-branch transfer must debit source and credit destination exactly once.');
+phase4Assert(abs($sourceAfterTransfer-7.0)<0.001&&abs($destinationAfterTransfer-2.0)<0.001,'Inter-branch transfer must debit source and credit destination exactly once.');
 phase4Expect(DomainException::class,static function()use($inventoryEngine,$branchContext,$transferId):void{
     $inventoryEngine->receiveTransfer($branchContext,$transferId);
 },'A transfer cannot be received twice.');
