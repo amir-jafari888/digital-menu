@@ -485,13 +485,22 @@ $staffId=$salon->createStaff($contexts['salon'],['display_name'=>'Stylist One','
 $starts=(new DateTimeImmutable('+2 days'))->setTime(10,0,0);
 $appointmentInput=[
     'service_id'=>$serviceId,'staff_id'=>$staffId,'customer_name'=>'Test Customer',
-    'customer_phone'=>'09120000000','starts_at'=>$starts->format('Y-m-d H:i:s'),'note'=>'CI appointment'
+    'customer_phone'=>'09120000000','customer_id'=>$customerId,'idempotency_key'=>'salon-appt-key-0001',
+    'starts_at'=>$starts->format('Y-m-d H:i:s'),'note'=>'CI appointment'
 ];
 $appointmentId=$salon->bookAppointment($contexts['salon'],$appointmentInput);
-phase4Expect(DomainException::class,static function()use($salon,$contexts,$appointmentInput):void{
-    $salon->bookAppointment($contexts['salon'],$appointmentInput);
-},'Overlapping appointments for one staff member must be rejected.');
+phase4Assert($appointmentId===$salon->bookAppointment($contexts['salon'],$appointmentInput),'Salon appointment retries must be idempotent.');
+$salonLinks=Database::one('SELECT booking_id,customer_profile_id FROM salon_appointments WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=0',[$appointmentId,$tenantIds['salon'],$productIds['salon']]);
+$salonResourceId=(int)Database::scalar('SELECT resource_id FROM salon_staff WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=0',[$staffId,$tenantIds['salon'],$productIds['salon']]);
+phase4Assert((int)($salonLinks['booking_id']??0)>0&&(int)($salonLinks['customer_profile_id']??0)===$customerId,'Salon appointments must link to shared Booking and explicit CRM customer records.');
+phase4Assert((int)Database::scalar('SELECT COUNT(*) FROM booking_resources WHERE booking_id=? AND resource_id=?',[(int)$salonLinks['booking_id'],$salonResourceId])===1,'Salon staff must be allocated as a shared Resource.');
+$conflictingSalonInput=$appointmentInput;$conflictingSalonInput['idempotency_key']='salon-appt-key-0002';
+phase4Expect(DomainException::class,static function()use($salon,$contexts,$conflictingSalonInput):void{
+    $salon->bookAppointment($contexts['salon'],$conflictingSalonInput);
+},'A distinct salon appointment must not overlap an already booked shared staff resource.');
 $salon->transitionAppointment($contexts['salon'],$appointmentId,'completed');
+$sharedSalonBookingStatus=(string)Database::scalar('SELECT b.status FROM bookings b JOIN salon_appointments a ON a.booking_id=b.id WHERE a.id=? AND a.tenant_id=? AND a.product_id=? AND a.branch_id=0',[$appointmentId,$tenantIds['salon'],$productIds['salon']]);
+phase4Assert($sharedSalonBookingStatus==='completed','Salon completion must transition the shared Booking in the same transaction.');
 $commissions=$salon->commissions($contexts['salon']);
 phase4Assert(count($commissions)===1&&(int)$commissions[0]['commission_amount']===150000,'Completed salon appointments must create the expected commission.');
 $salon->transitionAppointment($contexts['salon'],$appointmentId,'completed');
