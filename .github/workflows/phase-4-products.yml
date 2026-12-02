@@ -173,7 +173,7 @@ jobs:
           test "$(query "SELECT COUNT(*) FROM industries")" -eq 22
           test "$(query "SELECT COUNT(*) FROM saas_products")" -eq 22
           test "$(query "SELECT COUNT(*) FROM industry_capabilities")" -eq 63
-          test "$(query "SELECT COUNT(*) FROM module_versions")" -eq 22
+          test "$(query "SELECT COUNT(*) FROM module_versions")" -eq 28
           test "$(query "SELECT COUNT(*) FROM inventory_items")" -eq 0
           test "$(query "SELECT COUNT(*) FROM inventory_warehouses")" -eq 0
           test "$(query "SELECT COUNT(*) FROM inventory_reservations")" -eq 0
