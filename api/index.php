@@ -46,6 +46,7 @@ use App\Services\HospitalityService;
 use App\Services\RestaurantService;
 use App\Services\SalonService;
 use App\Services\EducationService;
+use App\Services\IndustryVerticalService;
 
 Security::headers(true);
 Session::start();
@@ -1070,6 +1071,38 @@ $router->post('/contact', static function (): void {
     (new ContactMessage())->store($validated['data'], Security::ipHash(), Request::userAgent());
 
     Response::ok(['message' => 'پیامت رسید. به‌زودی پاسخ می‌دهیم.'], 201);
+});
+
+
+// Remaining industry vertical workflows (API-first; no Dashboard Engine dependency).
+$router->get('/tenant/products/{productId}/industry-workflow', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+        Response::ok(['records'=>(new IndustryVerticalService())->list($context,(int)Request::query('limit','50'),Request::query('status')?:null)]);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/industry-workflow', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+        $id=(new IndustryVerticalService())->create($context,Request::all());
+        Response::ok(['record_id'=>$id],201);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+    catch (PDOException $e) { Response::error('کد رکورد تکراری است یا داده با محدودیت پایگاه داده مواجه شد.',409); }
+});
+$router->post('/tenant/products/{productId}/industry-workflow/{recordId}/transition', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+        (new IndustryVerticalService())->transition($context,(int)$params['recordId'],Request::string('status'));
+        Response::ok(['updated'=>true]);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
 });
 
 $router->fallback(static function (): void {
