@@ -1,37 +1,45 @@
 # فاز ۲ — Dashboard Engine
 
-## وضعیت پیاده‌سازی
+> وضعیت: In Progress — زیرساخت اصلی اضافه شده، اما فاز تا عبور از تست‌های CI و تکمیل ادغام UI پذیرفته‌شده محسوب نمی‌شود.
 
-این تغییر، زیرساخت اولیه و قابل توسعه Dashboard Engine را روی معماری PHP فعلی اضافه می‌کند. تنظیمات داشبورد داده‌ی JSON نسخه‌دار هستند؛ هیچ کد، Query یا نام کلاس از تنظیمات اجرا نمی‌شود.
+## پیاده‌سازی‌های این Branch
 
-## اجزا
+- **Configuration Contract:** فایل JSON نسخه‌دار برای هر محصول؛ اعتبارسنجی شناسه، نام، Route داخلی، شناسه‌های یکتا، Theme، Navigation، Page و Widget. فایل بیش از ۲۵۶KB رد می‌شود و JSON به‌عنوان کد اجرا نمی‌شود.
+- **Layout Engine:** تبدیل Layout پیکربندی به قرارداد محدود و allow-list شده؛ RTL و Responsive پیش‌فرض هستند و فقط گزینه‌های Sidebar و عرض محتوا پذیرفته می‌شوند.
+- **Navigation:** فیلتر منو با Permission و Entitlement در Backend.
+- **Page Engine:** تطبیق مسیر داخلی با Page ثبت‌شده و خروجی صریح not_found؛ هیچ Handler دلخواهی از JSON اجرا نمی‌شود.
+- **Widget Engine:** ثبت Provider فقط در کد سمت سرور؛ JSON فقط نوع Widget و metadata را مشخص می‌کند. Permission و Entitlement هر Widget پیش از اجرای Provider بررسی می‌شوند. خطای Provider جزئیات داخلی را افشا نمی‌کند.
+- **Theme:** تبدیل توکن‌های رنگ Hex مجاز به CSS variables؛ CSS یا URL دلخواه قابل تزریق نیست.
+- **API Integration:** Endpoint احراز هویت‌شده `GET /api/index.php/tenant/products/{productId}/dashboard` که محصول، Tenant، اشتراک فعال و مجوزها را سمت سرور بررسی می‌کند. کلاینت JS درخواست GET را deduplicate می‌کند و خطاهای 401/403/419 را تفکیک می‌کند؛ برای Mutation توکن CSRF را از meta می‌خواند.
+- **نمونه محصول:** دو Manifest مستقل برای `restaurant` و `salon` با Schema مشترک.
+- **Shell Assets:** فایل‌های CSS/JS موتور در Layout فعلی پنل بارگذاری می‌شوند.
 
-- **Configuration Contract:** نسخه Schema، شناسه محصول، نام، Layout، Theme، Navigation و Pages/Widgets اعتبارسنجی می‌شوند. شناسه‌ها یکتا هستند، Route فقط مسیر داخلی مجاز است و اندازه فایل محدود است.
-- **Layout Contract:** هر محصول Layout مستقل خود را اعلام می‌کند؛ Shell مشترک برنامه همچنان مسئول Header/Sidebar و Responsive behavior است. مقادیر Layout داده‌اند و به‌عنوان HTML اجرا نمی‌شوند.
-- **Navigation:** منو از Manifest خوانده می‌شود و پیش از ارائه، مجوز و Entitlement سمت Backend بررسی می‌شود. این فیلتر صرفاً UX است و جایگزین Guard مسیرهای واقعی در Controller نیست.
-- **Page Contract:** صفحات به مسیرهای داخلی متصل می‌شوند؛ اجرای Handler از طریق JSON مجاز نیست. اتصال Route به Controller باید در Router ثبت صریح داشته باشد.
-- **Widget Contract:** فقط چهار نوع محدود stat/chart/activity/table پذیرفته می‌شوند. Manifest اجازه تعریف SQL یا Data Provider دلخواه نمی‌دهد؛ هر Widget باید Provider واقعی و مجاز سمت سرور داشته باشد.
-- **Theme:** توکن‌های رنگ Hex به CSS variables تبدیل می‌شوند. هیچ CSS دلخواه یا URL وارد CSS نمی‌شود.
-- **API Integration:** پاسخ Resolve یک قرارداد داخلی است؛ فراخوانی API و اعتبارسنجی Response در کلاینت باید از API موجود عبور کند و خطاهای 401/403/419 را به‌صورت صریح مدیریت کند.
+## فایل‌های اصلی
 
-## نمونه‌های آزمایشی
+- `app/Dashboard/DashboardConfigLoader.php`
+- `app/Dashboard/DashboardEngine.php`
+- `app/Dashboard/LayoutEngine.php`
+- `app/Dashboard/PageEngine.php`
+- `app/Dashboard/WidgetEngine.php`
+- `app/Dashboard/DashboardTheme.php`
+- `config/dashboard/products/*.json`
+- `assets/css/dashboard-engine.css`
+- `assets/js/dashboard-engine.js`
 
-- `restaurant.json`: رستوران با سفارش، منو، مشتری و انبار.
-- `salon.json`: سالن زیبایی با نوبت، مشتری، پرسنل و منابع.
+## مرزهای امنیتی
 
-هر دو از یک Engine و یک Schema استفاده می‌کنند و فقط Manifest متفاوت دارند.
+مخفی شدن Navigation جایگزین کنترل دسترسی نیست. Controller و Data Provider واقعی باید مجدداً TenantContext، Permission و Entitlement را بررسی کنند. Endpoint Manifest نیز فقط برای محصولی پاسخ می‌دهد که Tenant به آن دسترسی دارد و اشتراک فعال دارد. پیکربندی هیچ SQL، PHP، کلاس، callback، URL خارجی یا HTML اجرایی نمی‌پذیرد.
 
-## مرز امنیتی مهم
+## موارد باقی‌مانده برای پذیرش کامل فاز
 
-مخفی شدن یک آیتم Navigation به معنی مجاز شدن یا ممنوع شدن عملیات نیست. هر Route/Controller و هر Data Provider باید مجدداً TenantContext، Permission و Entitlement را بررسی کند. Dashboard Engine به‌تنهایی مجوز دسترسی به داده ایجاد نمی‌کند.
+1. اتصال Manifest به رندر واقعی Sidebar و Page در پنل؛ در حال حاضر Shell قدیمی همچنان Navigation ثابت خود را نمایش می‌دهد.
+2. ثبت و پیاده‌سازی Providerهای واقعی Widgetها برای هر محصول، با Queryهای Tenant/Branch-scoped و تست منفی.
+3. اتصال مسیرهای Manifest به Routeهای واقعی و موجود؛ Manifest به‌تنهایی Route یا Controller ایجاد نمی‌کند.
+4. تست مرورگر در محیط اجرایی PHP/MySQL برای RTL، Responsive، Loading، Empty، Error و Success.
+5. اجرای موفق Workflowهای PHP lint و تست واحد Dashboard Engine و رفع هر خطای احتمالی پیش از پذیرش.
 
-## کارهای لازم برای ادغام نهایی
+## تست
 
-- ثبت Routeهای واقعی هر ماژول در Router؛ Manifest به‌تنهایی Route جدید ایجاد نمی‌کند.
-- پیاده‌سازی Data Providerهای اختصاصی و تست Tenant Scope برای هر Widget.
-- اتصال صفحه‌های تخصصی موجود به Page Contract بدون تبدیل آن‌ها به JSON.
-- تست Browser واقعی در محیط دارای PHP/MySQL و بررسی RTL/Responsive.
+تست واحد مستقل: `php tests/Unit/DashboardEngineTest.php`
 
-## اجرای تست‌ها
-
-تست‌های این تغییر با PHPUnit نوشته نشده‌اند، چون پروژه در حال حاضر وابستگی Composer اجباری ندارد. تست واحد مستقل در `tests/Unit/DashboardEngineTest.php` با PHP CLI اجرا می‌شود. تست‌های دیتابیس/Browser باید در محیط توسعه پروژه اجرا شوند.
+Workflow `.github/workflows/php-lint.yml` برای Branchهای فاز ۲ فعال شده و تست جدید را اجرا می‌کند. اجرای تست در CI هنوز باید از طریق GitHub Actions تأیید شود؛ صرف ثبت Workflow به معنی موفقیت تست نیست.
