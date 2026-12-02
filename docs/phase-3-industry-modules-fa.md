@@ -192,7 +192,8 @@ Product فقط وقتی قابل انتشار است که:
 
 - Permissionهای Manifest در `permissions` و `module_permissions` ثبت می‌شوند؛ ثبت Permission به معنی اعطای آن به همه نقش‌ها نیست.
 - Entitlementهای Manifest در `features` و `module_entitlements` ثبت می‌شوند.
-- `ModuleAccessService` در Backend ابتدا Product context و ترکیب ماژول را بررسی می‌کند، سپس entitlementهای الزامی را ارزیابی می‌کند.
+- `ModuleAccessService` در Backend ابتدا Product context و ترکیب ماژول را بررسی می‌کند، سپس فقط entitlementهای ماژول درخواستی و dependencyهای required آن را ارزیابی می‌کند؛ یک ماژول optional نباید دسترسی به ماژول مستقل دیگری را مسدود کند.
+- entitlement متصل به capability نیز مستقل از entitlementهای Manifest بررسی می‌شود.
 - `requirePermission()` علاوه بر فعال بودن ماژول، بررسی می‌کند permission واقعاً توسط همان ماژول اعلام شده باشد و سپس AuthorizationService آن را در نقش کاربر enforce می‌کند.
 - quotaهایی مانند تعداد کاربر/شعبه/رزرو باید با `EntitlementService::limit()` در عملیات دامنه enforce شوند؛ entitlementهای فهرست Manifest در نسخه اول boolean gate هستند.
 - UI یا Navigation در آینده فقط بازتاب این تصمیم‌هاست و جایگزین authorization سمت سرور نیست.
@@ -208,7 +209,9 @@ Product فقط وقتی قابل انتشار است که:
 - `POST /platform/industries/{id}/capabilities`: تغییر وضعیت capabilityهای ثبت‌شده؛ تبدیل به available فقط با provider منتشرشده مجاز است.
 - `POST /platform/industries/{id}/capability-entitlement`: اتصال capability صنفی به Feature/Entitlement.
 
-تنظیمات Tenant/Branch از طریق `TenantModuleSettingsService` در لایه سرویس انجام می‌شود؛ endpoint عمومی مستقلی برای آن تا زمان اتصال به Dashboard Engine اضافه نشده است.
+تنظیمات Tenant/Branch از طریق `TenantModuleSettingsService` و APIهای زیر انجام می‌شود. Product ID صریحاً در مسیر قرار دارد تا Product context با Tenant اشتباه نشود؛ Branch ID اختیاری است و TenantContext مالکیت Tenant و scope شعبه را بررسی می‌کند:
+- `GET /tenant/products/{productId}/modules/{slug}/settings`
+- `PUT /tenant/products/{productId}/modules/{slug}/settings` (نیازمند CSRF و مجوز `settings.manage`)
 - `GET /platform/industries/{id}/capabilities`: مشاهده capabilityهای صنف.
 - `GET /platform/industries/{id}/modules`: مشاهده ماژول‌های صنف و requirement/default activation.
 - `GET /platform/products/{id}/modules/validate`: اعتبارسنجی composition محصول.
@@ -231,7 +234,8 @@ Integration test فاز سه این موارد را پوشش می‌دهد:
 - شناسایی چرخه وابستگی.
 - رد سازگاری Core نامعتبر.
 - انتشار ترتیب‌دار Module/Industry/Product.
-- enforce شدن entitlement و permission در backend.
+- enforce شدن entitlement ماژول، dependency اجباری و capability در backend.
+- مستقل ماندن entitlement ماژول‌های optional از یکدیگر.
 - اولویت Product/Tenant/Branch settings و عدم نشت تنظیمات بین دو Tenant.
 
 CI باید روی PHP 8.1، MySQL 8 و MariaDB 10.11 اجرا شود. اجرای CI به معنی اجرای Migration روی دیتابیس واقعی نیست.
