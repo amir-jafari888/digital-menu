@@ -51,7 +51,7 @@ final class CustomerCRMService
         if(!in_array($channel,['sms','email','whatsapp'],true)||!in_array($purpose,['transactional','marketing'],true)||!preg_match('/^[a-z][a-z0-9._-]{1,59}$/',$evidence))throw new \InvalidArgumentException('Invalid contact preference.');
         $pdo=Database::pdo();$pdo->beginTransaction();
         try{
-            $customer=Database::one('SELECT id FROM customer_profiles WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status='active' FOR UPDATE',[$customerId,$context->tenantId,$context->productId,$context->branchId]);
+            $customer=Database::one("SELECT id FROM customer_profiles WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status='active' FOR UPDATE",[$customerId,$context->tenantId,$context->productId,$context->branchId]);
             if(!$customer)throw new \DomainException('Customer not found in current product and branch.');
             Database::run('INSERT INTO customer_contact_preferences(tenant_id,product_id,customer_id,channel,purpose,is_allowed,updated_by) VALUES(?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE is_allowed=VALUES(is_allowed),updated_by=VALUES(updated_by)',[$context->tenantId,$context->productId,$customerId,$channel,$purpose,$allowed?1:0,$context->userId]);
             Database::run('INSERT INTO customer_consent_events(tenant_id,product_id,customer_id,channel,purpose,action,evidence_source,actor_user_id) VALUES(?,?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$customerId,$channel,$purpose,$allowed?'granted':'revoked',$evidence,$context->userId]);
@@ -63,7 +63,7 @@ final class CustomerCRMService
     public function canContact(TenantContext $context,int $customerId,string $channel,string $purpose): bool
     {
         $this->authorize($context,'customers.view');
-        return (int)Database::scalar('SELECT COUNT(*) FROM customer_contact_preferences p JOIN customer_profiles c ON c.id=p.customer_id AND c.tenant_id=p.tenant_id AND c.product_id=p.product_id WHERE c.id=? AND c.tenant_id=? AND c.product_id=? AND c.branch_id=? AND c.status='active' AND p.channel=? AND p.purpose=? AND p.is_allowed=1',[$customerId,$context->tenantId,$context->productId,$context->branchId,$channel,$purpose])===1;
+        return (int)Database::scalar("SELECT COUNT(*) FROM customer_contact_preferences p JOIN customer_profiles c ON c.id=p.customer_id AND c.tenant_id=p.tenant_id AND c.product_id=p.product_id WHERE c.id=? AND c.tenant_id=? AND c.product_id=? AND c.branch_id=? AND c.status='active' AND p.channel=? AND p.purpose=? AND p.is_allowed=1",[$customerId,$context->tenantId,$context->productId,$context->branchId,$channel,$purpose])===1;
     }
 
     private function authorize(TenantContext $context,string $permission): void
