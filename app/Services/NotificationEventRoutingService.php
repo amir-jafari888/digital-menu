@@ -37,7 +37,7 @@ final class NotificationEventRoutingService
         $aggregateType=strtolower(trim((string)($input['aggregate_type']??'')));
         $actionKey=strtolower(trim((string)($input['action_key']??'*')));
         $templateKey=strtolower(trim((string)($input['template_key']??'')));
-        if(!preg_match('/^[a-z][a-z0-9._-]{1,99}$/',$eventKey)||$eventKey!=='workflow.transitioned'||!in_array($aggregateType,['booking','salon_appointment',...array_keys(self::VERTICAL_AGGREGATES)],true)||(!preg_match('/^[a-z][a-z0-9._-]{1,79}$/',$actionKey)&&$actionKey!=='*')||!preg_match('/^[a-z][a-z0-9._-]{1,79}$/',$templateKey))throw new \InvalidArgumentException('Unsupported workflow notification aggregate or route.');
+        if(!preg_match('/^[a-z][a-z0-9._-]{1,99}$/',$eventKey)||$eventKey!=='workflow.transitioned'||!in_array($aggregateType,['booking','salon_appointment','kitchen_ticket','education_enrollment',...array_keys(self::VERTICAL_AGGREGATES)],true)||(!preg_match('/^[a-z][a-z0-9._-]{1,79}$/',$actionKey)&&$actionKey!=='*')||!preg_match('/^[a-z][a-z0-9._-]{1,79}$/',$templateKey))throw new \InvalidArgumentException('Unsupported workflow notification aggregate or route.');
         if(!Database::scalar("SELECT id FROM notification_templates WHERE tenant_id=? AND product_id=? AND template_key=? AND is_active=1",[$context->tenantId,$context->productId,$templateKey]))throw new DomainException('An active notification template is required before creating an event route.');
         Database::run('INSERT INTO notification_event_routes(tenant_id,product_id,branch_id,event_key,aggregate_type,action_key,template_key,created_by) VALUES(?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE template_key=VALUES(template_key),is_active=1,updated_at=NOW()',[$context->tenantId,$context->productId,$context->branchId,$eventKey,$aggregateType,$actionKey,$templateKey,$context->userId]);
         return (int)Database::scalar('SELECT id FROM notification_event_routes WHERE tenant_id=? AND product_id=? AND branch_id=? AND event_key=? AND aggregate_type=? AND action_key=?',[$context->tenantId,$context->productId,$context->branchId,$eventKey,$aggregateType,$actionKey]);
@@ -85,6 +85,23 @@ final class NotificationEventRoutingService
                     }
                 }elseif($aggregateType==='salon_appointment'){
                     $record=Database::one('SELECT id,customer_profile_id,status FROM salon_appointments WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$aggregateId,$context->tenantId,$context->productId,$context->branchId]);
+                    if($record){$customerId=(int)($record['customer_profile_id']??0);$variables['record_status']=(string)$record['status'];}
+                }elseif($aggregateType==='kitchen_ticket'){
+                    $record=Database::one(
+                        'SELECT t.id,t.status,l.customer_profile_id FROM hospitality_kitchen_tickets t
+                         JOIN industry_record_links l ON l.record_id=t.id AND l.industry_slug=\'kitchen-ticket\' AND l.tenant_id=t.tenant_id AND l.product_id=t.product_id AND l.branch_id=t.branch_id
+                         WHERE t.id=? AND t.tenant_id=? AND t.product_id=? AND t.branch_id=?',
+                        [$aggregateId,$context->tenantId,$context->productId,$context->branchId]
+                    );
+                    if($record){$customerId=(int)($record['customer_profile_id']??0);$variables['record_status']=(string)$record['status'];}
+                }elseif($aggregateType==='education_enrollment'){
+                    $record=Database::one(
+                        'SELECT e.id,e.status,l.customer_profile_id FROM education_enrollments e
+                         JOIN education_students s ON s.id=e.student_id AND s.tenant_id=e.tenant_id AND s.product_id=e.product_id
+                         JOIN industry_record_links l ON l.record_id=s.id AND l.industry_slug=\'education-student\' AND l.tenant_id=e.tenant_id AND l.product_id=e.product_id AND l.branch_id=?
+                         WHERE e.id=? AND e.tenant_id=? AND e.product_id=?',
+                        [$context->branchId,$aggregateId,$context->tenantId,$context->productId]
+                    );
                     if($record){$customerId=(int)($record['customer_profile_id']??0);$variables['record_status']=(string)$record['status'];}
                 }elseif(isset(self::VERTICAL_AGGREGATES[$aggregateType])){
                     $industry=self::VERTICAL_AGGREGATES[$aggregateType];

@@ -160,6 +160,11 @@ final class EducationService
                     [$context->tenantId,$context->productId,$classId,$studentId]
                 );
             }
+            (new WorkflowReportingService())->recordTransition(
+                $context,'education_enrollment',$id,'status.changed',
+                $existing?(string)$existing['status']:'not_enrolled','active','',
+                ['class_id'=>$classId]
+            );
             $pdo->commit();
             return $id;
         }catch(\Throwable $error){

@@ -765,6 +765,26 @@ phase4Assert(count($attendance)===1&&$attendance[0]['status']==='present','Atten
 
 $crmEngine=new CustomerCRMService();
 $crmCustomerId=$crmEngine->create($contexts['restaurant'],['display_name'=>'CRM Timeline Customer','phone'=>'09120000001']);
+$notificationService=new NotificationService();
+$notificationService->createTemplate($contexts['restaurant'],['template_key'=>'kitchen.status','channel'=>'sms','purpose'=>'transactional','body_template'=>'Kitchen ticket {{record_reference}}: {{record_status}}']);
+$crmEngine->setPreference($contexts['restaurant'],$crmCustomerId,'sms','transactional',true,'kitchen_event_test_opt_in');
+$crmEngine->linkOperationalAggregate($contexts['restaurant'],'kitchen_ticket',$ticketId,$crmCustomerId);
+$eventRouting->saveRoute($contexts['restaurant'],['event_key'=>'workflow.transitioned','aggregate_type'=>'kitchen_ticket','action_key'=>'status.changed','template_key'=>'kitchen.status']);
+$kitchenDispatch=$eventRouting->process($contexts['restaurant'],50);
+$kitchenEventId=(int)Database::scalar("SELECT id FROM domain_event_outbox WHERE tenant_id=? AND product_id=? AND branch_id=0 AND event_key='workflow.transitioned' AND aggregate_type='kitchen_ticket' AND aggregate_id=? ORDER BY id DESC LIMIT 1",[$tenantIds['restaurant'],$productIds['restaurant'],$ticketId]);
+phase4Assert($kitchenEventId>0&&(int)Database::scalar('SELECT COUNT(*) FROM notification_outbox WHERE tenant_id=? AND product_id=? AND idempotency_key=?',[$tenantIds['restaurant'],$productIds['restaurant'],'domain-event:'.$kitchenEventId])===1,'Kitchen ticket events must route through an explicit CRM link and consent exactly once.');
+phase4Assert($kitchenDispatch['notifications_enqueued']>=1,'Kitchen ticket consumer must enqueue a consent-checked notification.');
+
+$educationCustomerId=$crmEngine->create($contexts['education'],['display_name'=>'Education CRM Customer','phone'=>'09120000002']);
+$notificationService->createTemplate($contexts['education'],['template_key'=>'education.enrollment','channel'=>'sms','purpose'=>'transactional','body_template'=>'Enrollment {{record_reference}}: {{record_status}}']);
+$crmEngine->setPreference($contexts['education'],$educationCustomerId,'sms','transactional',true,'education_event_test_opt_in');
+$crmEngine->linkOperationalAggregate($contexts['education'],'education_student',$studentId,$educationCustomerId);
+$eventRouting->saveRoute($contexts['education'],['event_key'=>'workflow.transitioned','aggregate_type'=>'education_enrollment','action_key'=>'status.changed','template_key'=>'education.enrollment']);
+$educationDispatch=$eventRouting->process($contexts['education'],50);
+$educationEventId=(int)Database::scalar("SELECT id FROM domain_event_outbox WHERE tenant_id=? AND product_id=? AND branch_id=0 AND event_key='workflow.transitioned' AND aggregate_type='education_enrollment' ORDER BY id DESC LIMIT 1",[$tenantIds['education'],$productIds['education']]);
+phase4Assert($educationEventId>0&&(int)Database::scalar('SELECT COUNT(*) FROM notification_outbox WHERE tenant_id=? AND product_id=? AND idempotency_key=?',[$tenantIds['education'],$productIds['education'],'domain-event:'.$educationEventId])===1,'Education enrollment events must route through the student CRM link and consent exactly once.');
+phase4Assert($educationDispatch['notifications_enqueued']>=1,'Education enrollment consumer must enqueue a consent-checked notification.');
+
 $vipTagId=$crmEngine->createTag($contexts['restaurant'],'vip','VIP');
 $tagAssignmentId=$crmEngine->assignTag($contexts['restaurant'],$crmCustomerId,$vipTagId);
 phase4Assert($tagAssignmentId===$crmEngine->assignTag($contexts['restaurant'],$crmCustomerId,$vipTagId),'Customer tag assignment must be idempotent.');

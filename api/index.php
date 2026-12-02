@@ -1665,6 +1665,19 @@ $router->post('/contact', static function (): void {
 });
 
 
+// Explicit CRM links for pilot operational records that do not use the vertical workflow sidecar endpoint.
+$router->post('/tenant/products/{productId}/customer-crm/operational-links', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+        $link=(new CustomerCRMService())->linkOperationalAggregate($context,Request::string('aggregate_type'),Request::int('record_id'),Request::int('customer_id'));
+        Response::ok(['link'=>$link],201);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('ارتباط CRM با محدودیت داده مواجه شد.',409); }
+});
+
 // Remaining industry vertical workflows (API-first; no Dashboard Engine dependency).
 $router->get('/tenant/products/{productId}/industry-workflow', static function (array $params): void {
     if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
