@@ -8,6 +8,7 @@ use App\Core\TenantContext;
 use App\Services\BranchService;
 use App\Services\IndustryVerticalService;
 use App\Services\InventoryService;
+use App\Services\InventoryProductionService;
 use App\Services\CustomerCRMService;
 use App\Services\StaffWorkforceService;
 use App\Services\ResourceBookingService;
@@ -40,7 +41,7 @@ $products=[
     'pet-shop'=>['slug'=>'pet-shop-management','status'=>'active','next'=>'inactive','input'=>['sku'=>'PET-FOOD-1','item_name'=>'Pet food','category'=>'food']],
     'clinic'=>['slug'=>'clinic-management','status'=>'scheduled','next'=>'confirmed','input'=>['provider_name'=>'Provider A','starts_at'=>'2027-01-15 09:00:00']],
     'veterinary'=>['slug'=>'veterinary-management','status'=>'scheduled','next'=>'confirmed','input'=>['provider_name'=>'Provider B','starts_at'=>'2027-01-15 10:00:00']],
-    'bakery'=>['slug'=>'bakery-management','status'=>'pending','next'=>'confirmed','input'=>['customer_name'=>'Test Customer','product_name'=>'Custom cake','delivery_at'=>'2027-01-15 12:00:00']],
+    'bakery'=>['slug'=>'bakery-management','status'=>'pending','next'=>'confirmed','input'=>['customer_name'=>'Test Customer','product_name'=>'Custom cake','quantity'=>'2.000','delivery_at'=>'2027-01-15 12:00:00']],
     'florist'=>['slug'=>'florist-management','status'=>'pending','next'=>'confirmed','input'=>['customer_name'=>'Test Customer','occasion'=>'Birthday','delivery_at'=>'2027-01-15 12:00:00']],
     'laundry'=>['slug'=>'laundry-management','status'=>'received','next'=>'sorting','input'=>['customer_name'=>'Test Customer','item_count'=>3,'service_type'=>'wash','due_at'=>'2027-01-15 12:00:00']],
     'cleaning'=>['slug'=>'cleaning-management','status'=>'requested','next'=>'scheduled','input'=>['customer_name'=>'Test Customer','service_address'=>'Test address','service_type'=>'home','scheduled_at'=>'2027-01-15 12:00:00']],
@@ -77,7 +78,7 @@ foreach($products as $industry=>$definition){
     $tenantService->setStatus($tenantId,'active',$ownerId);
     $planId=$planService->save(null,$productId,'phase4-vertical-'.$industry,'Phase 4 '.$industry,'Disposable integration plan',1000,10000);
     $entitlements=[$industry.'.operations.enabled'=>true];
-    if(in_array($industry,['apparel','pet-shop'],true))$entitlements['inventory.enabled']=true;
+    if(in_array($industry,['apparel','pet-shop','bakery'],true))$entitlements['inventory.enabled']=true;
     $planService->setEntitlements($planId,$entitlements);
     $planService->setStatus($planId,'published');
     $subscriptionService->start($tenantId,$planId,'monthly',$ownerId);
@@ -111,6 +112,25 @@ foreach($products as $industry=>$definition){
     $planIds[$industry]=$planId;
 
 $inventoryBridge=new InventoryService();
+$bakeryContext=$contexts['bakery'];$bakeryRecordId=$recordIds['bakery'];
+$bakeryIngredient=$inventoryBridge->createItem($bakeryContext,['sku'=>'BAKERY-FLOUR','name'=>'Bakery flour','unit'=>'kg']);
+$bakeryOutput=$inventoryBridge->createItem($bakeryContext,['sku'=>'BAKERY-CAKE','name'=>'Custom cake output','unit'=>'unit']);
+$inventoryBridge->moveStock($bakeryContext,$bakeryIngredient,'purchase','10.000',null,'Bakery production test opening stock',null,null,'bakery-prod-open-0001');
+$bakeryProduction=new InventoryProductionService();
+$bakeryRecipe=$bakeryProduction->saveRecipe($bakeryContext,['code'=>'CAKE-BASE','name'=>'Cake base','output_item_id'=>$bakeryOutput,'output_quantity'=>'1.000','lines'=>[['inventory_item_id'=>$bakeryIngredient,'quantity_per_batch'=>'1.500']]]);
+$recipeLink=$service->linkProductionRecipe($bakeryContext,$bakeryRecordId,$bakeryRecipe);
+verticalAssert((int)$recipeLink['production_recipe_id']===$bakeryRecipe,'Bakery order must link to an explicit production recipe.');
+$service->transition($bakeryContext,$bakeryRecordId,'in_production');
+$productionLink=$service->productionLink($bakeryContext,$bakeryRecordId);
+$ingredientBalance=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$bakeryIngredient]);
+$outputBalance=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$bakeryOutput]);
+verticalAssert((int)($productionLink['production_batch_id']??0)>0&&abs($ingredientBalance-7.0)<0.001&&abs($outputBalance-2.0)<0.001,'Starting a bakery order must atomically consume recipe ingredients and produce the ordered output quantity.');
+$batchCount=(int)Database::scalar('SELECT COUNT(*) FROM inventory_production_batches WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=0',[(int)$productionLink['production_batch_id'],$bakeryContext->tenantId,$bakeryContext->productId]);
+verticalAssert($batchCount===1,'Bakery production must create exactly one linked production batch.');
+verticalExpect(DomainException::class,static function()use($service,$bakeryContext,$bakeryRecordId,$bakeryRecipe):void{
+    $service->linkProductionRecipe($bakeryContext,$bakeryRecordId,$bakeryRecipe);
+},'A bakery order that has started production must not be relinked.');
+
 foreach(['apparel','pet-shop'] as $stockIndustry){
     $stockContext=$contexts[$stockIndustry];$stockRecordId=$recordIds[$stockIndustry];
     $stockRecord=$service->list($stockContext,10)[0];
