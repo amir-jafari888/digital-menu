@@ -389,12 +389,32 @@ $ticketId=$hospitality->createTicket($contexts['restaurant'],$orderId);
 phase4Assert($ticketId===$hospitality->createTicket($contexts['restaurant'],$orderId),'Kitchen ticket creation must be idempotent per order.');
 phase4Assert(count($hospitality->queue($contexts['restaurant']))===1,'Kitchen queue must return the created ticket.');
 $hospitality->transition($contexts['restaurant'],$ticketId,'preparing');
+$hospitality->transition($contexts['restaurant'],$ticketId,'preparing');
+$recipeBalance=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$recipeItemId,$tenantIds['restaurant'],$productIds['restaurant'],0]);
+$recipeConsumptionCount=(int)Database::scalar('SELECT COUNT(*) FROM inventory_recipe_consumptions WHERE tenant_id=? AND product_id=? AND branch_id=0 AND kitchen_ticket_id=?',[$tenantIds['restaurant'],$productIds['restaurant'],$ticketId]);
+phase4Assert(abs($recipeBalance-964.0)<0.001&&$recipeConsumptionCount===1,'Starting kitchen preparation must consume recipe ingredients exactly once.');
 $hospitality->transition($contexts['restaurant'],$ticketId,'ready');
 $hospitality->transition($contexts['restaurant'],$ticketId,'served');
 phase4Assert(count($hospitality->events($contexts['restaurant'],$ticketId))===3,'Kitchen transitions must be audited.');
 phase4Expect(DomainException::class,static function()use($hospitality,$contexts,$ticketId):void{
     $hospitality->transition($contexts['restaurant'],$ticketId,'preparing');
 },'Kitchen ticket state machine must reject backwards transitions.');
+
+$insufficientCatalogId=Database::insert('INSERT INTO products(tenant_id,name,price,is_available) VALUES(?,?,?,1)',[$tenantIds['restaurant'],'Insufficient stock CI product',50000]);
+$recipeService->saveRecipe($contexts['restaurant'],$insufficientCatalogId,['code'=>'INSUFFICIENT-CI','name'=>'Insufficient stock recipe','lines'=>[['inventory_item_id'=>$recipeItemId,'quantity_per_unit'=>'1000.000']]]);
+$insufficientOrderId=Database::insert("INSERT INTO orders(tenant_id,code,type,status,subtotal,total,note,placed_at) VALUES(?,'P4-KITCHEN-INSUFFICIENT','takeaway','pending',50000,50000,'Insufficient stock test',NOW())",[$tenantIds['restaurant']]);
+Database::run('INSERT INTO order_items(order_id,product_id,name,unit_price,quantity,total) VALUES(?,?,?,?,?,?)',[$insufficientOrderId,$insufficientCatalogId,'Insufficient stock CI product',50000,1,50000]);
+$insufficientTicketId=$hospitality->createTicket($contexts['restaurant'],$insufficientOrderId,'main',2);
+$beforeFailedConsume=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$recipeItemId]);
+phase4Expect(DomainException::class,static function()use($hospitality,$contexts,$insufficientTicketId):void{
+    $hospitality->transition($contexts['restaurant'],$insufficientTicketId,'preparing');
+},'Kitchen preparation must fail atomically when recipe ingredients are insufficient.');
+$failedTicketStatus=(string)Database::scalar('SELECT status FROM hospitality_kitchen_tickets WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=0',[$insufficientTicketId,$tenantIds['restaurant'],$productIds['restaurant']]);
+$afterFailedConsume=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$recipeItemId]);
+phase4Assert($failedTicketStatus==='queued'&&abs($beforeFailedConsume-$afterFailedConsume)<0.001,'Failed recipe consumption must roll back both ticket state and stock.');
+$inventory->moveStock($contexts['restaurant'],$recipeItemId,'purchase','2000','0.50','Restock for retry',null,null,'recipe-stock-0002');
+$hospitality->transition($contexts['restaurant'],$insufficientTicketId,'preparing');
+phase4Assert((int)Database::scalar('SELECT COUNT(*) FROM inventory_recipe_consumptions WHERE kitchen_ticket_id=?',[$insufficientTicketId])===1,'A retried kitchen preparation must post one recipe consumption.');
 
 $cafeOrderId=Database::insert(
     "INSERT INTO orders(tenant_id,code,type,status,subtotal,total,note,placed_at)
