@@ -32,6 +32,23 @@ CREATE TABLE module_dependencies (
     CONSTRAINT fk_module_dependencies_module FOREIGN KEY (dependency_module_id) REFERENCES modules(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE module_permissions (
+    module_id INT UNSIGNED NOT NULL,
+    permission_id INT UNSIGNED NOT NULL,
+    PRIMARY KEY (module_id, permission_id),
+    CONSTRAINT fk_module_permissions_module FOREIGN KEY (module_id) REFERENCES modules(id) ON DELETE CASCADE,
+    CONSTRAINT fk_module_permissions_permission FOREIGN KEY (permission_id) REFERENCES permissions(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE module_entitlements (
+    module_id INT UNSIGNED NOT NULL,
+    feature_key VARCHAR(120) NOT NULL,
+    is_required TINYINT(1) NOT NULL DEFAULT 1,
+    PRIMARY KEY (module_id, feature_key),
+    CONSTRAINT fk_module_entitlements_module FOREIGN KEY (module_id) REFERENCES modules(id) ON DELETE CASCADE,
+    CONSTRAINT fk_module_entitlements_feature FOREIGN KEY (feature_key) REFERENCES features(feature_key) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE industry_modules (
     industry_id INT UNSIGNED NOT NULL,
     module_id INT UNSIGNED NOT NULL,
