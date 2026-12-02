@@ -53,7 +53,7 @@ final class RegistryService
         $this->identity($slug, $name);
         $this->assertSemver($version);
         $manifest = $this->validateManifest($slug, $manifest);
-        $current = Database::one('SELECT version FROM modules WHERE slug=?', [$slug]);
+        $current = Database::one('SELECT version,status FROM modules WHERE slug=?', [$slug]);
         if ($current && version_compare($version, (string) $current['version'], '<')) {
             throw new \DomainException('Module version cannot move backwards.');
         }
@@ -69,8 +69,9 @@ final class RegistryService
                 [$slug, $name, $version, $json]
             );
             $moduleId = (int) Database::scalar('SELECT id FROM modules WHERE slug=?', [$slug]);
+            $newVersionStatus = $current && $current['status'] === 'disabled' ? 'disabled' : 'development';
             if ($current && $version !== (string) $current['version']) {
-                Database::run("UPDATE modules SET status='development' WHERE id=?", [$moduleId]);
+                Database::run('UPDATE modules SET status=? WHERE id=?', [$newVersionStatus, $moduleId]);
             }
 
             $existingVersion = Database::one(
@@ -89,9 +90,9 @@ final class RegistryService
             }
             if (!$existingVersion) {
                 Database::run(
-                    "INSERT INTO module_versions(module_id,version,core_constraint,manifest_json,manifest_checksum,status)
-                     VALUES(?,?,?,?,?,'development')",
-                    [$moduleId, $version, $manifest['core_constraint'], $json, $checksum]
+                    'INSERT INTO module_versions(module_id,version,core_constraint,manifest_json,manifest_checksum,status)
+                     VALUES(?,?,?,?,?,?)',
+                    [$moduleId, $version, $manifest['core_constraint'], $json, $checksum, $newVersionStatus]
                 );
             }
             $versionId = (int) Database::scalar(
