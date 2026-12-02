@@ -259,6 +259,16 @@ phase4Assert(abs($sourceAfterTransfer-7.0)<0.001&&abs($destinationAfterTransfer-
 phase4Expect(DomainException::class,static function()use($inventoryEngine,$branchContext,$transferId):void{
     $inventoryEngine->receiveTransfer($branchContext,$transferId);
 },'A transfer cannot be received twice.');
+$raceTransferItemId=$inventory->createItem($contexts['restaurant'],['sku'=>'RACE-TRANSFER-ITEM','name'=>'Concurrent transfer item','unit'=>'unit']);
+$inventory->moveStock($contexts['restaurant'],$raceTransferItemId,'purchase','1.000',null,'Concurrent transfer opening stock',null,null,'race-transfer-open-01');
+$raceTransferId=$inventoryEngine->createTransfer($contexts['restaurant'],$branchId,(int)$mainWarehouses[0]['id'],$secondaryWarehouseId,'P4-RACE-TRANSFER','race-transfer-key-0001',[
+    ['item_id'=>$raceTransferItemId,'quantity'=>'1.000'],
+]);
+phase4ConcurrentRace('ship-transfer',$contexts['restaurant'],$raceTransferId);
+phase4Assert((string)Database::scalar('SELECT status FROM inventory_transfers WHERE id=?',[$raceTransferId])==='shipped','Concurrent transfer shipment must commit exactly once.');
+phase4ConcurrentRace('receive-transfer',$branchContext,$raceTransferId);
+$raceTransferDestination=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE tenant_id=? AND product_id=? AND branch_id=? AND warehouse_id=? AND sku=?',[$tenantIds['restaurant'],$productIds['restaurant'],$branchId,$secondaryWarehouseId,'RACE-TRANSFER-ITEM']);
+phase4Assert(abs($raceTransferDestination-1.0)<0.001&&(string)Database::scalar('SELECT status FROM inventory_transfers WHERE id=?',[$raceTransferId])==='received','Concurrent transfer receipt must credit the destination exactly once.');
 
 $supplierId=$inventoryEngine->createSupplier($contexts['restaurant'],['name'=>'Test Supplier','phone'=>'02100000000']);
 phase4Assert($supplierId>0,'Inventory supplier must be creatable in product scope.');
@@ -280,6 +290,14 @@ phase4Assert(abs($stockAfterPurchase-9.0)<0.001,'Receiving a purchase receipt mu
 phase4Expect(DomainException::class,static function()use($inventoryEngine,$contexts,$purchaseId):void{
     $inventoryEngine->receivePurchaseReceipt($contexts['restaurant'],$purchaseId);
 },'A purchase receipt cannot be received twice.');
+$raceReceiptItemId=$inventory->createItem($contexts['restaurant'],['sku'=>'RACE-RECEIPT-ITEM','name'=>'Concurrent receipt item','unit'=>'unit']);
+$raceReceiptId=$inventoryEngine->createPurchaseReceipt($contexts['restaurant'],(int)$mainWarehouses[0]['id'],$supplierId,'P4-RACE-RECEIPT','race-receipt-key-0001',[
+    ['item_id'=>$raceReceiptItemId,'quantity'=>'1.000','unit_cost'=>'2.00'],
+]);
+phase4ConcurrentRace('purchase-receipt',$contexts['restaurant'],$raceReceiptId);
+$raceReceiptBalance=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$raceReceiptItemId]);
+$raceReceiptMovements=(int)Database::scalar("SELECT COUNT(*) FROM inventory_movements WHERE item_id=? AND movement_type='purchase'",[$raceReceiptItemId]);
+phase4Assert(abs($raceReceiptBalance-1.0)<0.001&&$raceReceiptMovements===1&&(string)Database::scalar('SELECT status FROM inventory_purchase_receipts WHERE id=?',[$raceReceiptId])==='received','Concurrent purchase receipt delivery must post exactly once.');
 $expiringReservationId=$inventoryEngine->reserve($contexts['restaurant'],(int)$mainWarehouses[0]['id'],'test_order',9010,'reservation-expire-0001',[
     ['item_id'=>$itemId,'quantity'=>'2.000'],
 ],(new DateTimeImmutable('+1 hour'))->format('Y-m-d H:i:s'));
