@@ -173,17 +173,56 @@
 
 این تست‌ها هنوز جایگزین تست رقابتی چند connection نیستند. Upload/download واقعی سند نیز به تنظیم `PRIVATE_STORAGE_PATH` خارج از web root در محیط اجرا نیاز دارد.
 
+## اتصال‌های عملیاتی افزوده‌شده در بازبینی بعدی
+
+### Inventory → سفارش و تولید آشپزخانه
+- جدول Recipe/BOM با نگاشت محصول کاتالوگ قدیمی به اقلام Inventory همان Tenant/Product/Branch اضافه شد.
+- APIها:
+  - `GET /tenant/products/{productId}/inventory/recipes`
+  - `POST /tenant/products/{productId}/inventory/recipes/{catalogProductId}`
+- شروع اولین انتقال Kitchen Ticket از `queued` به `preparing` مواد recipe را در همان تراکنش کم می‌کند.
+- اگر موجودی آزاد کافی نباشد، هم transition تیکت و هم تمام movementها rollback می‌شوند.
+- هر تیکت حداکثر یک Recipe Consumption دارد؛ retry همان transition موجودی را دوباره کم نمی‌کند.
+- این برش فعلاً برای Restaurant/Cafe و کاتالوگ قدیمی `products/order_items` است. Variant پوشاک، Pet Shop و production workflow قنادی/گل‌فروشی/خشکشویی هنوز مصرف‌کننده‌های بعدی‌اند.
+
+### Resource/Booking → Salon و رزروهای عمودی
+- هر نیروی جدید سالن یک Resource مشترک می‌گیرد؛ هر Appointment به Booking مشترک و Resource نیروی مربوط متصل می‌شود.
+- انتقال Appointment به completed/canceled/no_show با Booking در یک تراکنش sync می‌شود.
+- Appointment از CRM Customer موجود پشتیبانی می‌کند؛ ایجاد یا dedupe خودکار مشتری انجام نمی‌شود.
+- Migration 013، Resource و Bookingهای مربوط به رکوردهای قبلی سالن را backfill می‌کند.
+- برای ۱۷ vertical، API عمومی اتصال رکورد به Resource/Booking اضافه شد. مصرف‌کننده باید Resource واقعی و بازه زمانی دقیق را صریحاً ارسال کند؛ سیستم از نام اتاق/پزشک/فضا یا SLA زمان پایان حدس نمی‌زند.
+- API: `POST /tenant/products/{productId}/industry-workflow/{recordId}/links/booking`
+- برش Hotel در Integration Test یک room Resource، Booking و CRM guest را به Reservation متصل می‌کند.
+
+### Customer/Staff → جریان‌های عملیاتی ۲۱ صنف
+- Sidecar جدول `industry_record_links` برای اتصال امن و بدون تغییر جدول هر vertical اضافه شد.
+- APIهای:
+  - `GET /tenant/products/{productId}/industry-workflow/{recordId}/links`
+  - `POST /tenant/products/{productId}/industry-workflow/{recordId}/links`
+- اتصال Customer فقط با شناسه CRM موجود و در همان Tenant/Product/Branch انجام می‌شود.
+- تخصیص Staff با Staff Profile موجود، Membership/Branch scope و Resource availability اعتبارسنجی می‌شود و Booking قابل ردیابی می‌سازد.
+- برای staff assignment، زمان شروع و پایان باید صریح باشد؛ از `scheduled_at` یا `sla_due_at` بدون قرارداد محصولی مدت کار استنتاج نمی‌شود.
+- Staff assignment و Booking در تراکنش واحد ثبت می‌شوند؛ retry با payload متفاوت رد می‌شود.
+- Staff Profile با branch scope برابر all می‌تواند در شعبه‌های مجاز استفاده شود؛ Membership محدود به شعبه، tenant-wide ثبت نمی‌شود.
+
+### تست‌های رقابت چند connection
+- `tests/Integration/InventoryConcurrencyWorker.php` دو process مستقل با connection مستقل DB اجرا می‌کند.
+- Race موجودی: دو مصرف هم‌زمان برای یک واحد موجودی باید دقیقاً یک موفقیت و یک conflict داشته باشند.
+- Race رزرو: دو درخواست هم‌زمان برای Resource ظرفیت ۱ باید دقیقاً یک Booking موفق بسازند.
+- تست Recipe، replay، shortage rollback، Salon bridge، CRM/Staff link و Tenant/Branch isolation نیز اضافه شده‌اند.
+- این تست‌ها به‌صورت کد اضافه شده‌اند؛ نتیجه نهایی‌شان فقط پس از CI روی HEAD جاری قابل اعلام است.
+
 ## وضعیت پذیرش
 
-CI نهایی روی HEAD کد `34dbd1c9bfac58b3f90b83986aec51b59ec3ccc9` سبز است: PHP syntax Run #403 موفق؛ Phase 4 Run #218 روی MySQL 8.0 و MariaDB 10.11 موفق؛ migration resumability و canonical schema double-import نیز موفق.
+آخرین baseline تأییدشده پیش از اتصال‌های جدید، commit `34dbd1c9bfac58b3f90b83986aec51b59ec3ccc9` بود. روی commit `72a1b42147bfdcfa422dc97c2297e8cfe2803de1` ماتریس MySQL/MariaDB موفق شد اما PHP lint به‌علت backslash اضافی در SalonService شکست خورد؛ آن خطا در `c0e8903d8f96667218786ac7e1dc19dfa9a51bb3` اصلاح شد. تغییرات بعدی شامل migrationهای 012 تا 014، Recipe/BOM، concurrency worker و vertical links هنوز روی HEAD جاری CI نهایی ندارند؛ بنابراین هیچ‌یک از تست‌های جدید را فعلاً Success اعلام نمی‌کنیم.
 
 | مورد | وضعیت |
 |---|---|
-| PHP syntax lint | موفق روی commit کد `34dbd1c9bfac58b3f90b83986aec51b59ec3ccc9` — Run #403 |
-| MySQL 8 integration | موفق روی commit کد `34dbd1c9bfac58b3f90b83986aec51b59ec3ccc9` — Run #218؛ MySQL 8.0 و MariaDB 10.11 هر دو موفق |
-| MariaDB 10.11 integration | **Success** روی commit `546154ff7206fdd05ce6ca1aed18dde4aef00626`؛ همان ماتریس کامل تست موفق شد |
+| PHP syntax lint | baseline قبلی موفق؛ اجرای HEAD جدید Pending |
+| MySQL 8 integration | baseline قبلی موفق؛ Recipe، Salon bridge و concurrency جدید Pending روی HEAD جاری |
+| MariaDB 10.11 integration | baseline قبلی موفق؛ migrationهای 012–014 و تست‌های جدید Pending روی HEAD جاری |
 | Browser E2E | اجرا نشده |
-| Concurrency stress tests | اجرا نشده |
+| Concurrency stress tests | workerهای دو-process به تست‌ها اضافه شدند؛ اجرای CI روی HEAD جاری Pending |
 | Backup/Restore و Security review مستقل | فاز شش |
 | Production migration/deploy | انجام نشده |
 | PR #4 | Draft/Open؛ Merge نشده |
