@@ -62,19 +62,23 @@
 
 این مرحله زیربنای محصولات است. Engineها را به ترتیب وابستگی می‌سازیم و پس از هر کدام، حداقل دو مصرف‌کننده واقعی را به آن متصل می‌کنیم؛ اشتراک‌سازی صوری ممنوع است.
 
+**وضعیت کلی مرحله 4.2:** In Progress — هفت زیرساخت Engine ایجاد شده‌اند؛ اتصال end-to-end محصولات، تست هم‌زمانی و پذیرش عملیاتی باز است.
+
+**گزارش پیاده‌سازی:** [گزارش دقیق Shared Engines](docs/phase-4-shared-engines-implementation-fa.md)
+
 ### 4.2.1 Inventory & Stock Engine
 
-**وضعیت:** هسته دفتر گردش موجودی وجود دارد؛ پوشش چرخه کامل انبار ناقص است.
+**وضعیت:** In Progress — انبار، رزرو، انتقال، خرید، تبدیل واحد و reconciliation اولیه پیاده‌سازی شده‌اند؛ اتصال تولید/سفارش و تست رقابتی باقی است.
 
-- [ ] مدل کالا، SKU/variant، واحد اندازه‌گیری و تبدیل واحدها را بررسی و تکمیل کن.
-- [ ] انبارها و محل‌های نگهداری را با Tenant/Branch scope مدل کن.
-- [ ] رزرو موجودی، آزادسازی رزرو و جلوگیری از فروش بیش از موجودی را اضافه کن.
-- [ ] انتقال بین انبار/شعبه با مبدأ، مقصد، وضعیت و audit پیاده کن.
-- [ ] رسید خرید، تأمین‌کننده، برگشت خرید، مرجوعی فروش و تعدیل موجودی را طراحی کن.
+- [ ] مدل Variant تخصصی و SKU/واحد پایه کامل نشده؛ SKU آیتم و تبدیل واحد اختصاصی هر کالا پیاده‌سازی شده‌اند.
+- [x] انبارها و محل‌های نگهداری را با Tenant/Branch scope مدل کن.
+- [x] رزرو موجودی، آزادسازی رزرو و جلوگیری از فروش بیش از موجودی را اضافه کن.
+- [x] انتقال بین انبار/شعبه با مبدأ، مقصد، وضعیت و audit پیاده کن.
+- [ ] Supplier و Purchase Receipt و movementهای purchase_return/return/adjustment/waste پیاده‌سازی شده‌اند؛ workflow کامل برگشت/مرجوعی هنوز باقی است.
 - [ ] اتصال سفارش، recipe/BOM، تولید و مصرف مواد را با transaction و idempotency برقرار کن.
 - [ ] valuation و بهای تمام‌شده را فقط پس از تعیین روش حسابداری موردنیاز پیاده کن.
-- [ ] تطبیق مانده از دفتر گردش و ابزار reconciliation اضافه کن.
-- [ ] تست هم‌زمانی برای فروش/رزرو/انتقال و جلوگیری از منفی‌شدن موجودی بنویس.
+- [x] تطبیق مانده از دفتر گردش و ابزار reconciliation اضافه کن.
+- [ ] قفل‌گذاری و تست‌های منفی اولیه اضافه شده؛ تست رقابتی چند connection برای فروش/رزرو/انتقال باقی است.
 
 **مصرف‌کنندگان اولیه:** رستوران، کافه، پوشاک، پت‌شاپ، قنادی، گل‌فروشی و خشکشویی.
 
@@ -82,16 +86,16 @@
 
 ### 4.2.2 Resource & Availability Engine
 
-**وضعیت:** موتور عمومی واقعی وجود ندارد؛ کنترل‌های رزرو فعلی پراکنده و موقت‌اند.
+**وضعیت:** In Progress — Resource/Booking عمومی و APIهای availability/booking ایجاد شده‌اند؛ مهاجرت عمودی و timezone/concurrency کامل نیست.
 
-- [ ] مدل Resource عمومی با نوع، شناسه، مالکیت، ظرفیت، ویژگی‌ها و وضعیت بساز.
+- [x] مدل Resource عمومی با نوع، شناسه، مالکیت، ظرفیت و وضعیت بساز؛ metadata/attributes پیشرفته هنوز محدود است.
 - [ ] انواع Resource موردنیاز را پوشش بده: اتاق، فضای رویداد، ارائه‌دهنده، نیروی انسانی، خودرو، جایگاه تعمیر، دستگاه و تجهیزات.
-- [ ] Availability rule، ساعات کاری، استثناها، تعطیلی، buffer و بازه زمانی را تعریف کن.
-- [ ] تخصیص یک یا چند Resource به یک رزرو/کار را پشتیبانی کن.
-- [ ] ظرفیت تک‌منبعی و تجمیعی، overlap و قواعد استفاده هم‌زمان را enforce کن.
-- [ ] قفل‌گذاری و isolation تراکنشی را برای رقابت رزروها طراحی کن؛ قفل Tenant فعلی فقط safeguard موقت است.
-- [ ] timezone، زمان محلی کسب‌وکار، بازه‌های عبوری از نیمه‌شب و مرزهای زمانی را تست کن.
-- [ ] API بررسی availability و ایجاد رزرو اتمیک ارائه کن.
+- [ ] weekly rule و blackout پیاده شده‌اند؛ استثناهای تقویمی، buffer، overnight و بازه‌های چندروزه scheduled کامل نیستند.
+- [x] تخصیص یک یا چند Resource به یک رزرو/کار را پشتیبانی کن.
+- [x] ظرفیت، overlap و تخصیص چندمنبعی را در سطح سرویس enforce کن؛ تست هم‌زمانی واقعی هنوز باز است.
+- [x] قفل ردیف Resource و محاسبه ظرفیت در تراکنش پیاده شده؛ تست stress/concurrency هنوز باقی است.
+- [ ] زمان‌ها فعلاً business-local DATETIME هستند؛ timezone/DST و بازه‌های عبوری از نیمه‌شب تا تصمیم ADR-004-005 Blocked است.
+- [x] API بررسی availability و ایجاد رزرو اتمیک ارائه کن.
 
 **مصرف‌کنندگان اولیه:** سالن، کلینیک، دامپزشکی، هتل، آژانس، تالار، عکاسی، تعمیرگاه، کارواش و آموزشگاه.
 
@@ -99,9 +103,9 @@
 
 ### 4.2.3 Booking & Scheduling Engine
 
-- [ ] lifecycle رزرو را با وضعیت‌های مجاز، لغو، عدم حضور، جابه‌جایی و تکمیل تعریف کن.
-- [ ] رزرو را به Customer، Resource، Staff، Branch و Product مرتبط کن.
-- [ ] duration، buffer، ظرفیت، چندمنبعی و رزروهای تکرارشونده را در صورت نیاز دامنه‌ای پشتیبانی کن.
+- [x] lifecycle رزرو با وضعیت‌های pending/confirmed/canceled/no_show/completed پیاده شده؛ reschedule workflow هنوز باقی است.
+- [x] Booking به Customer و چند Resource و به‌صورت ضمنی Staff resource متصل است؛ Branch/Product در رکورد و scope enforce می‌شوند.
+- [ ] بازه زمانی، ظرفیت و چندمنبعی پیاده شده؛ buffer و recurring booking باقی است.
 - [ ] سیاست لغو، مهلت، جریمه و پیش‌پرداخت را به‌صورت قابل پیکربندی و مستقل از Payment پیاده کن.
 - [ ] رزروهای موجود Salon/Travel/Hotel/Clinic/Veterinary/Event/Education/Photography را مرحله‌ای به این Engine منتقل کن.
 - [ ] migration/backfill امن برای داده‌های فعلی و تست سازگاری اضافه کن.
@@ -110,10 +114,10 @@
 
 ### 4.2.4 Customer & CRM Engine
 
-- [ ] Customer identity و پروفایل مشترک را با مرز Tenant/Product روشن تعریف کن.
+- [x] Customer profile با مرز Tenant/Product/Branch مستقل ایجاد شده؛ هویت cross-product عمداً فعال نیست.
 - [ ] سیاست تشخیص تکراری بودن مشتری و ادغام امن رکوردها را تعیین کن.
-- [ ] اطلاعات تماس، رضایت ارتباطی، برچسب‌ها و تاریخچه تعامل را مدل کن.
-- [ ] دسترسی شعبه‌ای و سیاست مشاهده اطلاعات تماس را enforce کن.
+- [ ] اطلاعات تماس و consent با history پیاده شده؛ tags و interaction timeline باقی است.
+- [x] دسترسی شعبه‌ای در service enforce شده؛ granular field-level visibility نیازمند تکمیل است.
 - [ ] مشتری را به سفارش، رزرو، فاکتور و پشتیبانی متصل کن.
 - [ ] مسیرهای vertical که فعلاً نام/تلفن را روی workflow ذخیره می‌کنند، به Customer reference مهاجرت بده.
 - [ ] تست نشت داده بین Tenantها و دسترسی شعبه‌ای اضافه کن.
@@ -122,10 +126,10 @@
 
 ### 4.2.5 Staff, Membership & Workforce Engine
 
-- [ ] پروفایل نیروی انسانی را به Membership/User و در صورت لزوم هویت غیرکاربری متصل کن.
-- [ ] نقش شغلی، مهارت، تخصص، وضعیت همکاری و مجوز عملیاتی را تفکیک کن.
+- [x] Staff profile به Membership/User فعال یا contractor بدون User متصل می‌شود.
+- [x] job title، skill/proficiency، employment type و workforce permission پیاده شده‌اند.
 - [ ] تخصیص نیرو به شعبه، چندشعبه‌ای بودن و محدوده دسترسی را پیاده کن.
-- [ ] شیفت، ساعات کاری، مرخصی، عدم دسترس‌پذیری و ظرفیت کاری را مدل کن.
+- [ ] شیفت و time-off به Resource availability/blackout متصل شده؛ ظرفیت کاری و multi-branch scheduling باقی است.
 - [ ] تخصیص Staff به رزرو، سفارش، تعمیر یا مأموریت را استاندارد کن.
 - [ ] commission و سهم کار را به رویداد/خدمت تکمیل‌شده متصل کن؛ محاسبه تکراری ممنوع.
 - [ ] متن‌های آزاد مانند assigned_staff و assigned_technician را در جریان‌های مربوط به assignment واقعی تبدیل کن.
@@ -148,20 +152,20 @@
 ### 4.2.7 Notification Engine
 
 - [ ] قرارداد Notification، Template، Channel و Recipient را طراحی کن.
-- [ ] صف ارسال، retry با backoff، deduplication و delivery status اضافه کن.
-- [ ] ترجیحات و رضایت کاربر برای کانال‌های ارتباطی را رعایت کن.
+- [x] Outbox، retry/backoff، idempotency و delivery status پیاده شده؛ Provider delivery هنوز متصل نیست.
+- [x] رضایت channel/purpose در enqueue و دوباره هنگام claim بررسی می‌شود.
 - [ ] رویدادهای قابل اعلان هر محصول را تعریف کن.
-- [ ] ارسال ناموفق، provider error و dead-letter/retry را قابل مشاهده کن.
+- [ ] retry و dead state پیاده شده؛ provider error واقعی تا اتصال adapter قابل آزمون نیست.
 - [ ] ارسال را از transaction اصلی جدا کن و از ارسال تکراری جلوگیری کن.
 
 **معیار خروج:** رویداد تجاری باعث اعلان قابل ردیابی شود و شکست provider عملیات دامنه را خراب یا تکراری نکند.
 
 ### 4.2.8 Secure Document & File Engine
 
-- [ ] مالکیت فایل، Tenant/Product/Branch و رابطه آن با موجودیت دامنه را مدل کن.
-- [ ] دسترسی خصوصی، download authorization و لینک کوتاه‌عمر امن را پیاده کن.
-- [ ] محدودیت نوع/حجم، اعتبارسنجی محتوا و نام‌گذاری امن را اعمال کن.
-- [ ] نسخه‌بندی، حذف منطقی/فیزیکی، retention و audit را تعریف کن.
+- [x] مالکیت فایل، Tenant/Product/Branch و subject reference مدل شده؛ اعتبارسنجی وجود همه انواع subject در verticalها هنوز لازم است.
+- [ ] ذخیره خصوصی و download authorization پیاده شده؛ short-lived signed link هنوز وجود ندارد.
+- [x] allow-list MIME، سقف ۲۰MB، MIME sniffing، نام تصادفی و checksum پیاده شده‌اند.
+- [ ] version chain، soft delete و access audit پیاده شده؛ retention و physical purge تا تصمیم ADR-004-004 Blocked است.
 - [ ] اسناد هتل، تعمیرگاه، املاک، عکاسی و سایر محصولات را با permission متصل کن.
 - [ ] داده حساس درمانی را تا تصویب سیاست جداگانه ذخیره نکن.
 
@@ -170,11 +174,11 @@
 ### 4.2.9 Workflow & Reporting Engines
 
 - [ ] state machineهای فعلی را از منطق عمومی و قواعد اختصاصی جدا کن.
-- [ ] تاریخچه تغییر وضعیت، actor، علت و metadata را استاندارد کن.
-- [ ] action hooks و رویدادهای دامنه را با قرارداد مشخص اضافه کن.
-- [ ] گزارش‌های Product/Branch-aware با فیلتر و pagination طراحی کن.
+- [x] workflow history با actor، reason و metadata پیاده شده و به vertical/booking transitionها hook شده است.
+- [ ] domain event outbox و idempotency پیاده شده؛ publisher/consumer و action hooks هنوز متصل نشده‌اند.
+- [ ] operational summary با Product/Branch scope پیاده شده؛ filter/pagination و report read models کامل نیستند.
 - [ ] read modelها را از write model جدا نگه دار؛ داده گزارش منبع حقیقت مالی/عملیاتی نیست.
-- [ ] KPIهای هر محصول را با تعریف دقیق فرمول، grain و timezone مستند کن.
+- [ ] KPIهای اختصاصی هر محصول و timezone تا تعریف محصولی و ADR-004-005 باز هستند.
 - [ ] تست صحت محاسبات و عدم نشت داده گزارش بین Tenantها اضافه کن.
 
 **معیار خروج:** تغییرات workflow قابل ردیابی باشند و گزارش‌ها از داده scope‌شده و تعریف متریک معتبر تولید شوند.
