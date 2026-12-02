@@ -127,6 +127,16 @@ phase4Expect(DomainException::class,static function()use($hospitality,$contexts,
     $hospitality->transition($contexts['restaurant'],$ticketId,'preparing');
 },'Kitchen ticket state machine must reject backwards transitions.');
 
+$cafeOrderId=Database::insert(
+    "INSERT INTO orders(tenant_id,code,type,status,subtotal,total,note,placed_at)
+     VALUES(?,'P4-KITCHEN-CAFE-001','takeaway','pending',180000,180000,'CI cafe order',NOW())",
+    [$tenantIds['cafe']]
+);
+$cafeTicketId=$hospitality->createTicket($contexts['cafe'],$cafeOrderId,'coffee-bar',1);
+phase4Assert(count($hospitality->queue($contexts['cafe']))===1,'Cafe products must use the shared hospitality kitchen workflow.');
+$hospitality->transition($contexts['cafe'],$cafeTicketId,'preparing');
+$hospitality->transition($contexts['cafe'],$cafeTicketId,'ready');
+
 $salon=new SalonService();
 $serviceId=$salon->createService($contexts['salon'],['code'=>'haircut','name'=>'Haircut','duration_minutes'=>45,'price'=>500000]);
 $staffId=$salon->createStaff($contexts['salon'],['display_name'=>'Stylist One','commission_percent'=>'30.00']);
