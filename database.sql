@@ -1366,3 +1366,13 @@ PREPARE menuchi_stmt FROM @menuchi_ddl;
 EXECUTE menuchi_stmt;
 DEALLOCATE PREPARE menuchi_stmt;
 
+
+-- Canonical salon commission branch scope (matches phase-four migration).
+SET @menuchi_ddl = IF(
+    (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='salon_commissions' AND column_name='branch_id')=0,
+    'ALTER TABLE salon_commissions ADD COLUMN branch_id INT UNSIGNED NOT NULL DEFAULT 0 AFTER product_id',
+    'DO 0'
+);
+PREPARE menuchi_stmt FROM @menuchi_ddl;
+EXECUTE menuchi_stmt;
+DEALLOCATE PREPARE menuchi_stmt;
