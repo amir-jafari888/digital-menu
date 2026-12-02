@@ -19,7 +19,8 @@ final class NotificationEventRoutingService
         $templateKey=strtolower(trim((string)($input['template_key']??'')));
         if(!preg_match('/^[a-z][a-z0-9._-]{1,99}$/',$eventKey)||$eventKey!=='workflow.transitioned'||$aggregateType!=='booking'||(!preg_match('/^[a-z][a-z0-9._-]{1,79}$/',$actionKey)&&$actionKey!=='*')||!preg_match('/^[a-z][a-z0-9._-]{1,79}$/',$templateKey))throw new \InvalidArgumentException('Only scoped booking workflow event routes are currently supported.');
         if(!Database::scalar("SELECT id FROM notification_templates WHERE tenant_id=? AND product_id=? AND template_key=? AND is_active=1",[$context->tenantId,$context->productId,$templateKey]))throw new DomainException('An active notification template is required before creating an event route.');
-        return Database::insert('INSERT INTO notification_event_routes(tenant_id,product_id,branch_id,event_key,aggregate_type,action_key,template_key,created_by) VALUES(?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE template_key=VALUES(template_key),is_active=1,updated_at=NOW()',[$context->tenantId,$context->productId,$context->branchId,$eventKey,$aggregateType,$actionKey,$templateKey,$context->userId]);
+        Database::run('INSERT INTO notification_event_routes(tenant_id,product_id,branch_id,event_key,aggregate_type,action_key,template_key,created_by) VALUES(?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE template_key=VALUES(template_key),is_active=1,updated_at=NOW()',[$context->tenantId,$context->productId,$context->branchId,$eventKey,$aggregateType,$actionKey,$templateKey,$context->userId]);
+        return (int)Database::scalar('SELECT id FROM notification_event_routes WHERE tenant_id=? AND product_id=? AND branch_id=? AND event_key=? AND aggregate_type=? AND action_key=?',[$context->tenantId,$context->productId,$context->branchId,$eventKey,$aggregateType,$actionKey]);
     }
 
     public function routes(TenantContext $context): array
