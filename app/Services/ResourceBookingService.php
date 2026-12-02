@@ -198,8 +198,8 @@ if($ownsTransaction)$pdo->commit();
         $blocked=(int)Database::scalar('SELECT COUNT(*) FROM resource_blackouts WHERE resource_id=? AND tenant_id=? AND product_id=? AND starts_at<? AND ends_at>? ',[(int)$resource['id'],$context->tenantId,$context->productId,$end,$start]);
         $allocated=(int)Database::scalar(
             "SELECT COALESCE(SUM(br.capacity_units),0) FROM booking_resources br JOIN bookings b ON b.id=br.booking_id AND b.tenant_id=br.tenant_id AND b.product_id=br.product_id
-             WHERE br.resource_id=? AND br.tenant_id=? AND br.product_id=? AND b.status IN ('pending','confirmed') AND b.starts_at<? AND b.ends_at>?",
-            [(int)$resource['id'],$context->tenantId,$context->productId,$end,$start]
+             WHERE br.resource_id=? AND br.tenant_id=? AND br.product_id=? AND b.status IN ('pending','confirmed') AND b.starts_at<? AND b.ends_at>? AND (?=0 OR b.id<>?)",
+            [(int)$resource['id'],$context->tenantId,$context->productId,$end,$start,$excludeBookingId,$excludeBookingId]
         );
         return ['available'=>$blocked===0&&$allocated+$units<=(int)$resource['capacity_units'],'capacity'=>(int)$resource['capacity_units'],'allocated'=>$allocated,'requested'=>$units];
     }
