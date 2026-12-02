@@ -101,8 +101,7 @@ final class InventoryRecipeService
             [$context->tenantId,$context->productId,$context->branchId,(int)$ticket['order_id']]
         );
         if($rows===[])return 0;
-        $this->authorize($context);
-
+        // Kitchen transition authorization is enforced by HospitalityService; this internal ledger posting must not require the operator to manage inventory.
         $requirements=[];
         foreach($rows as $row) {
             $itemId=(int)$row['inventory_item_id'];
