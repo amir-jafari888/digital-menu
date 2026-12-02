@@ -29,14 +29,14 @@ foreach (['restaurant-management', 'salon-management'] as $product) {
 $invalid = $loader->load('restaurant-management');
 $invalid['navigation'][0]['route'] = 'javascript:alert(1)';
 $thrown = false;
-try { $loader->validate($invalid, 'restaurant'); }
+try { $loader->validate($invalid, 'restaurant-management'); }
 catch (DashboardConfigException) { $thrown = true; }
 $assert($thrown, 'Unsafe routes must be rejected.');
 
-$invalid = $loader->load('restaurant');
+$invalid = $loader->load('restaurant-management');
 $invalid['theme']['colors']['primary'] = 'red; background:url(https://example.test)';
 $thrown = false;
-try { $loader->validate($invalid, 'restaurant'); }
+try { $loader->validate($invalid, 'restaurant-management'); }
 catch (DashboardConfigException) { $thrown = true; }
 $assert($thrown, 'Unsafe theme values must be rejected.');
 
