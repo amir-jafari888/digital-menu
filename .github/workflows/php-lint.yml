@@ -48,6 +48,8 @@ jobs:
         run: php tests/Unit/SaaSCorePolicyTest.php
       - name: Run Dashboard Engine unit tests
         run: php tests/Unit/DashboardEngineTest.php
+      - name: Check Dashboard Engine JavaScript syntax
+        run: node --check assets/js/dashboard-engine.js
 
   migration-integration:
     name: Platform and industry migrations (${{ matrix.database }})
