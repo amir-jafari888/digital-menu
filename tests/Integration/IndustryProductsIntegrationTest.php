@@ -13,6 +13,7 @@ use App\Services\InventoryEngineService;
 use App\Services\ResourceBookingService;
 use App\Services\CustomerCRMService;
 use App\Services\StaffWorkforceService;
+use App\Services\NotificationService;
 use App\Services\PlanService;
 use App\Services\RegistryService;
 use App\Services\RestaurantService;
@@ -48,6 +49,9 @@ foreach(['inventory-ledger','restaurant-operations','cafe-operations','salon-ope
     phase4Assert($moduleIds[$slug]>0,'Missing phase-four module: '.$slug);
 }
 $registry->setStatus('modules',$moduleIds['inventory-ledger'],'published');
+$notificationModuleId=(int)Database::scalar("SELECT id FROM modules WHERE slug='notification-engine'");
+phase4Assert($notificationModuleId>0,'Shared notification module seed is missing.');
+$registry->setStatus('modules',$notificationModuleId,'published');
 $staffModuleId=(int)Database::scalar("SELECT id FROM modules WHERE slug='staff-workforce-engine'");
 phase4Assert($staffModuleId>0,'Shared staff workforce module seed is missing.');
 $registry->setStatus('modules',$staffModuleId,'published');
@@ -194,6 +198,21 @@ phase4Expect(DomainException::class,static function()use($staffEngine,$contexts,
     $staffEngine->assign($contexts['salon'],$staffId,'salon_appointment',88002,'P4-STAFF-ASSIGN-002','staff-assign-key-0002','Conflicting stylist appointment',$staffStart->format('Y-m-d H:i:s'),$staffEnd->format('Y-m-d H:i:s'));
 },'One staff resource cannot receive overlapping assignments.');
 $staffEngine->transitionAssignment($contexts['salon'],$assignmentId,'completed','work done');
+$customerEngine->setPreference($contexts['salon'],$customerId,'sms','marketing',true,'notification_test');
+$notificationEngine=new NotificationService();
+$templateId=$notificationEngine->createTemplate($contexts['salon'],[
+    'template_key'=>'appointment.reminder','channel'=>'sms','purpose'=>'marketing',
+    'body_template'=>'Reminder for {{customer_name}}',
+]);
+phase4Assert($templateId>0,'Notification template must be created.');
+$notificationId=$notificationEngine->enqueue($contexts['salon'],$customerId,'appointment.reminder',['customer_name'=>'CRM Test Customer'],'notification-key-0001');
+phase4Assert($notificationId===$notificationEngine->enqueue($contexts['salon'],$customerId,'appointment.reminder',['customer_name'=>'CRM Test Customer'],'notification-key-0001'),'Notification enqueue must be idempotent.');
+$claimedNotification=$notificationEngine->claimNext($contexts['salon']);
+phase4Assert((int)($claimedNotification['id']??0)===$notificationId&&$claimedNotification['destination']==='09120000001'&&$claimedNotification['body']==='Reminder for CRM Test Customer','Notification worker must claim a rendered message only with current consent.');
+$notificationEngine->markSent($contexts['salon'],$notificationId);
+$notificationRows=$notificationEngine->list($contexts['salon']);
+phase4Assert(($notificationRows[0]['status']??'')==='sent','Notification delivery result must be tracked.');
+
 $resourceEngine=new ResourceBookingService();
 $resourceId=$resourceEngine->createResource($contexts['salon'],[
     'resource_type'=>'treatment-room','code'=>'ROOM-01','name'=>'Treatment Room 01','capacity_units'=>1
