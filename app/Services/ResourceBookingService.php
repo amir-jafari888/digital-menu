@@ -1,0 +1,168 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Services;
+
+use App\Core\Database;
+use App\Core\TenantContext;
+
+final class ResourceBookingService
+{
+    public function resources(TenantContext $context): array
+    {
+        $this->authorize($context,'resources.view');
+        return Database::all(
+            'SELECT id,branch_id,resource_type,code,name,capacity_units,availability_mode,status
+             FROM resources WHERE tenant_id=? AND product_id=? AND branch_id IN (0,?) ORDER BY resource_type,name,id',
+            [$context->tenantId,$context->productId,$context->branchId]
+        );
+    }
+
+    public function createResource(TenantContext $context,array $input): int
+    {
+        $this->authorize($context,'resources.manage');
+        $type=strtolower(trim((string)($input['resource_type']??'')));
+        $code=strtoupper(trim((string)($input['code']??'')));
+        $name=trim((string)($input['name']??''));
+        $capacity=(int)($input['capacity_units']??1);
+        $mode=(string)($input['availability_mode']??'always');
+        if(!preg_match('/^[a-z][a-z0-9_-]{1,38}$/',$type)||!preg_match('/^[A-Z0-9][A-Z0-9._-]{1,59}$/',$code)||$name===''||mb_strlen($name)>160||$capacity<1||$capacity>10000||!in_array($mode,['always','scheduled'],true)) {
+            throw new \InvalidArgumentException('Invalid resource type, code, name, capacity or availability mode.');
+        }
+        return Database::insert(
+            'INSERT INTO resources(tenant_id,product_id,branch_id,resource_type,code,name,capacity_units,availability_mode,created_by)
+             VALUES(?,?,?,?,?,?,?,?,?)',
+            [$context->tenantId,$context->productId,$context->branchId,$type,$code,$name,$capacity,$mode,$context->userId]
+        );
+    }
+
+    public function addAvailabilityRule(TenantContext $context,int $resourceId,int $weekday,string $opens,string $closes): int
+    {
+        $this->authorize($context,'resources.manage');
+        if($weekday<1||$weekday>7||!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/',$opens)||!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/',$closes)||$opens===$closes)throw new \InvalidArgumentException('Invalid weekly availability window.');
+        $resource=$this->resource($context,$resourceId,true);
+        if($resource['availability_mode']!=='scheduled')throw new \DomainException('Availability rules can only be attached to scheduled resources.');
+        return Database::insert('INSERT INTO resource_availability_rules(tenant_id,product_id,resource_id,weekday,opens_at,closes_at) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->productId,$resourceId,$weekday,$opens,$closes]);
+    }
+
+    public function availability(TenantContext $context,int $resourceId,string $startsAt,string $endsAt,int $units=1): array
+    {
+        $this->authorize($context,'resources.view');
+        if($units<1||$units>10000)throw new \InvalidArgumentException('Invalid requested capacity.');
+        [$start,$end]=$this->range($startsAt,$endsAt);
+        $resource=$this->resource($context,$resourceId,false);
+        return $this->checkAvailability($context,$resource,$start,$end,$units);
+    }
+
+    /** @param array<int,array{resource_id:int,capacity_units?:int}> $allocations */
+    public function createBooking(TenantContext $context,array $input): int
+    {
+        $this->authorize($context,'bookings.manage');
+        $code=strtoupper(trim((string)($input['code']??'')));
+        $title=trim((string)($input['title']??''));
+        $key=trim((string)($input['idempotency_key']??''));
+        if(!preg_match('/^[A-Z0-9][A-Z0-9._-]{1,59}$/',$code)||$title===''||mb_strlen($title)>180||!preg_match('/^[A-Za-z0-9._:-]{8,100}$/',$key))throw new \InvalidArgumentException('Invalid booking code, title or idempotency key.');
+        [$start,$end]=$this->range((string)($input['starts_at']??''),(string)($input['ends_at']??''));
+        $allocations=$input['resources']??[];
+        if(!is_array($allocations)||$allocations===[])throw new \InvalidArgumentException('At least one resource allocation is required.');
+        $normalized=[];
+        foreach($allocations as $allocation){
+            if(!is_array($allocation))throw new \InvalidArgumentException('Invalid booking resource allocation.');
+            $id=(int)($allocation['resource_id']??0);$units=(int)($allocation['capacity_units']??1);
+            if($id<1||$units<1||$units>10000)throw new \InvalidArgumentException('Invalid resource allocation.');
+            $normalized[$id]=max($normalized[$id]??0,$units);
+        }
+        ksort($normalized,SORT_NUMERIC);
+        $status=(string)($input['status']??'confirmed');
+        if(!in_array($status,['pending','confirmed'],true))throw new \InvalidArgumentException('New booking status must be pending or confirmed.');
+        $pdo=Database::pdo();$pdo->beginTransaction();
+        try{
+            $existing=Database::one('SELECT id,code,starts_at,ends_at,status FROM bookings WHERE tenant_id=? AND product_id=? AND idempotency_key=? FOR UPDATE',[$context->tenantId,$context->productId,$key]);
+            if($existing){
+                if($existing['code']!==$code||$existing['starts_at']!==$start||$existing['ends_at']!==$end)throw new \DomainException('Idempotency key was already used for a different booking payload.');
+                $pdo->commit();return (int)$existing['id'];
+            }
+            $resources=[];
+            foreach($normalized as $id=>$units){
+                $resource=$this->resource($context,(int)$id,true);
+                $result=$this->checkAvailability($context,$resource,$start,$end,(int)$units);
+                if(!$result['available'])throw new \DomainException('Resource is unavailable or has insufficient capacity: '.$resource['code']);
+                $resources[]=['id'=>(int)$id,'units'=>(int)$units];
+            }
+            $id=Database::insert(
+                'INSERT INTO bookings(tenant_id,product_id,branch_id,code,title,starts_at,ends_at,status,idempotency_key,note,created_by)
+                 VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+                [$context->tenantId,$context->productId,$context->branchId,$code,$title,$start,$end,$status,$key,mb_substr(trim((string)($input['note']??'')),0,500),$context->userId]
+            );
+            foreach($resources as $resource)Database::run(
+                'INSERT INTO booking_resources(tenant_id,product_id,branch_id,booking_id,resource_id,capacity_units) VALUES(?,?,?,?,?,?)',
+                [$context->tenantId,$context->productId,$context->branchId,$id,$resource['id'],$resource['units']]
+            );
+            Database::run('INSERT INTO booking_events(tenant_id,product_id,booking_id,from_status,to_status,reason,actor_user_id) VALUES(?,?,?,NULL,?,?,?)',[$context->tenantId,$context->productId,$id,$status,'created',$context->userId]);
+            $this->audit($context,'booking.created',$id,['resource_count'=>count($resources),'starts_at'=>$start,'ends_at'=>$end]);
+            $pdo->commit();return $id;
+        }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+    }
+
+    public function transitionBooking(TenantContext $context,int $bookingId,string $next,string $reason=''): void
+    {
+        $this->authorize($context,'bookings.manage');
+        $allowed=['pending'=>['confirmed','canceled'],'confirmed'=>['canceled','no_show','completed'],'canceled'=>[],'no_show'=>[],'completed'=>[]];
+        $pdo=Database::pdo();$pdo->beginTransaction();
+        try{
+            $booking=Database::one('SELECT id,status FROM bookings WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? FOR UPDATE',[$bookingId,$context->tenantId,$context->productId,$context->branchId]);
+            if(!$booking)throw new \DomainException('Booking not found in current scope.');
+            $from=(string)$booking['status'];
+            if(!in_array($next,$allowed[$from]??[],true))throw new \DomainException('Invalid booking state transition.');
+            Database::run('UPDATE bookings SET status=? WHERE id=?',[$next,$bookingId]);
+            Database::run('INSERT INTO booking_events(tenant_id,product_id,booking_id,from_status,to_status,reason,actor_user_id) VALUES(?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$bookingId,$from,$next,mb_substr(trim($reason),0,255),$context->userId]);
+            $this->audit($context,'booking.'.$next,$bookingId,['from'=>$from,'to'=>$next]);
+            $pdo->commit();
+        }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+    }
+
+    public function bookings(TenantContext $context,string $from,string $to,int $limit=50): array
+    {
+        $this->authorize($context,'bookings.view');[$start,$end]=$this->range($from,$to);$limit=max(1,min(100,$limit));
+        return Database::all('SELECT b.id,b.code,b.title,b.starts_at,b.ends_at,b.status,GROUP_CONCAT(r.name ORDER BY r.name SEPARATOR \, \') AS resources FROM bookings b LEFT JOIN booking_resources br ON br.booking_id=b.id AND br.tenant_id=b.tenant_id AND br.product_id=b.product_id LEFT JOIN resources r ON r.id=br.resource_id WHERE b.tenant_id=? AND b.product_id=? AND b.branch_id=? AND b.starts_at<? AND b.ends_at>? GROUP BY b.id ORDER BY b.starts_at,b.id LIMIT '.$limit,[$context->tenantId,$context->productId,$context->branchId,$end,$start]);
+    }
+
+    private function checkAvailability(TenantContext $context,array $resource,string $start,string $end,int $units): array
+    {
+        if($resource['status']!=='active'||$units>(int)$resource['capacity_units'])return ['available'=>false,'capacity'=>(int)$resource['capacity_units'],'allocated'=>0,'requested'=>$units];
+        if($resource['availability_mode']==='scheduled'){
+            if(substr($start,0,10)!==substr($end,0,10))return ['available'=>false,'capacity'=>(int)$resource['capacity_units'],'allocated'=>0,'requested'=>$units];
+            $weekday=(int)(new \DateTimeImmutable($start))->format('N');
+            $rule=(int)Database::scalar('SELECT COUNT(*) FROM resource_availability_rules WHERE resource_id=? AND tenant_id=? AND product_id=? AND weekday=? AND is_active=1 AND opens_at<=TIME(?) AND closes_at>=TIME(?)',[(int)$resource['id'],$context->tenantId,$context->productId,$weekday,$start,$end]);
+            if($rule===0)return ['available'=>false,'capacity'=>(int)$resource['capacity_units'],'allocated'=>0,'requested'=>$units];
+        }
+        $blocked=(int)Database::scalar('SELECT COUNT(*) FROM resource_blackouts WHERE resource_id=? AND tenant_id=? AND product_id=? AND starts_at<? AND ends_at>? ',[(int)$resource['id'],$context->tenantId,$context->productId,$end,$start]);
+        $allocated=(int)Database::scalar(
+            "SELECT COALESCE(SUM(br.capacity_units),0) FROM booking_resources br JOIN bookings b ON b.id=br.booking_id AND b.tenant_id=br.tenant_id AND b.product_id=br.product_id
+             WHERE br.resource_id=? AND br.tenant_id=? AND br.product_id=? AND b.status IN ('pending','confirmed') AND b.starts_at<? AND b.ends_at>?",
+            [(int)$resource['id'],$context->tenantId,$context->productId,$end,$start]
+        );
+        return ['available'=>$blocked===0&&$allocated+$units<=(int)$resource['capacity_units'],'capacity'=>(int)$resource['capacity_units'],'allocated'=>$allocated,'requested'=>$units];
+    }
+
+    private function resource(TenantContext $context,int $id,bool $lock): array
+    {
+        $sql='SELECT id,branch_id,resource_type,code,name,capacity_units,availability_mode,status FROM resources WHERE id=? AND tenant_id=? AND product_id=? AND branch_id IN (0,?)';
+        if($lock)$sql.=' FOR UPDATE';
+        $row=Database::one($sql,[$id,$context->tenantId,$context->productId,$context->branchId]);
+        if(!$row)throw new \DomainException('Resource not found in current tenant, product and branch.');
+        return $row;
+    }
+    private function range(string $from,string $to): array
+    {
+        foreach([$from,$to] as $value)if(!preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/',$value))throw new \InvalidArgumentException('Booking timestamps must use YYYY-MM-DD HH:MM:SS business-local format.');
+        try{$a=new \DateTimeImmutable($from);$b=new \DateTimeImmutable($to);}catch(\Throwable){throw new \InvalidArgumentException('Invalid booking date range.');}
+        if($b<=$a||$b->getTimestamp()-$a->getTimestamp()>366*86400)throw new \InvalidArgumentException('Booking range must be positive and no longer than one year.');
+        return [$a->format('Y-m-d H:i:s'),$b->format('Y-m-d H:i:s')];
+    }
+    private function audit(TenantContext $context,string $event,int $id,array $payload): void
+    {
+        Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,$event,'booking',$id,json_encode($payload,JSON_THROW_ON_ERROR)]);
+    }
+    private function authorize(TenantContext $context,string $permission): void {(new ModuleAccessService())->requirePermission($context,'resource-booking-engine',$permission);}
+}
