@@ -257,7 +257,7 @@
 
 ### شواهد CI روی کد
 
-<text>HEAD تأییدشده در زمان این گزارش: `a7b0975c3b05d8858e71dc3b08ddc201c4b4a7d5`</text>
+HEAD کد تأییدشده در زمان این گزارش: `a7b0975c3b05d8858e71dc3b08ddc201c4b4a7d5` (پس از آن فقط مستندات تغییر کرده‌اند).
 
 - PHP syntax و SaaS Core smoke tests: موفق — [Run #46984246425](https://github.com/amir-jafari888/digital-menu/actions/runs/46984246425)
 - Phase 4 integration: موفق — [Run #46984246418](https://github.com/amir-jafari888/digital-menu/actions/runs/46984246418)
