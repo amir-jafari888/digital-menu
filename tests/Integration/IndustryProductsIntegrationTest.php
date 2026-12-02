@@ -209,6 +209,19 @@ phase4Assert(abs($stockAfterPurchase-9.0)<0.001,'Receiving a purchase receipt mu
 phase4Expect(DomainException::class,static function()use($inventoryEngine,$contexts,$purchaseId):void{
     $inventoryEngine->receivePurchaseReceipt($contexts['restaurant'],$purchaseId);
 },'A purchase receipt cannot be received twice.');
+$expiringReservationId=$inventoryEngine->reserve($contexts['restaurant'],(int)$mainWarehouses[0]['id'],'test_order',9010,'reservation-expire-0001',[
+    ['item_id'=>$itemId,'quantity'=>'2.000'],
+],(new DateTimeImmutable('+1 hour'))->format('Y-m-d H:i:s'));
+Database::run('UPDATE inventory_reservations SET expires_at=DATE_SUB(NOW(),INTERVAL 1 MINUTE) WHERE id=?',[$expiringReservationId]);
+phase4Assert($inventoryEngine->expireDueReservations($contexts['restaurant'],50)===1,'Expired reservations must be swept exactly once.');
+$expiredReservation=Database::one('SELECT status FROM inventory_reservations WHERE id=?',[$expiringReservationId]);
+$afterExpiry=(float)Database::scalar('SELECT reserved_quantity FROM inventory_items WHERE id=?',[$itemId]);
+phase4Assert(($expiredReservation['status']??'')==='expired'&&abs($afterExpiry)<0.001,'Expiring a reservation must release its reserved stock projection.');
+phase4Expect(DomainException::class,static function()use($inventoryEngine,$contexts,$mainWarehouses,$itemId):void{
+    $inventoryEngine->reserve($contexts['restaurant'],(int)$mainWarehouses[0]['id'],'test_order',9010,'reservation-expire-0001',[
+        ['item_id'=>$itemId,'quantity'=>'2.000'],
+    ]);
+},'An expired reservation idempotency key must not create a new reservation.');
 
 $customerEngine=new CustomerCRMService();
 $customerId=$customerEngine->create($contexts['salon'],['display_name'=>'CRM Test Customer','phone'=>'09120000001','email'=>'crm@example.test']);
