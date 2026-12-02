@@ -5,8 +5,12 @@ use App\Core\Database;
 use App\Core\TenantContext;
 final class EntitlementService {
     public function value(TenantContext $c,string $feature): mixed {
-        $row=Database::one("SELECT se.value_json FROM subscriptions s JOIN subscription_entitlements se ON se.subscription_id=s.id WHERE s.tenant_id=? AND s.status IN ('trial','active') AND s.starts_at<=CURDATE() AND s.ends_at>=CURDATE() AND se.feature_key=? ORDER BY s.id DESC LIMIT 1",[$c->tenantId,$feature]);
-        if (!$row) $row=Database::one("SELECT pe.value_json FROM subscriptions s JOIN plan_entitlements pe ON pe.plan_id=s.plan_id WHERE s.tenant_id=? AND s.status IN ('trial','active') AND s.starts_at<=CURDATE() AND s.ends_at>=CURDATE() AND pe.feature_key=? ORDER BY s.id DESC LIMIT 1",[$c->tenantId,$feature]);
+        $subscription=Database::one("SELECT s.id,s.plan_id FROM subscriptions s WHERE s.tenant_id=? AND s.status IN ('trial','active') AND s.starts_at<=CURDATE() AND s.ends_at>=CURDATE() ORDER BY s.id DESC LIMIT 1",[$c->tenantId]);
+        if (!$subscription) return null;
+        $snapshotted=(int)Database::scalar('SELECT COUNT(*) FROM subscription_entitlement_snapshots WHERE subscription_id=?',[(int)$subscription['id']])>0;
+        $row=$snapshotted
+            ? Database::one('SELECT value_json FROM subscription_entitlements WHERE subscription_id=? AND feature_key=?',[(int)$subscription['id'],$feature])
+            : Database::one('SELECT value_json FROM plan_entitlements WHERE plan_id=? AND feature_key=?',[(int)$subscription['plan_id'],$feature]);
         return $row ? json_decode((string)$row['value_json'],true,512,JSON_THROW_ON_ERROR) : null;
     }
     public function allows(TenantContext $c,string $feature): bool { return $this->value($c,$feature)===true; }
