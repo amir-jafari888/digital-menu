@@ -10,6 +10,7 @@ use App\Services\EducationService;
 use App\Services\HospitalityService;
 use App\Services\InventoryService;
 use App\Services\InventoryEngineService;
+use App\Services\ResourceBookingService;
 use App\Services\PlanService;
 use App\Services\RegistryService;
 use App\Services\RestaurantService;
@@ -45,6 +46,9 @@ foreach(['inventory-ledger','restaurant-operations','cafe-operations','salon-ope
     phase4Assert($moduleIds[$slug]>0,'Missing phase-four module: '.$slug);
 }
 $registry->setStatus('modules',$moduleIds['inventory-ledger'],'published');
+$resourceModuleId=(int)Database::scalar("SELECT id FROM modules WHERE slug='resource-booking-engine'");
+phase4Assert($resourceModuleId>0,'Shared resource-booking module seed is missing.');
+$registry->setStatus('modules',$resourceModuleId,'published');
 foreach(['restaurant-operations','cafe-operations','salon-operations','education-operations'] as $slug){
     $registry->setStatus('modules',$moduleIds[$slug],'published');
 }
@@ -145,6 +149,42 @@ phase4Assert(abs($sourceAfterTransfer-4.0)<0.001&&abs($destinationAfterTransfer-
 phase4Expect(DomainException::class,static function()use($inventoryEngine,$branchContext,$transferId):void{
     $inventoryEngine->receiveTransfer($branchContext,$transferId);
 },'A transfer cannot be received twice.');
+
+$resourceEngine=new ResourceBookingService();
+$resourceId=$resourceEngine->createResource($contexts['salon'],[
+    'resource_type'=>'treatment-room','code'=>'ROOM-01','name'=>'Treatment Room 01','capacity_units'=>1
+]);
+$bookingStart=(new DateTimeImmutable('+3 days'))->setTime(11,0,0);
+$bookingEnd=$bookingStart->modify('+60 minutes');
+$availability=$resourceEngine->availability($contexts['salon'],$resourceId,$bookingStart->format('Y-m-d H:i:s'),$bookingEnd->format('Y-m-d H:i:s'));
+phase4Assert($availability['available']===true,'An unallocated active resource must be available.');
+$bookingInput=[
+    'code'=>'P4-BOOKING-001','title'=>'Resource booking',
+    'starts_at'=>$bookingStart->format('Y-m-d H:i:s'),'ends_at'=>$bookingEnd->format('Y-m-d H:i:s'),
+    'idempotency_key'=>'booking-key-0001','resources'=>[['resource_id'=>$resourceId,'capacity_units'=>1]],
+];
+$bookingId=$resourceEngine->createBooking($contexts['salon'],$bookingInput);
+phase4Assert($bookingId===$resourceEngine->createBooking($contexts['salon'],$bookingInput),'Booking creation must be idempotent for the same payload.');
+$conflictingBooking=$bookingInput;
+$conflictingBooking['code']='P4-BOOKING-002';
+$conflictingBooking['idempotency_key']='booking-key-0002';
+phase4Expect(DomainException::class,static function()use($resourceEngine,$contexts,$conflictingBooking):void{
+    $resourceEngine->createBooking($contexts['salon'],$conflictingBooking);
+},'Exclusive resources must reject overlapping bookings.');
+$resourceEngine->transitionBooking($contexts['salon'],$bookingId,'canceled','test cancellation');
+$secondBookingId=$resourceEngine->createBooking($contexts['salon'],$conflictingBooking);
+phase4Assert($secondBookingId>0,'Canceled bookings must release resource capacity.');
+$scheduledResourceId=$resourceEngine->createResource($contexts['salon'],[
+    'resource_type'=>'staff-calendar','code'=>'STAFF-CALENDAR-01','name'=>'Scheduled staff calendar','capacity_units'=>1,'availability_mode'=>'scheduled'
+]);
+$weekday=(int)$bookingStart->format('N');
+$resourceEngine->addAvailabilityRule($contexts['salon'],$scheduledResourceId,$weekday,'10:00:00','13:00:00');
+$insideSchedule=$resourceEngine->availability($contexts['salon'],$scheduledResourceId,$bookingStart->format('Y-m-d 11:00:00'),$bookingStart->format('Y-m-d 12:00:00'));
+$outsideSchedule=$resourceEngine->availability($contexts['salon'],$scheduledResourceId,$bookingStart->format('Y-m-d 14:00:00'),$bookingStart->format('Y-m-d 15:00:00'));
+phase4Assert($insideSchedule['available']===true&&!$outsideSchedule['available'],'Scheduled resources must enforce configured weekly availability.');
+phase4Expect(DomainException::class,static function()use($resourceEngine,$otherContext,$resourceId,$bookingStart,$bookingEnd):void{
+    $resourceEngine->availability($otherContext,$resourceId,$bookingStart->format('Y-m-d H:i:s'),$bookingEnd->format('Y-m-d H:i:s'));
+},'Resource identifiers must not cross tenant boundaries.');
 
 $restaurant=new RestaurantService();
 $mainTableId=$restaurant->createTable($contexts['restaurant'],'Table 01');
