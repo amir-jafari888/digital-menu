@@ -476,6 +476,9 @@ final class RegistryService
                 throw new \DomainException('An industry with published products cannot be moved out of published state.');
             }
         }
+        if ($entity === 'modules' && $status === 'published') {
+            $this->assertModulePublishable($id);
+        }
         if ($entity === 'products' && $status === 'published') {
             $composition = $this->validateProductComposition($id);
             if (!$composition['valid']) {
@@ -841,6 +844,80 @@ final class RegistryService
         $manifest['data'] = $data;
 
         return $manifest;
+    }
+
+    /**
+     * A module cannot be published until its complete required dependency
+     * graph is acyclic, Core-compatible, version-compatible and published.
+     */
+    private function assertModulePublishable(int $moduleId): void
+    {
+        $visiting = [];
+        $visited = [];
+        $visit = function (int $currentId, bool $root = false) use (&$visit, &$visiting, &$visited): void {
+            if (isset($visiting[$currentId])) {
+                throw new \DomainException('Circular required module dependency detected.');
+            }
+            if (isset($visited[$currentId])) {
+                return;
+            }
+
+            $module = Database::one(
+                'SELECT id,slug,version,status,manifest_json FROM modules WHERE id=?',
+                [$currentId]
+            );
+            if (!$module) {
+                throw new \DomainException('Required module dependency does not exist.');
+            }
+            $manifest = json_decode((string) $module['manifest_json'], true, 512, JSON_THROW_ON_ERROR);
+            if (!$this->versionSatisfies(self::CORE_VERSION, (string) ($manifest['core_constraint'] ?? '*'))) {
+                throw new \DomainException('Module is incompatible with the current SaaS Core version: ' . $module['slug']);
+            }
+
+            $versionId = (int) Database::scalar(
+                'SELECT id FROM module_versions WHERE module_id=? AND version=?',
+                [$currentId, (string) $module['version']]
+            );
+            if ($versionId < 1) {
+                throw new \DomainException('Module version snapshot is missing: ' . $module['slug']);
+            }
+
+            $visiting[$currentId] = true;
+            foreach (Database::all(
+                "SELECT dependency_module_id,version_constraint
+                 FROM module_dependencies
+                 WHERE module_version_id=? AND dependency_type='required'",
+                [$versionId]
+            ) as $dependency) {
+                $dependencyId = (int) $dependency['dependency_module_id'];
+                $dependencyModule = Database::one(
+                    'SELECT slug,version,status FROM modules WHERE id=?',
+                    [$dependencyId]
+                );
+                if (!$dependencyModule) {
+                    throw new \DomainException('Required module dependency does not exist.');
+                }
+                if (!$this->versionSatisfies(
+                    (string) $dependencyModule['version'],
+                    (string) $dependency['version_constraint']
+                )) {
+                    throw new \DomainException('Required module dependency version is incompatible: ' . $dependencyModule['slug']);
+                }
+
+                $visit($dependencyId);
+                if ($dependencyModule['status'] !== 'published') {
+                    throw new \DomainException('Required module dependency must be published first: ' . $dependencyModule['slug']);
+                }
+            }
+            unset($visiting[$currentId]);
+            $visited[$currentId] = true;
+
+            if (!$root && $module['status'] !== 'published') {
+                throw new \DomainException('Required module dependency must be published first: ' . $module['slug']);
+            }
+        };
+
+        $visit($moduleId, true);
     }
 
     private function assertModuleNotUsedByPublishedProducts(int $moduleId): void
