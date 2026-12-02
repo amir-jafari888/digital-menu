@@ -4,7 +4,7 @@ namespace App\Services;
 use App\Core\Database;
 final class RoleService {
     public function create(int $tenantId,string $slug,string $name,array $permissionSlugs):int {
-        if($tenantId<1||!preg_match('/^[a-z][a-z0-9_.-]{1,78}$/',$slug)||trim($name)==='')throw new \InvalidArgumentException('Invalid role.');
+        if($tenantId<1||$slug==='platform_admin'||!preg_match('/^[a-z][a-z0-9_.-]{1,78}$/',$slug)||trim($name)==='')throw new \InvalidArgumentException('Invalid role.');
         $permissions=$this->resolvePermissions($permissionSlugs);
         $pdo=Database::pdo();$pdo->beginTransaction();
         try{$id=Database::insert('INSERT INTO roles(tenant_id,slug,name,is_system) VALUES(?,?,?,0)',[$tenantId,$slug,$name]);foreach($permissions as $permissionId)Database::run('INSERT INTO role_permissions(role_id,permission_id) VALUES(?,?)',[$id,$permissionId]);$pdo->commit();return $id;}
