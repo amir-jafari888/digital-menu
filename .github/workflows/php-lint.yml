@@ -127,23 +127,6 @@ jobs:
           test "$(query "SELECT COUNT(*) FROM photography_projects")" -eq 0
           test "$(query "SELECT COUNT(*) FROM event_bookings")" -eq 0
           test "$(query "SELECT COUNT(*) FROM service_work_orders")" -eq 0
-          test "$(query "SELECT COUNT(*) FROM gym_memberships")" -eq 0
-          test "$(query "SELECT COUNT(*) FROM apparel_variants")" -eq 0
-          test "$(query "SELECT COUNT(*) FROM real_estate_listings")" -eq 0
-          test "$(query "SELECT COUNT(*) FROM travel_bookings")" -eq 0
-          test "$(query "SELECT COUNT(*) FROM hotel_reservations")" -eq 0
-          test "$(query "SELECT COUNT(*) FROM auto_repair_work_orders")" -eq 0
-          test "$(query "SELECT COUNT(*) FROM car_wash_queue")" -eq 0
-          test "$(query "SELECT COUNT(*) FROM petshop_catalog_items")" -eq 0
-          test "$(query "SELECT COUNT(*) FROM clinic_appointments")" -eq 0
-          test "$(query "SELECT COUNT(*) FROM veterinary_appointments")" -eq 0
-          test "$(query "SELECT COUNT(*) FROM bakery_custom_orders")" -eq 0
-          test "$(query "SELECT COUNT(*) FROM florist_orders")" -eq 0
-          test "$(query "SELECT COUNT(*) FROM laundry_orders")" -eq 0
-          test "$(query "SELECT COUNT(*) FROM cleaning_requests")" -eq 0
-          test "$(query "SELECT COUNT(*) FROM photography_projects")" -eq 0
-          test "$(query "SELECT COUNT(*) FROM event_bookings")" -eq 0
-          test "$(query "SELECT COUNT(*) FROM service_work_orders")" -eq 0
           test "$(query "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='digital_menu' AND table_name='orders' AND column_name='branch_id'")" -eq 1
           test "$(query "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='digital_menu' AND table_name='dining_tables' AND column_name='branch_id'")" -eq 1
           test "$(query "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='digital_menu' AND table_name='salon_commissions' AND column_name='branch_id'")" -eq 1
