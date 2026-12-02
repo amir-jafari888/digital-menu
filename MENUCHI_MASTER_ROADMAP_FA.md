@@ -609,3 +609,17 @@ Baseline فنی مرحله اول در شاخه `phase-4/industry-products` مس
 - Dashboard UI و صفحات نهایی به‌علت Skip بودن فاز دو در این PR ساخته نمی‌شوند.
 - CI اختصاصی فاز چهار برای PHP 8.1، MySQL 8 و MariaDB 10.11 تعریف شده است؛ نتیجه نهایی CI و بازبینی کد هنوز شرط پذیرش است.
 - هیچ Migration روی دیتابیس واقعی اجرا نشده و PR بدون اجازه مالک محصول Merge نمی‌شود.
+
+
+### خروجی مرحله 4.2 فاز چهار — Shared Engines
+
+مرحله 4.2 در وضعیت **In Progress** است. Migrationهای افزایشی 005 تا 011 و سرویس‌های مشترک زیر به شاخه فاز چهار اضافه شده‌اند:
+- Inventory: انبار، رزرو، انتقال، خرید، تبدیل واحد، idempotency و reconciliation اولیه.
+- Resource/Booking: منابع، availability، ظرفیت، رزرو چندمنبعی و lifecycle.
+- Customer/CRM: پروفایل Product/Branch-scoped و consent.
+- Staff/Workforce: Membership، مهارت، شیفت، مرخصی و assignment.
+- Notification: template، outbox، consent gate و retry.
+- Workflow/Reporting: history، domain-event outbox و operational summary.
+- Secure Document: private storage contract، versioning، authorization و audit.
+
+جزئیات پیاده‌سازی، APIها، محدودیت‌ها و موارد مسدودشده در `docs/phase-4-shared-engines-implementation-fa.md` است. این خروجی به معنی تکمیل end-to-end همه ۲۱ SaaS نیست؛ اتصال عمودی، تست هم‌زمانی، providerها، private storage configuration و policyهای مالی/retention همچنان بازند. Dashboard Engine همچنان Skip می‌ماند.
