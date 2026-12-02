@@ -49,6 +49,16 @@ final class InventoryProductionService
         return Database::all('SELECT r.id,r.recipe_code,r.recipe_name,r.output_item_id,o.sku AS output_sku,o.name AS output_name,r.output_quantity,r.is_active,r.created_at FROM inventory_production_recipes r JOIN inventory_items o ON o.id=r.output_item_id AND o.tenant_id=r.tenant_id AND o.product_id=r.product_id AND o.branch_id=r.branch_id WHERE r.tenant_id=? AND r.product_id=? AND r.branch_id=? ORDER BY r.recipe_name,r.id LIMIT '.$limit,[$context->tenantId,$context->productId,$context->branchId]);
     }
 
+
+    public function batch(TenantContext $context,int $batchId): array
+    {
+        $this->authorize($context);
+        $batch=Database::one('SELECT id,recipe_id,batch_code,batch_quantity,created_by,created_at FROM inventory_production_batches WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$batchId,$context->tenantId,$context->productId,$context->branchId]);
+        if(!$batch)throw new DomainException('Production batch not found in current scope.');
+        $batch['lines']=Database::all('SELECT l.inventory_item_id,i.sku,i.name AS item_name,l.movement_type,l.quantity,l.unit_cost FROM inventory_production_batch_lines l JOIN inventory_items i ON i.id=l.inventory_item_id AND i.tenant_id=l.tenant_id AND i.product_id=l.product_id AND i.branch_id=l.branch_id WHERE l.batch_id=? AND l.tenant_id=? AND l.product_id=? AND l.branch_id=? ORDER BY l.id',[$batchId,$context->tenantId,$context->productId,$context->branchId]);
+        return $batch;
+    }
+
     public function produce(TenantContext $context,int $recipeId,mixed $batchQuantity,string $batchCode,string $idempotencyKey): array
     {
         $this->authorize($context);$batches=$this->decimal($batchQuantity);$batchCode=strtoupper(trim($batchCode));$idempotencyKey=trim($idempotencyKey);
@@ -82,11 +92,13 @@ final class InventoryProductionService
                 $qty=number_format($required,3,'.','');$item=$locked[$itemId];
                 Database::run('UPDATE inventory_items SET quantity_on_hand=quantity_on_hand-? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND quantity_on_hand-reserved_quantity>=?',[$qty,$itemId,$context->tenantId,$context->productId,$context->branchId,$qty]);
                 Database::run('INSERT INTO inventory_movements(tenant_id,product_id,branch_id,item_id,movement_type,quantity_delta,unit_cost,reference_type,reference_id,note,actor_user_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,$itemId,'consumption','-'.$qty,$item['unit_cost'],'production_batch',$batchId,'Production '.$batchCode.' component consumption',$context->userId]);
+                Database::run('INSERT INTO inventory_production_batch_lines(tenant_id,product_id,branch_id,batch_id,inventory_item_id,movement_type,quantity,unit_cost) VALUES(?,?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,$batchId,$itemId,'consumption',$qty,$item['unit_cost']]);
                 (new InventoryService())->refreshIndustryProjection($context,(int)$itemId,number_format((float)$item['quantity_on_hand']-(float)$qty,3,'.',''));
             }
             $outputQuantity=number_format((float)$recipe['output_quantity']*(float)$batches,3,'.','');$output=$locked[$outputId];
             Database::run('UPDATE inventory_items SET quantity_on_hand=quantity_on_hand+? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$outputQuantity,$outputId,$context->tenantId,$context->productId,$context->branchId]);
             Database::run('INSERT INTO inventory_movements(tenant_id,product_id,branch_id,item_id,movement_type,quantity_delta,unit_cost,reference_type,reference_id,note,actor_user_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,$outputId,'production',$outputQuantity,$output['unit_cost'],'production_batch',$batchId,'Production '.$batchCode.' finished output',$context->userId]);
+            Database::run('INSERT INTO inventory_production_batch_lines(tenant_id,product_id,branch_id,batch_id,inventory_item_id,movement_type,quantity,unit_cost) VALUES(?,?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,$batchId,$outputId,'production',$outputQuantity,$output['unit_cost']]);
             (new InventoryService())->refreshIndustryProjection($context,$outputId,number_format((float)$output['quantity_on_hand']+(float)$outputQuantity,3,'.',''));
             Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'inventory.production.completed','inventory_production_batch',$batchId,json_encode(['recipe_id'=>$recipeId,'batch_code'=>$batchCode,'batch_quantity'=>$batches,'output_item_id'=>$outputId,'output_quantity'=>$outputQuantity,'component_count'=>count($quantities)],JSON_THROW_ON_ERROR)]);
             $pdo->commit();return ['batch_id'=>$batchId,'idempotent_replay'=>false,'output_item_id'=>$outputId,'output_quantity'=>$outputQuantity,'components_consumed'=>count($quantities)];
