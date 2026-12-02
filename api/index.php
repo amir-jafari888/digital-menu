@@ -160,6 +160,39 @@ $router->post('/auth/tenant-context', static function (): void {
     Response::ok(['user' => public_user(), 'active_tenant_id' => Auth::tenantId(), 'csrf_token' => Csrf::token()]);
 });
 
+$router->get('/catalog/industries', static function (): void {
+    Response::ok(['industries' => (new CatalogService())->industries(true)]);
+});
+$router->get('/catalog/products', static function (): void {
+    $industry = Request::query('industry');
+    Response::ok(['products' => (new CatalogService())->products($industry !== '' ? $industry : null, true)]);
+});
+$router->get('/catalog/plans', static function (): void {
+    $product = Request::query('product');
+    if ($product === '') Response::error('شناسه محصول الزامی است.', 422);
+    Response::ok(['plans' => (new CatalogService())->plans($product, true)]);
+});
+$router->post('/tenants', static function (): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.', 401);
+    Csrf::assert();
+    if (Auth::isSuperAdmin()) Response::error('مدیر پلتفرم از مسیر مدیریت پلتفرم کسب‌وکار ایجاد می‌کند.', 403);
+    $name = Request::string('name');
+    $slug = Request::string('slug');
+    $industry = Request::string('industry_slug');
+    if ($name === '' || $slug === '' || $industry === '') Response::error('نام، شناسه و صنف الزامی است.', 422);
+    try {
+        $tenantId = (new TenantService())->create(Auth::id(), $name, $slug, $industry);
+        Auth::selectTenant($tenantId);
+    } catch (InvalidArgumentException $e) {
+        Response::error($e->getMessage(), 422);
+    } catch (DomainException $e) {
+        Response::error($e->getMessage(), 422);
+    } catch (PDOException $e) {
+        Response::error('شناسه کسب‌وکار تکراری است یا ایجاد آن با محدودیت داده مواجه شد.', 409);
+    }
+    Response::ok(['user' => public_user(), 'tenant' => Auth::currentTenant(), 'csrf_token' => Csrf::token()], 201);
+});
+
 $router->post('/auth/tenant-context/clear', static function (): void {
     if (!Auth::check()) Response::error('وارد نشده‌ای.', 401);
     Csrf::assert();

@@ -70,7 +70,7 @@ final class Auth
             try {
                 $hasOtherActiveMembership = (int) Database::scalar(
                     "SELECT COUNT(*) FROM tenant_memberships tm JOIN tenants t ON t.id = tm.tenant_id
-                     WHERE tm.user_id = ? AND tm.status = 'active' AND t.status = 'active'",
+                     WHERE tm.user_id = ? AND tm.status = 'active' AND t.status IN ('pending','active')",
                     [$id]
                 ) > 0;
             } catch (\\Throwable) {
@@ -133,7 +133,7 @@ final class Auth
         $membership = Database::one(
             "SELECT tm.id AS membership_id, t.id AS tenant_id, t.name, t.slug
              FROM tenant_memberships tm JOIN tenants t ON t.id = tm.tenant_id
-             WHERE tm.user_id = ? AND tm.tenant_id = ? AND tm.status = 'active' AND t.status = 'active' LIMIT 1",
+             WHERE tm.user_id = ? AND tm.tenant_id = ? AND tm.status = 'active' AND t.status IN ('pending','active') LIMIT 1",
             [self::id(), $tenantId]
         );
         if ($membership === null) throw new \\DomainException('You are not an active member of this tenant.');
