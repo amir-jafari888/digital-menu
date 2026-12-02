@@ -356,6 +356,9 @@ $staffEngine->addSkill($contexts['salon'],$staffId,'hair.styling',4);
 $staffStart=(new DateTimeImmutable('+4 days'))->setTime(10,0,0);
 $staffEnd=$staffStart->modify('+60 minutes');
 $staffEngine->addShift($contexts['salon'],$staffId,(int)$staffStart->format('N'),'09:00:00','17:00:00');
+
+phase4Expect(DomainException::class,static function()use($staffEngine,$contexts,$staffId,$staffStart):void{$staffEngine->addShift($contexts['salon'],$staffId,(int)$staffStart->format('N'),'16:00:00','18:00:00');},'Overlapping recurring shifts for the same staff member must be rejected.');
+
 phase4Expect(InvalidArgumentException::class,static function()use($staffEngine,$contexts,$staffId):void{$staffEngine->addShift($contexts['salon'],$staffId,1,'22:00:00','06:00:00');},'Overnight staff shifts must be rejected until timezone and DST policy is approved.');
 $assignmentId=$staffEngine->assign($contexts['salon'],$staffId,'salon_appointment',88001,'P4-STAFF-ASSIGN-001','staff-assign-key-0001','Stylist appointment',$staffStart->format('Y-m-d H:i:s'),$staffEnd->format('Y-m-d H:i:s'));
 phase4Assert($assignmentId>0,'Staff assignment must create an availability-backed booking.');
