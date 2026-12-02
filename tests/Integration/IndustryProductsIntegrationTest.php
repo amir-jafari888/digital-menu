@@ -179,6 +179,11 @@ $productionRecipeId=$production->saveRecipe($contexts['restaurant'],['code'=>'RO
 $productionResult=$production->produce($contexts['restaurant'],$productionRecipeId,'2.000','BATCH-ROAST-001','production-batch-0001');
 phase4Assert(($productionResult['idempotent_replay']??true)===false&&abs((float)$inventory->items($contexts['restaurant'])[0]['quantity_on_hand']-5.0)<0.001,'Production batch must consume component inventory atomically.');
 $productionOutput=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=0',[$outputItemId,$tenantIds['restaurant'],$productIds['restaurant']]);
+
+$productionBatch=$production->batch($contexts['restaurant'],(int)$productionResult['batch_id']);
+phase4Assert(count($productionBatch['lines'])===2&&count(array_filter($productionBatch['lines'],static fn(array $line):bool=>$line['movement_type']==='consumption'))===1,'Production batch must preserve an immutable component/output snapshot.');
+phase4Assert($inventory->reconcileItem($contexts['restaurant'],$itemId)['balanced']===true&&$inventory->reconcileItem($contexts['restaurant'],$outputItemId)['balanced']===true,'Production ledger entries must reconcile for inputs and finished goods.');
+
 phase4Assert(abs($productionOutput-2.0)<0.001,'Production batch must add finished output stock.');
 $productionReplay=$production->produce($contexts['restaurant'],$productionRecipeId,'2.000','BATCH-ROAST-001','production-batch-0001');
 phase4Assert(($productionReplay['idempotent_replay']??false)===true&&abs((float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$outputItemId])-2.0)<0.001,'Production batch idempotency must prevent duplicate component consumption and output.');
