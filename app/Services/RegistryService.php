@@ -498,7 +498,7 @@ final class RegistryService
     public function validateProductComposition(int $productId): array
     {
         $product = Database::one(
-            'SELECT p.id,p.slug,p.status,i.id AS industry_id,i.slug AS industry_slug
+            'SELECT p.id,p.slug,p.status,i.id AS industry_id,i.slug AS industry_slug,i.status AS industry_status
              FROM saas_products p JOIN industries i ON i.id=p.industry_id WHERE p.id=?',
             [$productId]
         );
