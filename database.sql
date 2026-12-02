@@ -543,6 +543,10 @@ INSERT IGNORE INTO tenant_memberships(tenant_id,user_id,status,joined_at) SELECT
 INSERT IGNORE INTO membership_roles(membership_id,role_id) SELECT tm.id,r.id FROM tenant_memberships tm JOIN users u ON u.id=tm.user_id JOIN roles r ON r.tenant_id IS NULL AND r.slug=CASE u.role WHEN 'owner' THEN 'owner' WHEN 'staff' THEN 'staff' ELSE 'owner' END;
 
 
+ALTER TABLE tenants ADD CONSTRAINT fk_tenants_industry FOREIGN KEY (industry_id) REFERENCES industries(id) ON DELETE SET NULL;
+ALTER TABLE plans ADD CONSTRAINT fk_plans_product FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE SET NULL;
+ALTER TABLE subscriptions ADD CONSTRAINT fk_subscriptions_product FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE SET NULL;
+
 -- ============================================================================
 --  Demo data
 -- ============================================================================
