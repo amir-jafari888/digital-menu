@@ -36,7 +36,7 @@ final class UploadedFile extends Model
         } else {
             $deleted = Database::run(
                 'DELETE FROM uploaded_files
-                 WHERE id = ? AND (tenant_id = ? OR tenant_id IS NULL)
+                 WHERE id = ? AND tenant_id = ?
                  LIMIT 1',
                 [$id, $tenantId]
             )->rowCount();
