@@ -214,6 +214,8 @@ jobs:
           test "$(query "SELECT COUNT(*) FROM inventory_operation_keys")" -eq 0
           test "$(query "SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name='inventory_items' AND index_name='uq_inventory_item_warehouse_sku'")" -eq 5
           test "$(query "SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name='inventory_items' AND index_name='uq_inventory_item_sku'")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name='inventory_warehouses' AND index_name='uq_inventory_warehouse_scope_id'")" -eq 4
+          test "$(query "SELECT COUNT(*) FROM information_schema.table_constraints WHERE constraint_schema=DATABASE() AND table_name='inventory_items' AND constraint_name='fk_inventory_items_warehouse'")" -eq 1
           test "$(query "SELECT COUNT(*) FROM resources")" -eq 0
           test "$(query "SELECT COUNT(*) FROM bookings")" -eq 0
           test "$(query "SELECT COUNT(*) FROM customer_profiles")" -eq 0
