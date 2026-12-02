@@ -45,7 +45,7 @@ final class DashboardEngine
             'schema_version' => $config['schema_version'],
             'product' => $config['product'],
             'name' => $config['name'],
-            'layout' => $config['layout'],
+            'layout' => (new LayoutEngine())->resolve($config),
             'theme' => $config['theme'],
             'navigation' => $navigation,
             'pages' => $pages,
