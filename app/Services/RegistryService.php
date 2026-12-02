@@ -558,6 +558,9 @@ final class RegistryService
             throw new \InvalidArgumentException('Module type must be shared or industry.');
         }
         $coreConstraint = $manifest['core_constraint'] ?? '*';
+        if (!is_string($coreConstraint)) {
+            throw new \InvalidArgumentException('Core constraint must be a string.');
+        }
         $this->assertConstraint($coreConstraint);
 
         $lists = ['industries', 'permissions', 'entitlements', 'routes', 'pages', 'widgets', 'events'];
@@ -569,6 +572,10 @@ final class RegistryService
             foreach ($value as $entry) {
                 if (!is_string($entry) || $entry === '' || strlen($entry) > 190) {
                     throw new \InvalidArgumentException('Invalid manifest entry in ' . $key);
+                }
+                if (in_array($key, ['routes', 'pages', 'widgets', 'events'], true)
+                    && !preg_match('/^[a-z][a-z0-9._:-]{1,189}$/', $entry)) {
+                    throw new \InvalidArgumentException('Invalid registry reference in ' . $key);
                 }
                 if (in_array($key, ['routes', 'pages', 'widgets', 'events'], true)
                     && !preg_match('/^[a-z][a-z0-9._:-]{1,189}$/', $entry)) {
@@ -603,7 +610,11 @@ final class RegistryService
             if (!is_array($dependency) || !isset($dependency['module'])) {
                 throw new \InvalidArgumentException('Invalid module dependency declaration.');
             }
-            $dependencySlug = (string) $dependency['module'];
+            if (array_diff(array_keys($dependency), ['module', 'constraint', 'type'])
+                || !is_string($dependency['module'])) {
+                throw new \InvalidArgumentException('Unsupported dependency declaration fields.');
+            }
+            $dependencySlug = $dependency['module'];
             if (!preg_match('/^[a-z][a-z0-9-]{1,98}[a-z0-9]$/', $dependencySlug)) {
                 throw new \InvalidArgumentException('Invalid dependency module identifier.');
             }
@@ -631,6 +642,9 @@ final class RegistryService
                 || !preg_match('/^[a-z][a-z0-9._-]{2,119}$/', (string) $capability['key'])) {
                 throw new \InvalidArgumentException('Invalid module capability declaration.');
             }
+            if (array_diff(array_keys($capability), ['industry', 'key', 'mode'])) {
+                throw new \InvalidArgumentException('Unsupported capability declaration fields.');
+            }
             $mode = (string) ($capability['mode'] ?? 'provides');
             if (!in_array($mode, ['provides', 'extends', 'requires'], true)) {
                 throw new \InvalidArgumentException('Invalid capability mode.');
@@ -652,6 +666,16 @@ final class RegistryService
         }
         if (isset($data['tables']) && (!is_array($data['tables']) || !array_is_list($data['tables']))) {
             throw new \InvalidArgumentException('Module data tables must be a list.');
+        }
+        foreach (['tenant_scoped', 'branch_scoped', 'sensitive'] as $flag) {
+            if (isset($data[$flag]) && !is_bool($data[$flag])) {
+                throw new \InvalidArgumentException('Module data flags must be boolean.');
+            }
+        }
+        foreach (($data['tables'] ?? []) as $table) {
+            if (!is_string($table) || !preg_match('/^[a-z][a-z0-9_]{1,63}$/', $table)) {
+                throw new \InvalidArgumentException('Invalid module-owned table name.');
+            }
         }
         foreach (['tenant_scoped', 'branch_scoped', 'sensitive'] as $flag) {
             if (isset($data[$flag]) && !is_bool($data[$flag])) {
