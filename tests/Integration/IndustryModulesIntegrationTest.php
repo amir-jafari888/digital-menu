@@ -55,6 +55,11 @@ $registry->registerModule('shared-calendar', 'Shared Calendar', '1.0.0', [
     'data' => ['tables' => ['calendar_events'], 'tenant_scoped' => true, 'branch_scoped' => true],
 ]);
 
+$registry->registerModule('salon-basic-tools', 'Salon Basic Tools', '1.0.0', [
+    'type' => 'industry',
+    'industries' => ['salon'],
+]);
+
 $registry->registerModule('salon-reports', 'Salon Reports', '1.0.0', [
     'type' => 'industry',
     'industries' => ['salon'],
@@ -103,7 +108,8 @@ phase3Expect(DomainException::class, static function () use ($registry): void {
 $salonModuleId = (int) Database::scalar("SELECT id FROM modules WHERE slug='salon-appointments'");
 $calendarModuleId = (int) Database::scalar("SELECT id FROM modules WHERE slug='shared-calendar'");
 $reportsModuleId = (int) Database::scalar("SELECT id FROM modules WHERE slug='salon-reports'");
-phase3Assert($salonModuleId > 0 && $calendarModuleId > 0 && $reportsModuleId > 0, 'Modules must be registered.');
+$basicToolsModuleId = (int) Database::scalar("SELECT id FROM modules WHERE slug='salon-basic-tools'");
+phase3Assert($salonModuleId > 0 && $calendarModuleId > 0 && $reportsModuleId > 0 && $basicToolsModuleId > 0, 'Modules must be registered.');
 phase3Assert((int) Database::scalar(
     "SELECT COUNT(*) FROM module_dependencies md JOIN module_versions mv ON mv.id=md.module_version_id
      WHERE mv.module_id=? AND md.dependency_module_id=? AND md.dependency_type='required'",
@@ -121,6 +127,7 @@ phase3Assert((int) Database::scalar(
 $registry->registerIndustryModule($salonIndustryId, $salonModuleId, 'required', true);
 $registry->attachModule($salonProductId, $salonModuleId, true, '^1.0.0', true, ['reminder_minutes' => 30]);
 $registry->attachModule($salonProductId, $reportsModuleId, false);
+$registry->attachModule($salonProductId, $basicToolsModuleId, false);
 phase3Expect(InvalidArgumentException::class, static function () use ($registry, $salonProductId, $salonModuleId): void {
     $registry->attachModule($salonProductId, $salonModuleId, true, '^1.0.0', true, ['untrusted_key' => 'ignored']);
 }, 'Unknown module settings must be rejected by the manifest schema.');
@@ -189,6 +196,7 @@ phase3Expect(DomainException::class, static function () use ($registry, $salonIn
 $registry->setStatus('modules', $calendarModuleId, 'published');
 $registry->setStatus('modules', $salonModuleId, 'published');
 $registry->setStatus('modules', $reportsModuleId, 'published');
+$registry->setStatus('modules', $basicToolsModuleId, 'published');
 Database::run(
     "INSERT IGNORE INTO features(feature_key,name,value_type) VALUES(?,'Salon Appointment Capability','boolean')",
     ['salon.appointments.capability']
@@ -243,6 +251,9 @@ phase3Expect(DomainException::class, static function () use ($access, $context):
     $access->assertEnabled($context, 'salon-appointments');
 }, 'Disabled entitlement on a transitive dependency must block module access.');
 $subscriptionService->cancel($tenantId, $subscriptionId, $ownerId);
+phase3Expect(DomainException::class, static function () use ($access, $context): void {
+    $access->assertEnabled($context, 'salon-basic-tools');
+}, 'A module without explicit feature gates must still require an active product subscription.');
 (new PlanService())->setEntitlements($planId, [
     'salon.appointments.enabled' => true,
     'calendar.enabled' => true,
