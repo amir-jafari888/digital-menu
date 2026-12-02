@@ -7,7 +7,7 @@ final class PlanService {
   if($productId<1||!preg_match('/^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/',$slug)||trim($name)===''||$monthlyPrice<0||$yearlyPrice<0)throw new \InvalidArgumentException('Invalid plan data.');
   if(!Database::scalar('SELECT id FROM saas_products WHERE id=?',[$productId]))throw new \DomainException('Product not found.');
   if($id===null)$id=Database::insert("INSERT INTO plans(product_id,slug,name,description,monthly_price,yearly_price,sort_order,is_active,status) VALUES(?,?,?,?,?,?,?,1,'development')",[$productId,$slug,$name,$description,$monthlyPrice,$yearlyPrice,$sortOrder]);
-  else {if(!Database::scalar('SELECT id FROM plans WHERE id=?',[$id]))throw new \\DomainException('Plan not found.');Database::run('UPDATE plans SET product_id=?,slug=?,name=?,description=?,monthly_price=?,yearly_price=?,sort_order=?,version=version+1 WHERE id=?',[$productId,$slug,$name,$description,$monthlyPrice,$yearlyPrice,$sortOrder,$id]);}
+  else {if(!Database::scalar('SELECT id FROM plans WHERE id=?',[$id]))throw new \DomainException('Plan not found.');Database::run('UPDATE plans SET product_id=?,slug=?,name=?,description=?,monthly_price=?,yearly_price=?,sort_order=?,version=version+1 WHERE id=?',[$productId,$slug,$name,$description,$monthlyPrice,$yearlyPrice,$sortOrder,$id]);}
   return $id;
  }
  public function setEntitlements(int $planId,array $entitlements):void {
