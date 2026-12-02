@@ -152,6 +152,9 @@ $branchWarehouses=$inventoryEngine->warehouses($branchContext);
 phase4Assert(count($mainWarehouses)===1&&count($branchWarehouses)===1,'Each branch must have its own default warehouse.');
 $secondaryWarehouseId=$inventoryEngine->createWarehouse($branchContext,['code'=>'secondary','name'=>'Secondary warehouse']);
 $secondaryItemId=$inventory->createItem($branchContext,['sku'=>'COFFEE-BEAN','name'=>'Coffee beans in secondary warehouse','unit'=>'kg','warehouse_id'=>$secondaryWarehouseId]);
+phase4Expect(DomainException::class,static function()use($inventory,$contexts,$secondaryWarehouseId):void{
+    $inventory->createItem($contexts['restaurant'],['sku'=>'CROSS-SCOPE','name'=>'Invalid cross scope','unit'=>'unit','warehouse_id'=>$secondaryWarehouseId]);
+},'An inventory item cannot be attached to another branch warehouse.');
 phase4Assert($secondaryItemId>0,'The same SKU must be allowed in a second warehouse within one branch.');
 $reservationId=$inventoryEngine->reserve($contexts['restaurant'],(int)$mainWarehouses[0]['id'],'test_order',9001,'reservation-key-0001',[
     ['item_id'=>$itemId,'quantity'=>'2.000'],
