@@ -133,7 +133,8 @@ final class HospitalityService
                  VALUES(?,?,'hospitality.kitchen.transition','kitchen_ticket',?,?)",
                 [$context->tenantId,$context->userId,$ticketId,json_encode(['product_id'=>$context->productId,'branch_id'=>$context->branchId,'from'=>$current,'to'=>$nextStatus],JSON_THROW_ON_ERROR)]
             );
-            $pdo->commit();
+                        (new WorkflowReportingService())->recordTransition($context,'kitchen_ticket',$ticketId,'status.changed',$current,$nextStatus,$note);
+$pdo->commit();
         } catch (\Throwable $error) {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
