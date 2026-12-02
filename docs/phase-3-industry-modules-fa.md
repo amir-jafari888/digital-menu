@@ -203,6 +203,7 @@ Product فقط وقتی قابل انتشار است که:
 
 - `POST /platform/modules`: ثبت/نسخه‌دهی ماژول و Manifest.
 - `POST /platform/products/{id}/modules`: اتصال ماژول به محصول، constraint نسخه، required/enabled و config.
+- `POST /platform/products/{id}/modules/{moduleId}/detach`: جداکردن ماژول optional؛ required module قابل جداکردن نیست و composition محصول منتشرشده بعد از تغییر دوباره اعتبارسنجی می‌شود.
 - `POST /platform/industries/{id}/modules`: تعریف requirement صنفی و default activation.
 - `POST /platform/industries/{id}/capabilities`: تغییر وضعیت capabilityهای ثبت‌شده؛ تبدیل به available فقط با provider منتشرشده مجاز است.
 - `POST /platform/industries/{id}/capability-entitlement`: اتصال capability صنفی به Feature/Entitlement.
