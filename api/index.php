@@ -234,6 +234,16 @@ $router->post('/tenant/products/{productId}/inventory/reservations/{reservationI
     try { (new InventoryEngineService())->consumeReservation($context,(int)$params['reservationId'],Request::string('reason')); Response::ok(['consumed'=>true]); }
     catch (DomainException $e) { Response::error($e->getMessage(),409); }
 });
+$router->post('/tenant/products/{productId}/inventory/reservations/expire', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try {
+        $count=(new InventoryEngineService())->expireDueReservations($context,(int)Request::input('limit',100));
+        Response::ok(['expired_count'=>$count]);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+});
 $router->get('/tenant/products/{productId}/inventory/transfers', static function (array $params): void {
     if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
     $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
