@@ -114,7 +114,7 @@ $router = new Router();
 // boundaries unambiguous when subscriptions become product-specific.
 $router->get('/tenant/products/{productId}/modules/{slug}/settings', static function (array $params): void {
     if (!Auth::check()) Response::error('وارد نشده‌ای.', 401);
-    $context = current_tenant_product_context((int) $params['productId'], Request::int('branch_id'));
+    $context = current_tenant_product_context((int) $params['productId'], (int) Request::query('branch_id', '0'));
     try {
         (new AuthorizationService())->require($context, 'settings.manage');
         $settings = (new TenantModuleSettingsService())->get($context, (string) $params['slug']);
