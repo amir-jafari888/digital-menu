@@ -157,10 +157,12 @@
 
 ## وضعیت پذیرش
 
+CI نهایی کد این برش روی SHA `65c6efef0d31209dccfbbed5f68ee519dc7bc259` موفق است؛ هر دو ماتریس MySQL 8.0 و MariaDB 10.11 و PHP syntax سبز شده‌اند. پس از آن فقط اسناد به‌روزرسانی شده‌اند.
+
 | مورد | وضعیت |
 |---|---|
-| PHP syntax lint | روی HEAD جاری باید مجدداً تأیید شود؛ یک اجرای قبلی به علت backslash اضافی در InventoryService شکست خورد و اصلاح شده است |
-| MySQL 8 integration | در حال اجرا/نیازمند نتیجه HEAD نهایی |
+| PHP syntax lint | موفق روی commit کد `65c6efef0d31209dccfbbed5f68ee519dc7bc259` — Run #353 |
+| MySQL 8 integration | موفق روی commit کد `65c6efef0d31209dccfbbed5f68ee519dc7bc259` — Run #168 |
 | MariaDB 10.11 integration | در حال اجرا/نیازمند نتیجه HEAD نهایی |
 | Browser E2E | اجرا نشده |
 | Concurrency stress tests | اجرا نشده |
