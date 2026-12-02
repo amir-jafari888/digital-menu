@@ -48,11 +48,16 @@ final class NotificationService
         $pdo=Database::pdo();$pdo->beginTransaction();
         try{
             Database::run("UPDATE notification_outbox SET status='retry',locked_at=NULL,next_attempt_at=NOW() WHERE tenant_id=? AND product_id=? AND branch_id=? AND status='processing' AND locked_at<NOW()-INTERVAL 5 MINUTE",[$context->tenantId,$context->productId,$context->branchId]);
-            $row=Database::one("SELECT n.id,n.customer_id,n.channel,n.purpose,n.rendered_subject,n.rendered_body,c.phone,c.email
+            $row=Database::one("SELECT n.id,n.customer_id,n.channel,n.purpose,n.rendered_subject,n.rendered_body,c.phone,c.email,c.status AS customer_status
                 FROM notification_outbox n JOIN customer_profiles c ON c.id=n.customer_id AND c.tenant_id=n.tenant_id AND c.product_id=n.product_id AND c.branch_id=n.branch_id
                 WHERE n.tenant_id=? AND n.product_id=? AND n.branch_id=? AND n.status IN ('pending','retry') AND n.next_attempt_at<=NOW()
                 ORDER BY n.id LIMIT 1 FOR UPDATE SKIP LOCKED",[$context->tenantId,$context->productId,$context->branchId]);
             if(!$row){$pdo->commit();return null;}
+            if($row['customer_status']!=='active'){
+                Database::run("UPDATE notification_outbox SET status='dead',last_error='Customer is not active' WHERE id=?",[(int)$row['id']]);
+                $this->event($context,(int)$row['id'],'dead','Customer is not active');
+                $pdo->commit();return null;
+            }
             $allowed=(int)Database::scalar('SELECT COUNT(*) FROM customer_contact_preferences WHERE customer_id=? AND tenant_id=? AND product_id=? AND channel=? AND purpose=? AND is_allowed=1',[(int)$row['customer_id'],$context->tenantId,$context->productId,$row['channel'],$row['purpose']]);
             if($allowed!==1){
                 Database::run("UPDATE notification_outbox SET status='dead',last_error='Consent was revoked before delivery' WHERE id=?",[(int)$row['id']]);
