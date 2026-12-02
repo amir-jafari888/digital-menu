@@ -1,0 +1,88 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Services;
+
+use App\Core\Database;
+use App\Core\TenantContext;
+
+final class WorkflowReportingService
+{
+    /** Caller must already have authorized the domain transition; this method joins the caller's transaction. */
+    public function recordTransition(TenantContext $context,string $subjectType,int $subjectId,string $action,string $from,string $to,string $reason='',array $metadata=[]): int
+    {
+        if(!preg_match('/^[a-z][a-z0-9._-]{1,79}$/',$subjectType)||$subjectId<1||!preg_match('/^[a-z][a-z0-9._-]{1,79}$/',$action)||mb_strlen($from)>40||mb_strlen($to)>40||mb_strlen($reason)>500)throw new \InvalidArgumentException('Invalid workflow history event.');
+        return Database::insert('INSERT INTO workflow_event_history(tenant_id,product_id,branch_id,subject_type,subject_id,action_key,from_state,to_state,reason,metadata_json,actor_user_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,$subjectType,$subjectId,$action,$from,$to,$reason,$metadata===[]?null:json_encode($metadata,JSON_THROW_ON_ERROR),$context->userId]);
+    }
+
+    public function history(TenantContext $context,string $subjectType,int $subjectId,int $limit=50): array
+    {
+        $this->authorize($context,'workflow.view');
+        if(!preg_match('/^[a-z][a-z0-9._-]{1,79}$/',$subjectType)||$subjectId<1)throw new \InvalidArgumentException('Invalid workflow subject.');
+        $limit=max(1,min(100,$limit));
+        return Database::all('SELECT id,subject_type,subject_id,action_key,from_state,to_state,reason,metadata_json,actor_user_id,created_at FROM workflow_event_history WHERE tenant_id=? AND product_id=? AND branch_id=? AND subject_type=? AND subject_id=? ORDER BY id DESC LIMIT '.$limit,[$context->tenantId,$context->productId,$context->branchId,$subjectType,$subjectId]);
+    }
+
+    public function enqueueDomainEvent(TenantContext $context,string $eventKey,string $aggregateType,int $aggregateId,string $idempotencyKey,array $payload): int
+    {
+        $this->authorize($context,'workflow.manage');
+        if(!preg_match('/^[a-z][a-z0-9._-]{1,99}$/',$eventKey)||!preg_match('/^[a-z][a-z0-9._-]{1,79}$/',$aggregateType)||$aggregateId<1||!preg_match('/^[A-Za-z0-9._:-]{8,120}$/',$idempotencyKey))throw new \InvalidArgumentException('Invalid domain event.');
+        $json=json_encode($payload,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
+        $existing=Database::one('SELECT id,event_key,aggregate_type,aggregate_id,payload_json FROM domain_event_outbox WHERE tenant_id=? AND product_id=? AND idempotency_key=?',[$context->tenantId,$context->productId,$idempotencyKey]);
+        if($existing){
+            if($existing['event_key']!==$eventKey||$existing['aggregate_type']!==$aggregateType||(int)$existing['aggregate_id']!==$aggregateId||$existing['payload_json']!==$json)throw new \DomainException('Domain event idempotency key was reused with different content.');
+            return (int)$existing['id'];
+        }
+        return Database::insert('INSERT INTO domain_event_outbox(tenant_id,product_id,branch_id,event_key,aggregate_type,aggregate_id,idempotency_key,payload_json) VALUES(?,?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,$eventKey,$aggregateType,$aggregateId,$idempotencyKey,$json]);
+    }
+
+    public function claimDomainEvent(TenantContext $context): ?array
+    {
+        $this->authorize($context,'workflow.manage');
+        $pdo=Database::pdo();$pdo->beginTransaction();
+        try{
+            $row=Database::one("SELECT id,event_key,aggregate_type,aggregate_id,payload_json FROM domain_event_outbox WHERE tenant_id=? AND product_id=? AND branch_id=? AND status IN ('pending','retry') AND next_attempt_at<=NOW() ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED",[$context->tenantId,$context->productId,$context->branchId]);
+            if(!$row){$pdo->commit();return null;}
+            Database::run("UPDATE domain_event_outbox SET status='processing',attempts=attempts+1,locked_at=NOW() WHERE id=?",[(int)$row['id']]);
+            $pdo->commit();
+            return $row;
+        }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+    }
+
+    public function markDomainEventPublished(TenantContext $context,int $eventId): void
+    {
+        $this->authorize($context,'workflow.manage');
+        $changed=Database::run("UPDATE domain_event_outbox SET status='published',published_at=NOW(),locked_at=NULL,last_error='' WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status='processing'",[$eventId,$context->tenantId,$context->productId,$context->branchId])->rowCount();
+        if($changed!==1)throw new \DomainException('Processing domain event not found in current scope.');
+    }
+
+    public function operationalSummary(TenantContext $context,string $from,string $to): array
+    {
+        $this->authorize($context,'reports.view');
+        [$start,$end]=$this->range($from,$to);
+        $bookings=Database::all('SELECT status,COUNT(*) AS total FROM bookings WHERE tenant_id=? AND product_id=? AND branch_id=? AND starts_at>=? AND starts_at<? GROUP BY status',[$context->tenantId,$context->productId,$context->branchId,$start,$end]);
+        $bookingCounts=[];foreach($bookings as $row)$bookingCounts[(string)$row['status']]=(int)$row['total'];
+        $inventory=Database::one('SELECT COUNT(*) AS item_count,COALESCE(SUM(quantity_on_hand),0) AS quantity_total,SUM(CASE WHEN quantity_on_hand<=reorder_level THEN 1 ELSE 0 END) AS low_stock_count FROM inventory_items WHERE tenant_id=? AND product_id=? AND branch_id=? AND is_active=1',[$context->tenantId,$context->productId,$context->branchId])??[];
+        $customers=(int)Database::scalar("SELECT COUNT(*) FROM customer_profiles WHERE tenant_id=? AND product_id=? AND branch_id=? AND status='active'",[$context->tenantId,$context->productId,$context->branchId]);
+        $staff=(int)Database::scalar("SELECT COUNT(*) FROM staff_profiles WHERE tenant_id=? AND product_id=? AND branch_id=? AND status='active'",[$context->tenantId,$context->productId,$context->branchId]);
+        $notifications=Database::all('SELECT status,COUNT(*) AS total FROM notification_outbox WHERE tenant_id=? AND product_id=? AND branch_id=? GROUP BY status',[$context->tenantId,$context->productId,$context->branchId]);
+        $notificationCounts=[];foreach($notifications as $row)$notificationCounts[(string)$row['status']]=(int)$row['total'];
+        return [
+            'period'=>['from'=>$start,'to'=>$end],
+            'bookings_by_status'=>$bookingCounts,
+            'inventory'=>['active_items'=>(int)($inventory['item_count']??0),'quantity_total'=>(float)($inventory['quantity_total']??0),'low_stock_items'=>(int)($inventory['low_stock_count']??0)],
+            'active_customers'=>$customers,
+            'active_staff'=>$staff,
+            'notifications_by_status'=>$notificationCounts,
+            'financial_metrics'=>null,
+        ];
+    }
+
+    private function range(string $from,string $to): array
+    {
+        foreach([$from,$to] as $v)if(!preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/',$v))throw new \InvalidArgumentException('Reporting period uses YYYY-MM-DD HH:MM:SS business-local timestamps.');
+        $a=new \DateTimeImmutable($from);$b=new \DateTimeImmutable($to);if($b<=$a||$b->getTimestamp()-$a->getTimestamp()>366*86400)throw new \InvalidArgumentException('Reporting period must be positive and no longer than one year.');
+        return [$a->format('Y-m-d H:i:s'),$b->format('Y-m-d H:i:s')];
+    }
+    private function authorize(TenantContext $context,string $permission): void {(new ModuleAccessService())->requirePermission($context,'workflow-reporting-engine',$permission);}
+}
