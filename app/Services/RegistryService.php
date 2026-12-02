@@ -708,10 +708,6 @@ final class RegistryService
                     && !preg_match('/^[a-z][a-z0-9._:-]{1,189}$/', $entry)) {
                     throw new \InvalidArgumentException('Invalid registry reference in ' . $key);
                 }
-                if (in_array($key, ['routes', 'pages', 'widgets', 'events'], true)
-                    && !preg_match('/^[a-z][a-z0-9._:-]{1,189}$/', $entry)) {
-                    throw new \InvalidArgumentException('Invalid registry reference in ' . $key);
-                }
             }
             $manifest[$key] = array_values(array_unique($value));
         }
@@ -797,16 +793,6 @@ final class RegistryService
         }
         if (isset($data['tables']) && (!is_array($data['tables']) || !array_is_list($data['tables']))) {
             throw new \InvalidArgumentException('Module data tables must be a list.');
-        }
-        foreach (['tenant_scoped', 'branch_scoped', 'sensitive'] as $flag) {
-            if (isset($data[$flag]) && !is_bool($data[$flag])) {
-                throw new \InvalidArgumentException('Module data flags must be boolean.');
-            }
-        }
-        foreach (($data['tables'] ?? []) as $table) {
-            if (!is_string($table) || !preg_match('/^[a-z][a-z0-9_]{1,63}$/', $table)) {
-                throw new \InvalidArgumentException('Invalid module-owned table name.');
-            }
         }
         foreach (['tenant_scoped', 'branch_scoped', 'sensitive'] as $flag) {
             if (isset($data[$flag]) && !is_bool($data[$flag])) {
