@@ -2,7 +2,7 @@
 
 - شاخه: \`phase-4/industry-products\`
 - PR: [#4](https://github.com/amir-jafari888/digital-menu/pull/4)
-- وضعیت: در حال پیاده‌سازی و بازبینی
+- وضعیت: اعتبارسنجی CI روی شاخه موقت phase-3/phase-4-ci-validation
 - پیش‌نیاز کد: شاخه فاز سه
 - فاز دو: طبق تصمیم مالک محصول Skip است؛ Dashboard UI در این PR ساخته نمی‌شود.
 
