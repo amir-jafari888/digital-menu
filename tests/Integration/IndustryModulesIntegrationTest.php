@@ -188,6 +188,19 @@ phase3Assert((string) Database::scalar(
 ) === 'available', 'Capability can only become available with a published provider.');
 $registry->setStatus('industries', $salonIndustryId, 'published');
 $registry->setStatus('products', $salonProductId, 'published');
+phase3Expect(DomainException::class, static function () use ($registry, $salonProductId, $salonModuleId): void {
+    $registry->detachModule($salonProductId, $salonModuleId);
+}, 'Required modules cannot be detached from a published product.');
+phase3Expect(DomainException::class, static function () use ($registry, $salonProductId, $coreModuleId): void {
+    $registry->attachModule($salonProductId, $coreModuleId, false);
+}, 'Invalid module composition must not be committed to a published product.');
+phase3Assert((int) Database::scalar(
+    'SELECT COUNT(*) FROM product_modules WHERE product_id=? AND module_id=?',
+    [$salonProductId, $coreModuleId]
+) === 0, 'Rejected module changes must roll back.');
+phase3Expect(DomainException::class, static function () use ($registry, $salonIndustryId): void {
+    $registry->setStatus('industries', $salonIndustryId, 'testing');
+}, 'An industry with published products cannot be downgraded.');
 phase3Expect(DomainException::class, static function () use ($registry): void {
     $registry->registerModule('salon-appointments', 'Salon Appointments', '1.3.0', [
         'type' => 'industry',
