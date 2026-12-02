@@ -48,7 +48,7 @@ final class InventoryService
         $requestedWarehouseId=(int)($input['warehouse_id']??0);
         if($requestedWarehouseId>0){
             $warehouseId=Database::scalar('SELECT id FROM inventory_warehouses WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND is_active=1',[$requestedWarehouseId,$context->tenantId,$context->productId,$context->branchId]);
-            if(!$warehouseId)throw new \\DomainException('Warehouse not found in current scope.');
+            if(!$warehouseId)throw new \DomainException('Warehouse not found in current scope.');
         }else{
             $warehouseId = Database::scalar(
                 "SELECT id FROM inventory_warehouses WHERE tenant_id=? AND product_id=? AND branch_id=? AND code='default' AND is_active=1",
