@@ -474,6 +474,13 @@ phase4Assert(file_put_contents($privatePath,$privateBytes)!==false,'Private docu
 $privateDocumentId=Database::insert('INSERT INTO secure_documents(tenant_id,product_id,branch_id,subject_type,subject_id,storage_key,original_name,mime_type,byte_size,sha256,created_by) VALUES(?,?,0,?,?,?,?,?,?,?,?)',[$tenantIds['salon'],$productIds['salon'],'booking',$bookingId,$storageKey,'private-fixture.txt','text/plain',strlen($privateBytes),hash('sha256',$privateBytes),$ownerId]);
 $resolvedDocument=$secureDocumentService->resolveForDownload($contexts['salon'],$privateDocumentId);
 phase4Assert($resolvedDocument['path']===$privatePath&&$resolvedDocument['name']==='private-fixture.txt'&&hash_file('sha256',$resolvedDocument['path'])===hash('sha256',$privateBytes),'Private document download must authorize scope and verify stored content integrity.');
+
+$signedLink=$secureDocumentService->createSignedDownload($contexts['salon'],$privateDocumentId,120);
+phase4Assert(strlen($signedLink['token'])===64&&str_contains($signedLink['download_path'],$signedLink['token']),'Signed document link must return a strong opaque token and relative download path.');
+$signedDocument=$secureDocumentService->resolveSignedDownload($signedLink['token']);
+phase4Assert($signedDocument['path']===$privatePath&&$signedDocument['size']===strlen($privateBytes),'Single-use signed document link must resolve and verify private bytes.');
+phase4Expect(DomainException::class,static function()use($secureDocumentService,$signedLink):void{$secureDocumentService->resolveSignedDownload($signedLink['token']);},'Signed document links must be single-use.');
+
 phase4Expect(DomainException::class,static function()use($secureDocumentService,$otherContext,$privateDocumentId):void{$secureDocumentService->resolveForDownload($otherContext,$privateDocumentId);},'Private document identifiers must not cross tenant and product boundaries.');
 $secureDocumentService->softDelete($contexts['salon'],$privateDocumentId);
 phase4Assert($secureDocumentService->listForSubject($contexts['salon'],'booking',$bookingId)===[],'Soft-deleted documents must not appear in active subject listings.');
