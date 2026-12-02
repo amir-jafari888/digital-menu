@@ -1272,7 +1272,7 @@ INSERT IGNORE INTO role_permissions(role_id,permission_id)
 SELECT r.id,p.id FROM roles r JOIN permissions p
 WHERE r.tenant_id IS NULL AND r.slug='manager'
   AND p.slug IN (
-    'inventory.view','inventory.manage','hospitality.kitchen.view','hospitality.kitchen.manage',
+    'inventory.view','inventory.manage','tables.view','tables.manage','hospitality.kitchen.view','hospitality.kitchen.manage',
     'cafe.orders.view','cafe.orders.manage','salon.services.view','salon.services.manage',
     'salon.staff.view','salon.staff.manage','salon.appointments.view','salon.appointments.manage',
     'salon.commissions.view','education.students.view','education.students.manage',
