@@ -2944,6 +2944,8 @@ CREATE TABLE IF NOT EXISTS industry_record_links (
   staff_profile_id BIGINT UNSIGNED NULL,
   staff_assignment_id BIGINT UNSIGNED NULL,
   booking_id BIGINT UNSIGNED NULL,
+  production_recipe_id BIGINT UNSIGNED NULL,
+  production_batch_id BIGINT UNSIGNED NULL,
   created_by INT UNSIGNED NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -2951,8 +2953,10 @@ CREATE TABLE IF NOT EXISTS industry_record_links (
   UNIQUE KEY uq_industry_record_link (tenant_id,product_id,branch_id,industry_slug,record_id),
   UNIQUE KEY uq_industry_record_staff_assignment (staff_assignment_id),
   UNIQUE KEY uq_industry_record_booking (booking_id),
+  UNIQUE KEY uq_industry_record_production_batch (production_batch_id),
   KEY idx_industry_record_link_customer (tenant_id,product_id,customer_profile_id),
   KEY idx_industry_record_link_staff (tenant_id,product_id,staff_profile_id),
+  KEY idx_industry_record_production_recipe (tenant_id,product_id,branch_id,production_recipe_id),
   CONSTRAINT fk_industry_record_link_tenant FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
   CONSTRAINT fk_industry_record_link_product FOREIGN KEY (product_id) REFERENCES saas_products(id) ON DELETE CASCADE,
   CONSTRAINT fk_industry_record_link_customer FOREIGN KEY (customer_profile_id) REFERENCES customer_profiles(id) ON DELETE SET NULL,
@@ -3241,11 +3245,9 @@ CREATE TABLE IF NOT EXISTS notification_event_routes (
  CONSTRAINT fk_notification_event_route_creator FOREIGN KEY(created_by) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Phase 4.2.1: explicit recipe/batch association for bakery custom orders.
-ALTER TABLE industry_record_links
-  ADD COLUMN production_recipe_id BIGINT UNSIGNED NULL AFTER booking_id,
-  ADD COLUMN production_batch_id BIGINT UNSIGNED NULL AFTER production_recipe_id,
-  ADD UNIQUE KEY uq_industry_record_production_batch (production_batch_id),
-  ADD KEY idx_industry_record_production_recipe (tenant_id,product_id,branch_id,production_recipe_id),
-  ADD CONSTRAINT fk_industry_record_production_recipe FOREIGN KEY (production_recipe_id) REFERENCES inventory_production_recipes(id) ON DELETE RESTRICT,
-  ADD CONSTRAINT fk_industry_record_production_batch FOREIGN KEY (production_batch_id) REFERENCES inventory_production_batches(id) ON DELETE RESTRICT;
+
+-- Phase 4.2.1: idempotent FK creation for bakery production associations.
+SET @menuchi_ddl = IF((SELECT COUNT(*) FROM information_schema.table_constraints WHERE constraint_schema=DATABASE() AND table_name='industry_record_links' AND constraint_name='fk_industry_record_production_recipe')=0,'ALTER TABLE industry_record_links ADD CONSTRAINT fk_industry_record_production_recipe FOREIGN KEY (production_recipe_id) REFERENCES inventory_production_recipes(id) ON DELETE RESTRICT','DO 0');
+PREPARE menuchi_stmt FROM @menuchi_ddl; EXECUTE menuchi_stmt; DEALLOCATE PREPARE menuchi_stmt;
+SET @menuchi_ddl = IF((SELECT COUNT(*) FROM information_schema.table_constraints WHERE constraint_schema=DATABASE() AND table_name='industry_record_links' AND constraint_name='fk_industry_record_production_batch')=0,'ALTER TABLE industry_record_links ADD CONSTRAINT fk_industry_record_production_batch FOREIGN KEY (production_batch_id) REFERENCES inventory_production_batches(id) ON DELETE RESTRICT','DO 0');
+PREPARE menuchi_stmt FROM @menuchi_ddl; EXECUTE menuchi_stmt; DEALLOCATE PREPARE menuchi_stmt;
