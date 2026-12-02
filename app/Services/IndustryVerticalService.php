@@ -110,6 +110,10 @@ final class IndustryVerticalService
         $pdo = Database::pdo();
         $pdo->beginTransaction();
         try {
+            if (in_array($definition['industry'], ['travel-agency','hotel','clinic','veterinary'], true)) {
+                $this->lockReservationProduct($context);
+                $this->validateReservationCapacity($context, $definition, $values);
+            }
             $id = Database::insert('INSERT INTO '.$definition['table'].' ('.implode(',', $columns).') VALUES('.$placeholders.')', array_values($values));
             Database::run(
                 'INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',
@@ -133,8 +137,11 @@ final class IndustryVerticalService
         $pdo = Database::pdo();
         $pdo->beginTransaction();
         try {
+            if ($definition['industry'] === 'event-venue') {
+                $this->lockReservationProduct($context);
+            }
             $record = Database::one(
-                'SELECT id,status FROM '.$definition['table'].' WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? FOR UPDATE',
+                'SELECT * FROM '.$definition['table'].' WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? FOR UPDATE',
                 [$recordId,$context->tenantId,$context->productId,$context->branchId]
             );
             if (!$record) throw new \DomainException('Workflow record not found in selected scope.');
@@ -142,6 +149,9 @@ final class IndustryVerticalService
             if ($current === $nextStatus) { $pdo->commit(); return; }
             if (!in_array($nextStatus, $definition['transitions'][$current] ?? [], true)) {
                 throw new \DomainException('Workflow state transition is not allowed.');
+            }
+            if ($definition['industry'] === 'event-venue' && in_array($nextStatus, ['reserved','confirmed'], true)) {
+                $this->validateReservationCapacity($context, $definition, $record, $recordId);
             }
             Database::run(
                 'UPDATE '.$definition['table'].' SET status=? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',
@@ -171,6 +181,97 @@ final class IndustryVerticalService
         return ['industry'=>$industry] + self::DEFINITIONS[$industry];
     }
 
+
+    /**
+     * Serialize reservation writes per product. Coarse locking is intentional
+     * until a dedicated resource/availability engine replaces it.
+     */
+    private function lockReservationProduct(TenantContext $context): void
+    {
+        if (!Database::one('SELECT id FROM saas_products WHERE id=? FOR UPDATE', [$context->productId])) {
+            throw new \DomainException('Reservation product no longer exists.');
+        }
+    }
+
+    private function validateReservationCapacity(TenantContext $context, array $definition, array $values, ?int $excludeId = null): void
+    {
+        $industry = $definition['industry'];
+        $scope = [$context->tenantId, $context->productId, $context->branchId];
+
+        if ($industry === 'travel-agency') {
+            $sql = "SELECT COUNT(*) AS bookings, COALESCE(SUM(passenger_count),0) AS passengers,
+                           MIN(capacity) AS min_capacity, MAX(capacity) AS max_capacity
+                    FROM travel_bookings
+                    WHERE tenant_id=? AND product_id=? AND branch_id=? AND trip_name=? AND departure_at=?
+                      AND status<>'canceled'";
+            $params = [...$scope, (string)$values['trip_name'], (string)$values['departure_at']];
+            if ($excludeId !== null) {
+                $sql .= ' AND id<>?';
+                $params[] = $excludeId;
+            }
+            $existing = Database::one($sql, $params) ?? [];
+            $capacity = (int)$values['capacity'];
+            if ((int)($existing['bookings'] ?? 0) > 0
+                && ((int)$existing['min_capacity'] !== $capacity || (int)$existing['max_capacity'] !== $capacity)) {
+                throw new \DomainException('All bookings for the same trip and departure must use one shared capacity.');
+            }
+            $requested = (int)($values['passenger_count'] ?? 1);
+            if ((int)($existing['passengers'] ?? 0) + $requested > $capacity) {
+                throw new \DomainException('Trip passenger capacity has been reached.');
+            }
+            return;
+        }
+
+        if ($industry === 'hotel') {
+            $sql = "SELECT id FROM hotel_reservations
+                    WHERE tenant_id=? AND product_id=? AND branch_id=? AND room_code=?
+                      AND status NOT IN ('canceled','no_show','checked_out')
+                      AND starts_at<? AND ends_at>?";
+            $params = [...$scope, (string)$values['room_code'], (string)$values['ends_at'], (string)$values['starts_at']];
+            if ($excludeId !== null) {
+                $sql .= ' AND id<>?';
+                $params[] = $excludeId;
+            }
+            if (Database::one($sql.' LIMIT 1', $params)) {
+                throw new \DomainException('The selected room already has an overlapping reservation.');
+            }
+            return;
+        }
+
+        if ($industry === 'clinic' || $industry === 'veterinary') {
+            $duration = (int)($values['duration_minutes'] ?? 20);
+            $start = new \DateTimeImmutable((string)$values['starts_at']);
+            $end = $start->modify('+'.$duration.' minutes')->format('Y-m-d H:i:s');
+            $table = $definition['table']; // Static allow-list from DEFINITIONS.
+            $sql = "SELECT id FROM ".$table."
+                    WHERE tenant_id=? AND product_id=? AND branch_id=? AND provider_name=?
+                      AND status NOT IN ('canceled','no_show')
+                      AND starts_at<? AND DATE_ADD(starts_at, INTERVAL duration_minutes MINUTE)>?";
+            $params = [...$scope, (string)$values['provider_name'], $end, $start->format('Y-m-d H:i:s')];
+            if ($excludeId !== null) {
+                $sql .= ' AND id<>?';
+                $params[] = $excludeId;
+            }
+            if (Database::one($sql.' LIMIT 1', $params)) {
+                throw new \DomainException('The selected provider already has an overlapping appointment.');
+            }
+            return;
+        }
+
+        if ($industry === 'event-venue') {
+            $sql = "SELECT id FROM event_bookings
+                    WHERE tenant_id=? AND product_id=? AND branch_id=? AND space_name=? AND event_at=?
+                      AND status IN ('reserved','confirmed','completed')";
+            $params = [...$scope, (string)$values['space_name'], (string)$values['event_at']];
+            if ($excludeId !== null) {
+                $sql .= ' AND id<>?';
+                $params[] = $excludeId;
+            }
+            if (Database::one($sql.' LIMIT 1', $params)) {
+                throw new \DomainException('The selected event space is already reserved at this time.');
+            }
+        }
+    }
 
     private function validateDomainRules(array $definition, array $values): void
     {
