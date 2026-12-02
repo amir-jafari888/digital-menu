@@ -509,6 +509,11 @@ $salonBranchId=(new BranchService())->create($tenantIds['salon'],'Salon Branch',
 $salonBranchContext=TenantContext::resolve($ownerId,$tenantIds['salon'],$salonBranchId,$productIds['salon']);
 $branchServiceId=$salon->createService($salonBranchContext,['code'=>'branch-service','name'=>'Branch Service','duration_minutes'=>30,'price'=>100000]);
 $branchStaffId=$salon->createStaff($salonBranchContext,['display_name'=>'Branch Stylist','commission_percent'=>'10.00']);
+$crossBranchStart=$staffStart->modify('+7 days');
+$crossBranchEnd=$crossBranchStart->modify('+60 minutes');
+$crossBranchAssignment=$staffEngine->assign($salonBranchContext,$staffId,'salon_appointment',99001,'P4-MULTIBRANCH-001','staff-branch-key-0001','Tenant-wide stylist in child branch',$crossBranchStart->format('Y-m-d H:i:s'),$crossBranchEnd->format('Y-m-d H:i:s'));
+$crossBranchBooking=(int)Database::scalar('SELECT booking_id FROM staff_assignments WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$crossBranchAssignment,$tenantIds['salon'],$productIds['salon'],$salonBranchId]);
+phase4Assert($crossBranchBooking>0&&(int)Database::scalar('SELECT COUNT(*) FROM booking_resources WHERE booking_id=? AND resource_id=(SELECT resource_id FROM staff_profiles WHERE id=?)',[$crossBranchBooking,$staffId])===1,'Tenant-wide workforce profiles must be schedulable from authorized child branches through shared Resource booking.');
 $branchStart=(new DateTimeImmutable('+4 days'))->setTime(11,0,0);
 $branchAppointmentId=$salon->bookAppointment($salonBranchContext,[
     'service_id'=>$branchServiceId,'staff_id'=>$branchStaffId,'customer_name'=>'Branch Customer',
