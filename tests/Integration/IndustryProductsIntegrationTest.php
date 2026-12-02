@@ -9,6 +9,7 @@ use App\Services\BranchService;
 use App\Services\EducationService;
 use App\Services\HospitalityService;
 use App\Services\InventoryService;
+use App\Services\InventoryEngineService;
 use App\Services\PlanService;
 use App\Services\RegistryService;
 use App\Services\RestaurantService;
@@ -110,6 +111,40 @@ $branchContext=TenantContext::resolve($ownerId,$tenantIds['restaurant'],$branchI
 $branchItem=$inventory->createItem($branchContext,['sku'=>'BRANCH-ITEM','name'=>'Branch item','unit'=>'unit']);
 phase4Assert(count($inventory->items($contexts['restaurant']))===1,'Branch-specific inventory must not leak into tenant-wide inventory scope.');
 phase4Assert(count($inventory->items($branchContext))===1,'Branch-specific inventory must be visible in its own branch.');
+
+$inventoryEngine=new InventoryEngineService();
+$mainWarehouses=$inventoryEngine->warehouses($contexts['restaurant']);
+$branchWarehouses=$inventoryEngine->warehouses($branchContext);
+phase4Assert(count($mainWarehouses)===1&&count($branchWarehouses)===1,'Each branch must have its own default warehouse.');
+$reservationId=$inventoryEngine->reserve($contexts['restaurant'],(int)$mainWarehouses[0]['id'],'test_order',9001,'reservation-key-0001',[
+    ['item_id'=>$itemId,'quantity'=>'2.000'],
+]);
+phase4Expect(DomainException::class,static function()use($inventoryEngine,$contexts,$mainWarehouses,$itemId):void{
+    $inventoryEngine->reserve($contexts['restaurant'],(int)$mainWarehouses[0]['id'],'test_order',9002,'reservation-key-0002',[
+        ['item_id'=>$itemId,'quantity'=>'6.000'],
+    ]);
+},'Reservations must not exceed unreserved available stock.');
+$inventoryEngine->releaseReservation($contexts['restaurant'],$reservationId,'test release');
+$reservationId2=$inventoryEngine->reserve($contexts['restaurant'],(int)$mainWarehouses[0]['id'],'test_order',9003,'reservation-key-0003',[
+    ['item_id'=>$itemId,'quantity'=>'1.000'],
+]);
+$inventoryEngine->consumeReservation($contexts['restaurant'],$reservationId2,'test consumption');
+$stockAfterReservation=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$itemId]);
+phase4Assert(abs($stockAfterReservation-6.0)<0.001,'Consuming a reservation must decrement physical stock exactly once.');
+$transferId=$inventoryEngine->createTransfer($contexts['restaurant'],$branchId,(int)$mainWarehouses[0]['id'],(int)$branchWarehouses[0]['id'],'P4-TRANSFER-001','transfer-key-0001',[
+    ['item_id'=>$itemId,'quantity'=>'2.000'],
+]);
+$inventoryEngine->shipTransfer($contexts['restaurant'],$transferId);
+phase4Expect(DomainException::class,static function()use($inventoryEngine,$contexts,$transferId):void{
+    $inventoryEngine->shipTransfer($contexts['restaurant'],$transferId);
+},'A transfer cannot be shipped twice.');
+$inventoryEngine->receiveTransfer($branchContext,$transferId);
+$sourceAfterTransfer=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$itemId]);
+$destinationAfterTransfer=(float)Database::scalar("SELECT quantity_on_hand FROM inventory_items WHERE tenant_id=? AND product_id=? AND branch_id=? AND sku='COFFEE-BEAN'",[$tenantIds['restaurant'],$productIds['restaurant'],$branchId]);
+phase4Assert(abs($sourceAfterTransfer-4.0)<0.001&&abs($destinationAfterTransfer-2.0)<0.001,'Inter-branch transfer must debit source and credit destination exactly once.');
+phase4Expect(DomainException::class,static function()use($inventoryEngine,$branchContext,$transferId):void{
+    $inventoryEngine->receiveTransfer($branchContext,$transferId);
+},'A transfer cannot be received twice.');
 
 $restaurant=new RestaurantService();
 $mainTableId=$restaurant->createTable($contexts['restaurant'],'Table 01');
