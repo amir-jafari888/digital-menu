@@ -8,13 +8,24 @@ use App\Core\TenantContext;
 
 final class SecureDocumentService
 {
+    private const SUBJECT_TABLES = [
+        'booking'=>'bookings','customer'=>'customer_profiles','staff'=>'staff_profiles','inventory_item'=>'inventory_items',
+        'kitchen_ticket'=>'hospitality_kitchen_tickets','salon_appointment'=>'salon_appointments',
+        'education_student'=>'education_students','education_course'=>'education_courses','education_class'=>'education_classes','education_enrollment'=>'education_enrollments',
+        'gym_membership'=>'gym_memberships','apparel_variant'=>'apparel_variants','real_estate_listing'=>'real_estate_listings',
+        'travel_booking'=>'travel_bookings','hotel_reservation'=>'hotel_reservations','auto_repair_work_order'=>'auto_repair_work_orders',
+        'car_wash_job'=>'car_wash_queue','petshop_item'=>'petshop_catalog_items','clinic_appointment'=>'clinic_appointments',
+        'veterinary_appointment'=>'veterinary_appointments','bakery_order'=>'bakery_custom_orders','florist_order'=>'florist_orders',
+        'laundry_order'=>'laundry_orders','cleaning_request'=>'cleaning_requests','photography_project'=>'photography_projects',
+        'event_booking'=>'event_bookings','service_work_order'=>'service_work_orders',
+    ];
     private const MAX_BYTES=20971520;
     private const MIME_EXTENSIONS=['application/pdf'=>'pdf','image/jpeg'=>'jpg','image/png'=>'png','text/plain'=>'txt'];
 
     public function upload(TenantContext $context,string $subjectType,int $subjectId,array $file): int
     {
         $this->authorize($context,'documents.manage');
-        if(!preg_match('/^[a-z][a-z0-9._-]{1,79}$/',$subjectType)||$subjectId<1)throw new \InvalidArgumentException('Invalid document subject.');
+        $this->assertSubjectExists($context,$subjectType,$subjectId);
         $industry=(string)Database::scalar("SELECT i.slug FROM saas_products p JOIN industries i ON i.id=p.industry_id WHERE p.id=? AND p.status<>'disabled'",[$context->productId]);
         if(in_array($industry,['clinic','veterinary'],true))throw new \DomainException('Clinical and veterinary documents are disabled until the sensitive-data policy is approved.');
         if(!isset($file['error'],$file['tmp_name'],$file['size'],$file['name'])||(int)$file['error']!==UPLOAD_ERR_OK||!is_uploaded_file((string)$file['tmp_name']))throw new \InvalidArgumentException('A valid uploaded document is required.');
@@ -50,8 +61,9 @@ final class SecureDocumentService
     public function resolveForDownload(TenantContext $context,int $documentId): array
     {
         $this->authorize($context,'documents.view');
-        $row=Database::one("SELECT id,storage_key,original_name,mime_type,byte_size,sha256 FROM secure_documents WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status='active'",[$documentId,$context->tenantId,$context->productId,$context->branchId]);
+        $row=Database::one("SELECT id,subject_type,subject_id,storage_key,original_name,mime_type,byte_size,sha256 FROM secure_documents WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status='active'",[$documentId,$context->tenantId,$context->productId,$context->branchId]);
         if(!$row)throw new \DomainException('Document not found in current tenant, product and branch.');
+        $this->assertSubjectExists($context,(string)$row['subject_type'],(int)$row['subject_id']);
         $root=$this->privateRoot();$matches=glob($root.'/tenant-'.$context->tenantId.'/product-'.$context->productId.'/branch-'.$context->branchId.'/'.$row['storage_key'].'.*')?:[];
         if(count($matches)!==1)throw new \RuntimeException('Private document bytes are missing or ambiguous.');
         $real=realpath($matches[0]);
@@ -67,6 +79,14 @@ final class SecureDocumentService
         $changed=Database::run("UPDATE secure_documents SET status='deleted',deleted_at=NOW() WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status='active'",[$documentId,$context->tenantId,$context->productId,$context->branchId])->rowCount();
         if($changed!==1)throw new \DomainException('Active document not found in current scope.');
         $this->event($context,$documentId,'deleted');
+    }
+
+    private function assertSubjectExists(TenantContext $context,string $subjectType,int $subjectId): void
+    {
+        if($subjectId<1||!isset(self::SUBJECT_TABLES[$subjectType]))throw new \InvalidArgumentException('Unsupported or invalid document subject type.');
+        $table=self::SUBJECT_TABLES[$subjectType];
+        $exists=Database::scalar('SELECT id FROM '.$table.' WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? LIMIT 1',[$subjectId,$context->tenantId,$context->productId,$context->branchId]);
+        if(!$exists)throw new \DomainException('Document subject not found in the current tenant, product and branch.');
     }
 
     private function privateRoot(): string
