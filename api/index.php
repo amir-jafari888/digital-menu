@@ -45,6 +45,7 @@ use App\Services\InventoryService;
 use App\Services\InventoryEngineService;
 use App\Services\ResourceBookingService;
 use App\Services\CustomerCRMService;
+use App\Services\StaffWorkforceService;
 use App\Services\HospitalityService;
 use App\Services\RestaurantService;
 use App\Services\SalonService;
@@ -404,6 +405,67 @@ $router->post('/tenant/products/{productId}/customers/{customerId}/contact-prefe
         Response::ok(['updated'=>true]);
     } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
     catch (DomainException $e) { Response::error($e->getMessage(),404); }
+});
+
+// Shared staff and workforce scheduling.
+$router->get('/tenant/products/{productId}/staff', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try { Response::ok(['staff'=>(new StaffWorkforceService())->list($context)]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/staff', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { $id=(new StaffWorkforceService())->createProfile($context,Request::all()); Response::ok(['staff_id'=>$id],201); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+    catch (PDOException $e) { Response::error('این عضو قبلاً در این محصول ثبت شده یا داده نامعتبر است.',409); }
+});
+$router->post('/tenant/products/{productId}/staff/{staffId}/skills', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { $id=(new StaffWorkforceService())->addSkill($context,(int)$params['staffId'],Request::string('skill_key'),Request::int('proficiency',1)); Response::ok(['skill_id'=>$id],201); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),404); }
+});
+$router->post('/tenant/products/{productId}/staff/{staffId}/shifts', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { $id=(new StaffWorkforceService())->addShift($context,(int)$params['staffId'],Request::int('weekday'),Request::string('opens_at'),Request::string('closes_at')); Response::ok(['shift_id'=>$id],201); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),404); }
+    catch (PDOException $e) { Response::error('این شیفت قبلاً ثبت شده است.',409); }
+});
+$router->post('/tenant/products/{productId}/staff/{staffId}/time-off', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { $id=(new StaffWorkforceService())->addTimeOff($context,(int)$params['staffId'],Request::string('starts_at'),Request::string('ends_at'),Request::string('reason')); Response::ok(['time_off_id'=>$id],201); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),404); }
+});
+$router->post('/tenant/products/{productId}/staff/{staffId}/assignments', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try {
+        $id=(new StaffWorkforceService())->assign($context,(int)$params['staffId'],Request::string('reference_type'),Request::int('reference_id'),Request::string('code'),Request::string('idempotency_key'),Request::string('title'),Request::string('starts_at'),Request::string('ends_at'));
+        Response::ok(['assignment_id'=>$id],201);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('تخصیص تکراری یا نامعتبر است.',409); }
+});
+$router->post('/tenant/products/{productId}/staff-assignments/{assignmentId}/transition', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { (new StaffWorkforceService())->transitionAssignment($context,(int)$params['assignmentId'],Request::string('status'),Request::string('reason')); Response::ok(['updated'=>true]); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
 });
 
 // Restaurant dining tables (branch-aware)
