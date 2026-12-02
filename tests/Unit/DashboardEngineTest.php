@@ -16,7 +16,7 @@ $assert = static function (bool $condition, string $message): void {
     if (!$condition) throw new RuntimeException($message);
 };
 
-foreach (['restaurant', 'salon'] as $product) {
+foreach (['restaurant-management', 'salon-management'] as $product) {
     $config = $loader->load($product);
     $assert($config['product'] === $product, 'Product config mismatch: ' . $product);
     $assert(count($config['pages']) > 0, 'Product must expose at least one page.');
@@ -26,7 +26,7 @@ foreach (['restaurant', 'salon'] as $product) {
     $assert($layout['direction'] === 'rtl' && $layout['responsive'] === true, 'RTL/responsive defaults must be enabled.');
 }
 
-$invalid = $loader->load('restaurant');
+$invalid = $loader->load('restaurant-management');
 $invalid['navigation'][0]['route'] = 'javascript:alert(1)';
 $thrown = false;
 try { $loader->validate($invalid, 'restaurant'); }
