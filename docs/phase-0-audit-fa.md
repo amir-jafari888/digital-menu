@@ -51,8 +51,8 @@ Schema فعلی شامل ۲۳ جدول است:
 
 1. کلاس پایه `Model` متدهای عمومی `find/update/delete` بدون tenant scope دارد. این به‌تنهایی اثبات آسیب‌پذیری نیست؛ تمام استفاده‌های آن در رکوردهای tenant-owned باید بررسی شود و متدهای عمومی فقط برای مدل‌های global یا پس از اثبات scope استفاده شوند.
 2. `BaseAdminController::tenantId()` برای کاربر عادی از Auth و برای super admin از `acting_tenant` استفاده می‌کند؛ این الگو در پنل موجود است، اما API، jobها و سرویس‌های آینده باید context معتبر و قابل audit دریافت کنند.
-3. `Order::items(int $orderId)` در query فقط `order_id` را فیلتر می‌کند. call-site مشاهده‌شده در `SalesController::orderShow` ابتدا parent order را با `findForTenant` واکشی می‌کند؛ پس مسیر فعلی parent را scope می‌کند، اما خود متد شکننده است و باید tenant-scoped شود.
-4. `UploadedFile::deleteWithFile(int $id)` فایل را با `find($id)` عمومی واکشی و حذف می‌کند. `UploadService::remove` پیش از آن `findForTenant` انجام می‌دهد، اما چند مسیر جایگزینی تصویر در کنترلرها مستقیماً حذف عمومی را صدا می‌زنند. حذف فایل باید tenant-aware شود.
+3. `Order::items(int $orderId, int $tenantId)` اکنون از join با orders و شرط tenant استفاده می‌کند؛ call-site پنل نیز Tenant context را ارسال می‌کند. این hardening روی شاخه فاز صفر اعمال شده، اما هنوز تست اجرایی ندارد.
+4. `UploadedFile::deleteWithFile(int $id, ?int $tenantId)` اکنون ابتدا رکورد را در scope می‌خواند و حذف DB را نیز با tenant predicate انجام می‌دهد؛ Tenant عادی فقط فایل متعلق به خودش را حذف می‌کند و فایل global را حذف نمی‌کند. مسیرهای UploadService و جایگزینی تصویر Tenant context را ارسال می‌کنند. این hardening روی شاخه فاز صفر اعمال شده، اما هنوز تست اجرایی ندارد.
 5. نقش‌ها و abilityها فعلاً در `Auth` تعریف شده‌اند؛ باید مجوزهای پلتفرم، هسته و ماژول صنفی از هم تفکیک شوند.
 6. تنظیمات `APP_KEY`، HTTPS، حساب‌های نمونه، فایل SQL در docroot، backup و monitoring در `SECURITY.md` به‌عنوان ملاحظات عملیاتی ذکر شده‌اند؛ پیش از انتشار عمومی checklist عملیاتی مستقل لازم است.
 7. درگاه پرداخت واقعی متصل نیست و ثبت پرداخت فعلی دستی است؛ نباید وضعیت پرداخت آزمایشی با پرداخت واقعی اشتباه شود.
@@ -109,7 +109,8 @@ Schema فعلی شامل ۲۳ جدول است:
 | مرور نمونه‌های Core، Tenant، Subscription و Router | انجام شد |
 | اجرای php -l روی checkout واقعی | انجام نشد؛ محیط اجرای repo در دسترس نبود |
 | اجرای تست با MySQL/MariaDB | انجام نشد؛ اتصال محیط DB موجود نبود |
-| تست مرورگر/Playwright | انجام نشد؛ مرورگر متصل در این نشست قابل دسترسی نبود |\n| وضعیت CI برای commit ممیزی | هیچ status checkای در GitHub برای commit این شاخه گزارش نشده است |
+| تست مرورگر/Playwright | انجام نشد؛ مرورگر متصل در این نشست قابل دسترسی نبود |
+| CI بررسی syntax PHP 8.1 | Workflow به شاخه اضافه شد؛ اجرای GitHub Actions هنوز نتیجه نداده/قابل مشاهده نیست |\n| وضعیت CI برای commit ممیزی | هیچ status checkای در GitHub برای commit این شاخه گزارش نشده است |
 | تست امنیتی مستقل روی محیط ایزوله | انجام نشد |
 
 ### حداقل suite لازم پیش از پایان فاز صفر
@@ -150,7 +151,7 @@ Schema فعلی شامل ۲۳ جدول است:
 
 پروژه پایه کاربردی و قابل استفاده مجدد دارد؛ اما در وضعیت فعلی هنوز SaaS Platform چندصنفی با Membership، Branch و Entitlement مستقل نیست. بررسی نمونه call-siteها نشان داد سفارش ابتدا با tenant scope واکشی می‌شود، ولی query آیتم‌های سفارش scope مستقل ندارد؛ همچنین متد حذف فایل بدون tenant context عمل می‌کند. این موارد باید پیش از توسعه هسته جدید اصلاح و با تست منفی پوشش داده شوند.
 
-**وضعیت فاز صفر: در حال انجام — اسناد معماری، مدل داده، API، ماژول، مهاجرت و برنامه تست تهیه شده‌اند؛ اصلاح call-siteهای حساس و اعتبارسنجی اجرایی هنوز باقی است.**
+**وضعیت فاز صفر: در حال انجام — اسناد معماری و برنامه‌های اجرایی تهیه شده‌اند؛ دو مرز tenant-scoping سخت‌سازی شده و CI syntax اضافه شده است؛ اجرای CI، تست‌های DB و Browser و تکمیل ممیزی call-siteهای عمومی هنوز باقی است.**
 
 ## 11. اسناد تکمیلی ایجادشده در ادامه فاز صفر
 
@@ -158,5 +159,6 @@ Schema فعلی شامل ۲۳ جدول است:
 - `docs/phase-0-module-contract-fa.md`: قرارداد ماژول، manifest و registry.
 - `docs/phase-0-migration-strategy-fa.md`: rollout افزایشی، shadow mode، cutover و rollback.
 - `docs/phase-0-test-plan-fa.md`: تست‌های P0 و سناریوهای Unit/Integration/Browser/Security.
+- `.github/workflows/php-lint.yml`: اجرای خودکار `php -l` روی فایل‌های PHP در push و pull request.
 
 این اسناد طراحی و برنامه‌اند؛ به معنی وجود endpoint، module loader، migration یا تست اجراشده نیستند.
