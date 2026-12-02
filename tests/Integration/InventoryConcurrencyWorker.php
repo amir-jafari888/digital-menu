@@ -40,7 +40,7 @@ try {
     if($action==='production') {
         $recipeId=(int)$targetId;
         $batchCode='RACE-'.strtoupper(substr(hash('sha256',$workerKey),0,16));
-        (new \\App\\Services\\InventoryProductionService())->produce($context,$recipeId,'1.000',$batchCode,$workerKey);
+        (new InventoryProductionService())->produce($context,$recipeId,'1.000',$batchCode,$workerKey);
         exit(0);
     }
     if($action==='booking') {
