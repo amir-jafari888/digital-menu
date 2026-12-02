@@ -1,0 +1,102 @@
+<?php
+declare(strict_types=1);
+
+require dirname(__DIR__,2).'/app/bootstrap.php';
+
+use App\Core\Database;
+use App\Core\TenantContext;
+use App\Services\BranchService;
+use App\Services\IndustryVerticalService;
+use App\Services\PlanService;
+use App\Services\RegistryService;
+use App\Services\SubscriptionService;
+use App\Services\TenantService;
+
+function verticalAssert(bool $condition,string $message):void
+{
+    if(!$condition)throw new RuntimeException($message);
+}
+function verticalExpect(string $exception,callable $callback,string $message):void
+{
+    try{$callback();}catch(Throwable $error){if($error instanceof $exception)return;throw $error;}
+    throw new RuntimeException($message);
+}
+
+$ownerId=(int)Database::scalar("SELECT id FROM users WHERE email='owner@monochi.ir' LIMIT 1");
+verticalAssert($ownerId>0,'Canonical owner fixture is missing.');
+
+$products=[
+    'gym'=>['slug'=>'gym-management','status'=>'active','next'=>'suspended','input'=>['member_name'=>'Test Member','plan_name'=>'Monthly','starts_at'=>'2027-01-01','ends_at'=>'2027-01-31']],
+    'apparel'=>['slug'=>'apparel-management','status'=>'active','next'=>'inactive','input'=>['product_name'=>'T-Shirt','sku'=>'TSHIRT-M-BLACK']],
+    'real-estate'=>['slug'=>'real-estate-management','status'=>'draft','next'=>'active','input'=>['title'=>'Apartment 12','property_type'=>'apartment','city'=>'Tehran']],
+    'travel-agency'=>['slug'=>'travel-agency-management','status'=>'pending','next'=>'confirmed','input'=>['trip_name'=>'North Tour','lead_name'=>'Test Lead','departure_at'=>'2027-01-15 08:00:00','capacity'=>20]],
+    'hotel'=>['slug'=>'hotel-management','status'=>'pending','next'=>'confirmed','input'=>['room_code'=>'101','guest_name'=>'Test Guest','starts_at'=>'2027-01-15 14:00:00','ends_at'=>'2027-01-17 12:00:00']],
+    'auto-repair'=>['slug'=>'auto-repair-management','status'=>'received','next'=>'inspecting','input'=>['vehicle_plate'=>'IR-12-345','customer_name'=>'Test Customer','problem_summary'=>'Periodic service']],
+    'car-wash'=>['slug'=>'car-wash-management','status'=>'queued','next'=>'washing','input'=>['vehicle_plate'=>'IR-12-346','service_name'=>'Full wash']],
+    'pet-shop'=>['slug'=>'pet-shop-management','status'=>'active','next'=>'inactive','input'=>['sku'=>'PET-FOOD-1','item_name'=>'Pet food','category'=>'food']],
+    'clinic'=>['slug'=>'clinic-management','status'=>'scheduled','next'=>'confirmed','input'=>['provider_name'=>'Provider A','starts_at'=>'2027-01-15 09:00:00']],
+    'veterinary'=>['slug'=>'veterinary-management','status'=>'scheduled','next'=>'confirmed','input'=>['provider_name'=>'Provider B','starts_at'=>'2027-01-15 10:00:00']],
+    'bakery'=>['slug'=>'bakery-management','status'=>'pending','next'=>'confirmed','input'=>['customer_name'=>'Test Customer','product_name'=>'Custom cake','delivery_at'=>'2027-01-15 12:00:00']],
+    'florist'=>['slug'=>'florist-management','status'=>'pending','next'=>'confirmed','input'=>['customer_name'=>'Test Customer','occasion'=>'Birthday','delivery_at'=>'2027-01-15 12:00:00']],
+    'laundry'=>['slug'=>'laundry-management','status'=>'received','next'=>'sorting','input'=>['customer_name'=>'Test Customer','item_count'=>3,'service_type'=>'wash','due_at'=>'2027-01-15 12:00:00']],
+    'cleaning'=>['slug'=>'cleaning-management','status'=>'requested','next'=>'scheduled','input'=>['customer_name'=>'Test Customer','service_address'=>'Test address','service_type'=>'home','scheduled_at'=>'2027-01-15 12:00:00']],
+    'photography'=>['slug'=>'photography-management','status'=>'inquiry','next'=>'booked','input'=>['customer_name'=>'Test Customer','package_name'=>'Portrait','session_at'=>'2027-01-15 12:00:00']],
+    'event-venue'=>['slug'=>'event-venue-management','status'=>'inquiry','next'=>'quoted','input'=>['customer_name'=>'Test Customer','event_type'=>'Wedding','space_name'=>'Hall A','event_at'=>'2027-01-15 18:00:00','guest_count'=>100]],
+    'service-company'=>['slug'=>'field-service-management','status'=>'requested','next'=>'scheduled','input'=>['customer_name'=>'Test Customer','service_type'=>'Installation','service_location'=>'Test location']],
+];
+
+$registry=new RegistryService();
+$tenantService=new TenantService();
+$planService=new PlanService();
+$subscriptionService=new SubscriptionService();
+$service=new IndustryVerticalService();
+$contexts=[];
+$recordIds=[];
+$planIds=[];
+
+foreach($products as $industry=>$definition){
+    $industryId=(int)Database::scalar('SELECT id FROM industries WHERE slug=?',[$industry]);
+    $productId=(int)Database::scalar('SELECT id FROM saas_products WHERE slug=?',[$definition['slug']]);
+    $moduleId=(int)Database::scalar('SELECT id FROM modules WHERE slug=?',[$industry.'-operations']);
+    verticalAssert($industryId>0&&$productId>0&&$moduleId>0,'Missing registry/module records for '.$industry);
+    $registry->setStatus('industries',$industryId,'published');
+    $registry->setStatus('products',$productId,'published');
+    $registry->setStatus('modules',$moduleId,'published');
+
+    $tenantSlug='phase4-vertical-'.str_replace('-','',$industry);
+    $tenantId=$tenantService->create($ownerId,'Phase 4 '.ucfirst($industry),$tenantSlug,$industry);
+    $tenantService->setStatus($tenantId,'active',$ownerId);
+    $planId=$planService->save(null,$productId,'phase4-vertical-'.$industry,'Phase 4 '.$industry,'Disposable integration plan',1000,10000);
+    $planService->setEntitlements($planId,[$industry.'.operations.enabled'=>true]);
+    $planService->setStatus($planId,'published');
+    $subscriptionService->start($tenantId,$planId,'monthly',$ownerId);
+    $context=TenantContext::resolve($ownerId,$tenantId,0,$productId);
+    $input=$definition['input'];
+    $input['code']='VERT-'.strtoupper(str_replace('-','',$industry));
+    $id=$service->create($context,$input);
+    $rows=$service->list($context,10,$definition['status']);
+    verticalAssert(count($rows)===1&&(int)$rows[0]['id']===$id,'List/create scope failed for '.$industry);
+    $service->transition($context,$id,$definition['next']);
+    $updated=$service->list($context,10,$definition['next']);
+    verticalAssert(count($updated)===1,'Workflow transition failed for '.$industry);
+    $contexts[$industry]=$context;
+    $recordIds[$industry]=$id;
+    $planIds[$industry]=$planId;
+}
+
+$gymContext=$contexts['gym'];
+$otherTenant=$tenantService->create($ownerId,'Phase 4 Gym Isolation','phase4-gym-isolation','gym');
+$tenantService->setStatus($otherTenant,'active',$ownerId);
+$subscriptionService->start($otherTenant,$planIds['gym'],'monthly',$ownerId);
+$otherContext=TenantContext::resolve($ownerId,$otherTenant,0,(int)Database::scalar("SELECT id FROM saas_products WHERE slug='gym-management'"));
+verticalExpect(DomainException::class,static function()use($service,$otherContext,$recordIds):void{
+    $service->transition($otherContext,$recordIds['gym'],'active');
+},'A workflow record must not cross tenant boundaries.');
+
+$branchId=(new BranchService())->create((int)$gymContext->tenantId,'Vertical branch','vertical-branch');
+$branchContext=TenantContext::resolve($ownerId,$gymContext->tenantId,$branchId,$gymContext->productId);
+verticalExpect(DomainException::class,static function()use($service,$branchContext,$recordIds):void{
+    $service->transition($branchContext,$recordIds['gym'],'active');
+},'A branch-scoped context must not access a branch-zero workflow record.');
+
+echo "Industry vertical workflow integration tests passed for ".count($products)." industries.\n";
