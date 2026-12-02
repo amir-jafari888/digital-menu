@@ -6,13 +6,14 @@ require dirname(__DIR__, 2) . '/app/bootstrap.php';
 use App\Dashboard\DashboardConfigException;
 use App\Dashboard\DashboardConfigLoader;
 use App\Dashboard\DashboardTheme;
+use App\Dashboard\LayoutEngine;
+use App\Dashboard\WidgetEngine;
+use App\Core\TenantContext;
 
 $root = ROOT_PATH . '/config/dashboard/products';
 $loader = new DashboardConfigLoader($root);
 $assert = static function (bool $condition, string $message): void {
-    if (!$condition) {
-        throw new RuntimeException($message);
-    }
+    if (!$condition) throw new RuntimeException($message);
 };
 
 foreach (['restaurant', 'salon'] as $product) {
@@ -21,26 +22,30 @@ foreach (['restaurant', 'salon'] as $product) {
     $assert(count($config['pages']) > 0, 'Product must expose at least one page.');
     $css = (new DashboardTheme())->cssVariables($config['theme']);
     $assert(str_starts_with($css, ':root{') && str_ends_with($css, '}'), 'Theme CSS wrapper is invalid.');
+    $layout = (new LayoutEngine())->resolve($config);
+    $assert($layout['direction'] === 'rtl' && $layout['responsive'] === true, 'RTL/responsive defaults must be enabled.');
 }
 
 $invalid = $loader->load('restaurant');
 $invalid['navigation'][0]['route'] = 'javascript:alert(1)';
 $thrown = false;
-try {
-    $loader->validate($invalid, 'restaurant');
-} catch (DashboardConfigException) {
-    $thrown = true;
-}
+try { $loader->validate($invalid, 'restaurant'); }
+catch (DashboardConfigException) { $thrown = true; }
 $assert($thrown, 'Unsafe routes must be rejected.');
 
 $invalid = $loader->load('restaurant');
 $invalid['theme']['colors']['primary'] = 'red; background:url(https://example.test)';
 $thrown = false;
-try {
-    $loader->validate($invalid, 'restaurant');
-} catch (DashboardConfigException) {
-    $thrown = true;
-}
+try { $loader->validate($invalid, 'restaurant'); }
+catch (DashboardConfigException) { $thrown = true; }
 $assert($thrown, 'Unsafe theme values must be rejected.');
+
+$widgetEngine = new WidgetEngine();
+$widgetEngine->register('stat', static fn (TenantContext $context, array $widget): array => ['value' => 7]);
+$fakeContext = new TenantContext(1, 1, 1);
+$resolved = $widgetEngine->resolve(['id' => 'orders-total', 'type' => 'stat', 'title' => 'Orders'], $fakeContext);
+$assert($resolved['state'] === 'ready' && $resolved['data']['value'] === 7, 'Registered widget provider should resolve.');
+$unavailable = $widgetEngine->resolve(['id' => 'unknown', 'type' => 'chart'], $fakeContext);
+$assert($unavailable['state'] === 'unavailable', 'Unregistered providers must fail closed.');
 
 echo "DashboardEngineTest: OK\n";
