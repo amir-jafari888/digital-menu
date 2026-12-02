@@ -16,6 +16,7 @@ use App\Services\CustomerCRMService;
 use App\Services\StaffWorkforceService;
 use App\Services\NotificationService;
 use App\Services\WorkflowReportingService;
+use App\Services\SecureDocumentService;
 use App\Services\PlanService;
 use App\Services\RegistryService;
 use App\Services\RestaurantService;
@@ -105,6 +106,9 @@ $registry->setStatus('modules',$staffModuleId,'published');
 $customerModuleId=(int)Database::scalar("SELECT id FROM modules WHERE slug='customer-crm-engine'");
 phase4Assert($customerModuleId>0,'Shared customer CRM module seed is missing.');
 $registry->setStatus('modules',$customerModuleId,'published');
+$secureDocumentModuleId=(int)Database::scalar("SELECT id FROM modules WHERE slug='secure-document-engine'");
+phase4Assert($secureDocumentModuleId>0,'Shared secure-document module seed is missing.');
+$registry->setStatus('modules',$secureDocumentModuleId,'published');
 $resourceModuleId=(int)Database::scalar("SELECT id FROM modules WHERE slug='resource-booking-engine'");
 phase4Assert($resourceModuleId>0,'Shared resource-booking module seed is missing.');
 $registry->setStatus('modules',$resourceModuleId,'published');
@@ -402,6 +406,26 @@ $bookingInput=[
     'idempotency_key'=>'booking-key-0001','customer_id'=>$customerId,'resources'=>[['resource_id'=>$resourceId,'capacity_units'=>1]],
 ];
 $bookingId=$resourceEngine->createBooking($contexts['salon'],$bookingInput);
+$secureDocumentService=new SecureDocumentService();
+$privateRoot=sys_get_temp_dir().'/menuchi-secure-doc-'.bin2hex(random_bytes(8));
+putenv('PRIVATE_STORAGE_PATH='.$privateRoot);
+$privateDirectory=$privateRoot.'/tenant-'.$tenantIds['salon'].'/product-'.$productIds['salon'].'/branch-0';
+phase4Assert(mkdir($privateDirectory,0700,true),'Private document test directory must be created outside the web root.');
+$privateBytes='Menuchi private document integration fixture';
+$storageKey=bin2hex(random_bytes(32));
+$privatePath=$privateDirectory.'/'.$storageKey.'.txt';
+phase4Assert(file_put_contents($privatePath,$privateBytes)!==false,'Private document test bytes must be written.');
+$privateDocumentId=Database::insert('INSERT INTO secure_documents(tenant_id,product_id,branch_id,subject_type,subject_id,storage_key,original_name,mime_type,byte_size,sha256,created_by) VALUES(?,?,0,?,?,?,?,?,?,?,?)',[$tenantIds['salon'],$productIds['salon'],'booking',$bookingId,$storageKey,'private-fixture.txt','text/plain',strlen($privateBytes),hash('sha256',$privateBytes),$ownerId]);
+$resolvedDocument=$secureDocumentService->resolveForDownload($contexts['salon'],$privateDocumentId);
+phase4Assert($resolvedDocument['path']===$privatePath&&$resolvedDocument['name']==='private-fixture.txt'&&hash_file('sha256',$resolvedDocument['path'])===hash('sha256',$privateBytes),'Private document download must authorize scope and verify stored content integrity.');
+phase4Expect(DomainException::class,static function()use($secureDocumentService,$otherContext,$privateDocumentId):void{$secureDocumentService->resolveForDownload($otherContext,$privateDocumentId);},'Private document identifiers must not cross tenant and product boundaries.');
+$secureDocumentService->softDelete($contexts['salon'],$privateDocumentId);
+phase4Assert($secureDocumentService->listForSubject($contexts['salon'],'booking',$bookingId)===[],'Soft-deleted documents must not appear in active subject listings.');
+phase4Expect(DomainException::class,static function()use($secureDocumentService,$contexts,$privateDocumentId):void{$secureDocumentService->resolveForDownload($contexts['salon'],$privateDocumentId);},'Soft-deleted private documents must not be downloadable.');
+phase4Assert((int)Database::scalar("SELECT COUNT(*) FROM secure_document_access_events WHERE document_id=? AND action IN ('downloaded','deleted')",[$privateDocumentId])===2,'Private document download and deletion must be audited.');
+@unlink($privatePath);@rmdir($privateDirectory);@rmdir(dirname($privateDirectory));@rmdir(dirname(dirname($privateDirectory)));@rmdir($privateRoot);
+putenv('PRIVATE_STORAGE_PATH');
+
 phase4Expect(DomainException::class,static function()use($resourceEngine,$contexts,$resourceId,$bookingStart,$bookingEnd):void{
     $resourceEngine->addBlackout($contexts['salon'],$resourceId,$bookingStart->format('Y-m-d H:i:s'),$bookingEnd->format('Y-m-d H:i:s'),'blocked by test');
 },'A resource blackout cannot overlap an active booking.');
