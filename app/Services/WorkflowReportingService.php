@@ -63,17 +63,17 @@ return $historyId;
     public function markDomainEventFailed(TenantContext $context,int $eventId,string $error,int $maxAttempts=5): void
     {
         $this->authorize($context,'workflow.manage');
-        if($maxAttempts<1||$maxAttempts>20||trim($error)==='')throw new \\InvalidArgumentException('Invalid domain event failure details.');
+        if($maxAttempts<1||$maxAttempts>20||trim($error)==='')throw new \InvalidArgumentException('Invalid domain event failure details.');
         $pdo=Database::pdo();$pdo->beginTransaction();
         try{
             $row=Database::one("SELECT attempts FROM domain_event_outbox WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status='processing' FOR UPDATE",[$eventId,$context->tenantId,$context->productId,$context->branchId]);
-            if(!$row)throw new \\DomainException('Processing domain event not found in current scope.');
+            if(!$row)throw new \DomainException('Processing domain event not found in current scope.');
             $attempts=(int)$row['attempts'];$dead=$attempts>=$maxAttempts;$delay=min(3600,30*(2**min(7,max(0,$attempts-1))));
-            $next=(new \\DateTimeImmutable())->modify('+'.$delay.' seconds')->format('Y-m-d H:i:s');
+            $next=(new \DateTimeImmutable())->modify('+'.$delay.' seconds')->format('Y-m-d H:i:s');
             $changed=Database::run("UPDATE domain_event_outbox SET status=?,locked_at=NULL,next_attempt_at=?,last_error=? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status='processing'",[$dead?'dead':'retry',$next,mb_substr(trim($error),0,500),$eventId,$context->tenantId,$context->productId,$context->branchId])->rowCount();
-            if($changed!==1)throw new \\DomainException('Processing domain event not found in current scope.');
+            if($changed!==1)throw new \DomainException('Processing domain event not found in current scope.');
             $pdo->commit();
-        }catch(\\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+        }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
     }
     public function operationalSummary(TenantContext $context,string $from,string $to): array
     {
