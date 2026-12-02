@@ -177,6 +177,20 @@ $salon->transitionAppointment($salonBranchContext,$branchAppointmentId,'complete
 phase4Assert(count($salon->commissions($contexts['salon']))===1,'Branch commissions must not leak into tenant-wide branch-zero scope.');
 phase4Assert(count($salon->commissions($salonBranchContext))===1,'Branch commission must be visible in its own branch.');
 
+// A tenant-wide staff member (branch_id=0) must not be double-booked
+// by creating one appointment from the default branch and another from a child branch.
+$sharedStaffStart=(new DateTimeImmutable('+6 days'))->setTime(14,0,0);
+$salon->bookAppointment($contexts['salon'],[
+    'service_id'=>$serviceId,'staff_id'=>$staffId,'customer_name'=>'Shared Staff Main Branch',
+    'starts_at'=>$sharedStaffStart->format('Y-m-d H:i:s')
+]);
+phase4Expect(DomainException::class,static function()use($salon,$salonBranchContext,$serviceId,$staffId,$sharedStaffStart):void{
+    $salon->bookAppointment($salonBranchContext,[
+        'service_id'=>$serviceId,'staff_id'=>$staffId,'customer_name'=>'Shared Staff Child Branch',
+        'starts_at'=>$sharedStaffStart->format('Y-m-d H:i:s')
+    ]);
+},'Tenant-wide salon staff must not receive overlapping appointments across branches.');
+
 $education=new EducationService();
 $studentId=$education->createStudent($contexts['education'],['student_code'=>'STU-001','full_name'=>'Student One','phone'=>'09121111111']);
 $courseId=$education->createCourse($contexts['education'],['code'=>'php-basics','title'=>'PHP Basics','duration_weeks'=>4,'price'=>2000000]);
