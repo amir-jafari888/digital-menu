@@ -45,11 +45,23 @@ final class InventoryService
             throw new \InvalidArgumentException('Inventory thresholds and costs cannot be negative.');
         }
 
+        $warehouseId = Database::scalar(
+            "SELECT id FROM inventory_warehouses WHERE tenant_id=? AND product_id=? AND branch_id=? AND code='default' AND is_active=1",
+            [$context->tenantId,$context->productId,$context->branchId]
+        );
+        if (!$warehouseId) {
+            $warehouseId = Database::insert(
+                "INSERT INTO inventory_warehouses(tenant_id,product_id,branch_id,code,name,is_default,created_by)
+                 VALUES(?,?,?,'default','انبار اصلی',1,?)",
+                [$context->tenantId,$context->productId,$context->branchId,$context->userId]
+            );
+        }
+
         return Database::insert(
             'INSERT INTO inventory_items
-                (tenant_id,product_id,branch_id,sku,name,unit,reorder_level,unit_cost,created_by)
-             VALUES(?,?,?,?,?,?,?,?,?)',
-            [$context->tenantId,$context->productId,$context->branchId,$sku,$name,$unit,$reorder,$cost,$context->userId]
+                (tenant_id,product_id,branch_id,warehouse_id,sku,name,unit,reorder_level,unit_cost,created_by)
+             VALUES(?,?,?,?,?,?,?,?,?,?)',
+            [$context->tenantId,$context->productId,$context->branchId,(int)$warehouseId,$sku,$name,$unit,$reorder,$cost,$context->userId]
         );
     }
 
