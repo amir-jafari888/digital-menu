@@ -344,6 +344,16 @@ $router->post('/platform/products/{id}/modules', static function (array $params)
     }
     Response::ok(['attached'=>true],201);
 });
+$router->post('/platform/products/{id}/modules/{moduleId}/detach', static function (array $params): void {
+    if (!Auth::check() || !Auth::isSuperAdmin()) Response::error('دسترسی مدیر پلتفرم لازم است.',403);
+    Csrf::assert();
+    try {
+        (new RegistryService())->detachModule((int) $params['id'], (int) $params['moduleId']);
+    } catch (InvalidArgumentException|DomainException|PDOException $e) {
+        Response::error($e->getMessage(),422);
+    }
+    Response::ok(['detached'=>true]);
+});
 $router->post('/platform/industries/{id}/modules', static function (array $params): void {
     if (!Auth::check() || !Auth::isSuperAdmin()) Response::error('دسترسی مدیر پلتفرم لازم است.',403);
     Csrf::assert();
