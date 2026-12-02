@@ -150,6 +150,9 @@ phase4Assert($inventory->reconcileItem($contexts['restaurant'],$unitItem)['balan
 $mainWarehouses=$inventoryEngine->warehouses($contexts['restaurant']);
 $branchWarehouses=$inventoryEngine->warehouses($branchContext);
 phase4Assert(count($mainWarehouses)===1&&count($branchWarehouses)===1,'Each branch must have its own default warehouse.');
+$secondaryWarehouseId=$inventoryEngine->createWarehouse($branchContext,['code'=>'secondary','name'=>'Secondary warehouse']);
+$secondaryItemId=$inventory->createItem($branchContext,['sku'=>'COFFEE-BEAN','name'=>'Coffee beans in secondary warehouse','unit'=>'kg','warehouse_id'=>$secondaryWarehouseId]);
+phase4Assert($secondaryItemId>0,'The same SKU must be allowed in a second warehouse within one branch.');
 $reservationId=$inventoryEngine->reserve($contexts['restaurant'],(int)$mainWarehouses[0]['id'],'test_order',9001,'reservation-key-0001',[
     ['item_id'=>$itemId,'quantity'=>'2.000'],
 ]);
@@ -181,7 +184,7 @@ $expiredReserved=(float)Database::scalar('SELECT reserved_quantity FROM inventor
 phase4Assert($expiredCount===1&&$expiredStatus==='expired'&&abs($expiredReserved)<0.001,'Expired reservations must release their reserved quantity exactly once.');
 $stockAfterReservation=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$itemId]);
 phase4Assert(abs($stockAfterReservation-6.0)<0.001,'Consuming a reservation must decrement physical stock exactly once.');
-$transferId=$inventoryEngine->createTransfer($contexts['restaurant'],$branchId,(int)$mainWarehouses[0]['id'],(int)$branchWarehouses[0]['id'],'P4-TRANSFER-001','transfer-key-0001',[
+$transferId=$inventoryEngine->createTransfer($contexts['restaurant'],$branchId,(int)$mainWarehouses[0]['id'],$secondaryWarehouseId,'P4-TRANSFER-001','transfer-key-0001',[
     ['item_id'=>$itemId,'quantity'=>'2.000'],
 ]);
 phase4Expect(DomainException::class,static function()use($inventoryEngine,$contexts,$branchId,$mainWarehouses,$branchWarehouses,$itemId):void{
@@ -195,7 +198,7 @@ phase4Expect(DomainException::class,static function()use($inventoryEngine,$conte
 },'A transfer cannot be shipped twice.');
 $inventoryEngine->receiveTransfer($branchContext,$transferId);
 $sourceAfterTransfer=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$itemId]);
-$destinationAfterTransfer=(float)Database::scalar("SELECT quantity_on_hand FROM inventory_items WHERE tenant_id=? AND product_id=? AND branch_id=? AND sku='COFFEE-BEAN'",[$tenantIds['restaurant'],$productIds['restaurant'],$branchId]);
+$destinationAfterTransfer=(float)Database::scalar("SELECT quantity_on_hand FROM inventory_items WHERE tenant_id=? AND product_id=? AND branch_id=? AND warehouse_id=? AND sku='COFFEE-BEAN'",[$tenantIds['restaurant'],$productIds['restaurant'],$branchId,$secondaryWarehouseId]);
 phase4Assert(abs($sourceAfterTransfer-7.0)<0.001&&abs($destinationAfterTransfer-2.0)<0.001,'Inter-branch transfer must debit source and credit destination exactly once.');
 phase4Expect(DomainException::class,static function()use($inventoryEngine,$branchContext,$transferId):void{
     $inventoryEngine->receiveTransfer($branchContext,$transferId);
