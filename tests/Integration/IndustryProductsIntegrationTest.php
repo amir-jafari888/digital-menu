@@ -216,6 +216,10 @@ phase4Assert($supplierId>0,'Inventory supplier must be creatable in product scop
 $purchaseId=$inventoryEngine->createPurchaseReceipt($contexts['restaurant'],(int)$mainWarehouses[0]['id'],$supplierId,'P4-PURCHASE-001','purchase-key-0001',[
     ['item_id'=>$itemId,'quantity'=>'3.000','unit_cost'=>'14.50'],
 ],'CI purchase receipt');
+$purchaseReplay=$inventoryEngine->createPurchaseReceipt($contexts['restaurant'],(int)$mainWarehouses[0]['id'],$supplierId,'P4-PURCHASE-001','purchase-key-0001',[
+    ['item_id'=>$itemId,'quantity'=>'3.000','unit_cost'=>'14.50'],
+],'CI purchase receipt');
+phase4Assert($purchaseReplay===$purchaseId,'Purchase receipt idempotency must return the original draft.');
 phase4Expect(DomainException::class,static function()use($inventoryEngine,$contexts,$mainWarehouses,$supplierId,$itemId):void{
     $inventoryEngine->createPurchaseReceipt($contexts['restaurant'],(int)$mainWarehouses[0]['id'],$supplierId,'P4-PURCHASE-001','purchase-key-0001',[
         ['item_id'=>$itemId,'quantity'=>'4.000','unit_cost'=>'14.50'],
