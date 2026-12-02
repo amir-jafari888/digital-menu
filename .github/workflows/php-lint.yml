@@ -211,6 +211,9 @@ jobs:
           test "$(query "SELECT COUNT(*) FROM inventory_warehouses")" -eq 0
           test "$(query "SELECT COUNT(*) FROM inventory_reservations")" -eq 0
           test "$(query "SELECT COUNT(*) FROM inventory_transfers")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM resources")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM bookings")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM booking_resources")" -eq 0
           test "$(query "SELECT COUNT(*) FROM inventory_purchase_receipts")" -eq 0
           test "$(query "SELECT COUNT(*) FROM hospitality_kitchen_tickets")" -eq 0
           test "$(query "SELECT COUNT(*) FROM salon_appointments")" -eq 0
