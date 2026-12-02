@@ -183,13 +183,13 @@ final class IndustryVerticalService
 
 
     /**
-     * Serialize reservation writes per product. Coarse locking is intentional
+     * Serialize reservation writes within one tenant. Coarse locking is intentional
      * until a dedicated resource/availability engine replaces it.
      */
     private function lockReservationProduct(TenantContext $context): void
     {
-        if (!Database::one('SELECT id FROM saas_products WHERE id=? FOR UPDATE', [$context->productId])) {
-            throw new \DomainException('Reservation product no longer exists.');
+        if (!Database::one('SELECT id FROM tenants WHERE id=? FOR UPDATE', [$context->tenantId])) {
+            throw new \DomainException('Reservation tenant no longer exists.');
         }
     }
 
