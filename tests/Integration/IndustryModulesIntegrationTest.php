@@ -162,10 +162,23 @@ $tenantId = $tenantService->create($ownerId, 'Phase Three Salon', 'phase-three-s
 $tenantService->setStatus($tenantId, 'active', $ownerId);
 $context = TenantContext::resolve($ownerId, $tenantId, 0, $salonProductId);
 $planId = (new PlanService())->save(null, $salonProductId, 'phase-three-salon-plan', 'Phase Three Salon Plan', 'CI only', 1000, 10000);
-(new PlanService())->setEntitlements($planId, ['salon.appointments.enabled' => true]);
+(new PlanService())->setEntitlements($planId, [
+    'salon.appointments.enabled' => true,
+    'calendar.enabled' => false,
+]);
 (new PlanService())->setStatus($planId, 'published');
-(new SubscriptionService())->start($tenantId, $planId, 'monthly', $ownerId);
+$subscriptionService = new SubscriptionService();
+$subscriptionId = $subscriptionService->start($tenantId, $planId, 'monthly', $ownerId);
 $access = new ModuleAccessService();
+phase3Expect(DomainException::class, static function () use ($access, $context): void {
+    $access->assertEnabled($context, 'salon-appointments');
+}, 'Disabled entitlement on a transitive dependency must block module access.');
+$subscriptionService->cancel($tenantId, $subscriptionId, $ownerId);
+(new PlanService())->setEntitlements($planId, [
+    'salon.appointments.enabled' => true,
+    'calendar.enabled' => true,
+]);
+$subscriptionService->start($tenantId, $planId, 'monthly', $ownerId);
 $access->assertEnabled($context, 'salon-appointments');
 
 $ownerRoleId = (int) Database::scalar("SELECT id FROM roles WHERE tenant_id IS NULL AND slug='owner'");
