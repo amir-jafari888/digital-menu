@@ -58,7 +58,7 @@ final class RegistryService
             throw new \DomainException('Module version cannot move backwards.');
         }
         $json = json_encode($manifest, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        $checksum = hash('sha256', $json);
+        $checksum = hash('sha256', $this->canonicalJson($manifest));
         $pdo = Database::pdo();
 
         $pdo->beginTransaction();
@@ -78,7 +78,14 @@ final class RegistryService
                 [$moduleId, $version]
             );
             if ($existingVersion && !hash_equals((string) $existingVersion['manifest_checksum'], $checksum)) {
-                throw new \DomainException('Module version metadata is immutable; increment the version.');
+                $storedManifestJson = (string) Database::scalar(
+                    'SELECT manifest_json FROM module_versions WHERE id=?',
+                    [(int) $existingVersion['id']]
+                );
+                $storedManifest = json_decode($storedManifestJson, true, 512, JSON_THROW_ON_ERROR);
+                if ($this->canonicalJson($storedManifest) !== $this->canonicalJson($manifest)) {
+                    throw new \DomainException('Module version metadata is immutable; increment the version.');
+                }
             }
             if (!$existingVersion) {
                 Database::run(
@@ -663,6 +670,26 @@ final class RegistryService
         $manifest['data'] = $data;
 
         return $manifest;
+    }
+
+    private function canonicalJson(array $value): string
+    {
+        $normalize = static function (mixed $item) use (&$normalize): mixed {
+            if (!is_array($item)) {
+                return $item;
+            }
+            if (array_is_list($item)) {
+                return array_map($normalize, $item);
+            }
+            ksort($item, SORT_STRING);
+            foreach ($item as $key => $child) {
+                $item[$key] = $normalize($child);
+            }
+
+            return $item;
+        };
+
+        return json_encode($normalize($value), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 
     private function validateSettingsSchema(array $schema): void
