@@ -153,6 +153,72 @@ final class InventoryEngineService
         }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
     }
 
+    public function createSupplier(TenantContext $context,array $input): int
+    {
+        $this->authorize($context,'inventory.manage');
+        $name=trim((string)($input['name']??''));$phone=trim((string)($input['phone']??''));$email=trim((string)($input['email']??''));
+        if($name===''||mb_strlen($name)>160||mb_strlen($phone)>30||mb_strlen($email)>190||($email!==''&&!filter_var($email,FILTER_VALIDATE_EMAIL)))throw new \\InvalidArgumentException('Invalid supplier details.');
+        return Database::insert('INSERT INTO inventory_suppliers(tenant_id,product_id,name,phone,email) VALUES(?,?,?,?,?)',[$context->tenantId,$context->productId,$name,$phone,$email]);
+    }
+
+    public function suppliers(TenantContext $context): array
+    {
+        $this->authorize($context,'inventory.view');
+        return Database::all('SELECT id,name,phone,email,is_active,created_at FROM inventory_suppliers WHERE tenant_id=? AND product_id=? AND is_active=1 ORDER BY name,id',[$context->tenantId,$context->productId]);
+    }
+
+    /** @param array<int,array{item_id:int,quantity:mixed,unit_cost:mixed}> $lines */
+    public function createPurchaseReceipt(TenantContext $context,int $warehouseId,?int $supplierId,string $code,string $key,array $lines,string $note=''): int
+    {
+        $this->authorize($context,'inventory.manage');
+        if(!preg_match('/^[A-Z0-9][A-Z0-9._-]{1,59}$/',strtoupper($code))||!preg_match('/^[A-Za-z0-9._:-]{8,100}$/',$key)||$lines===[])throw new \\InvalidArgumentException('Invalid purchase receipt details.');
+        $pdo=Database::pdo();$pdo->beginTransaction();
+        try{
+            $this->warehouse($context,$warehouseId);
+            if($supplierId!==null&&!Database::scalar('SELECT id FROM inventory_suppliers WHERE id=? AND tenant_id=? AND product_id=? AND is_active=1 FOR UPDATE',[$supplierId,$context->tenantId,$context->productId]))throw new \\DomainException('Supplier not found in current product scope.');
+            $existing=Database::scalar('SELECT id FROM inventory_purchase_receipts WHERE tenant_id=? AND product_id=? AND idempotency_key=? FOR UPDATE',[$context->tenantId,$context->productId,$key]);
+            if($existing){$pdo->commit();return (int)$existing;}
+            $normalized=[];
+            foreach($lines as $line){
+                if(!is_array($line))throw new \\InvalidArgumentException('Invalid purchase line.');
+                $itemId=(int)($line['item_id']??0);$quantity=$line['quantity']??null;$cost=$line['unit_cost']??null;
+                if($itemId<1||!is_scalar($quantity)||!preg_match('/^\\d{1,11}(?:\\.\\d{1,3})?$/',(string)$quantity)||(float)$quantity<=0||!is_scalar($cost)||!preg_match('/^\\d{1,11}(?:\\.\\d{1,2})?$/',(string)$cost)||(float)$cost<0)throw new \\InvalidArgumentException('Purchase quantities and costs must be non-negative valid decimals.');
+                $normalized[$itemId]=['quantity'=>number_format((float)($normalized[$itemId]['quantity']??0)+(float)$quantity,3,'.',''),'cost'=>number_format((float)$cost,2,'.','')];
+            }
+            $id=Database::insert('INSERT INTO inventory_purchase_receipts(tenant_id,product_id,branch_id,warehouse_id,supplier_id,code,idempotency_key,note,actor_user_id) VALUES(?,?,?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,$warehouseId,$supplierId,strtoupper($code),$key,mb_substr(trim($note),0,255),$context->userId]);
+            foreach($normalized as $itemId=>$line){$this->lockItem($context,(int)$itemId,$warehouseId);Database::run('INSERT INTO inventory_purchase_lines(receipt_id,item_id,quantity,unit_cost) VALUES(?,?,?,?)',[$id,$itemId,$line['quantity'],$line['cost']]);}
+            $this->audit($context,'inventory.purchase.draft_created','inventory_purchase_receipt',$id,['line_count'=>count($normalized)]);
+            $pdo->commit();return $id;
+        }catch(\\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+    }
+
+    public function receivePurchaseReceipt(TenantContext $context,int $receiptId): void
+    {
+        $this->authorize($context,'inventory.manage');
+        $pdo=Database::pdo();$pdo->beginTransaction();
+        try{
+            $receipt=Database::one("SELECT * FROM inventory_purchase_receipts WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? FOR UPDATE",[$receiptId,$context->tenantId,$context->productId,$context->branchId]);
+            if(!$receipt||$receipt['status']!=='draft')throw new \\DomainException('Draft purchase receipt not found in current scope.');
+            $lines=Database::all('SELECT item_id,quantity,unit_cost FROM inventory_purchase_lines WHERE receipt_id=? ORDER BY item_id',[$receiptId]);
+            foreach($lines as $line){
+                $item=$this->lockItem($context,(int)$line['item_id'],(int)$receipt['warehouse_id']);
+                Database::run('UPDATE inventory_items SET quantity_on_hand=quantity_on_hand+? WHERE id=?',[$line['quantity'],$line['item_id']]);
+                $this->movement($context,(int)$line['item_id'],'purchase',$line['quantity'],$line['unit_cost'],'inventory_purchase_receipt',$receiptId);
+            }
+            Database::run("UPDATE inventory_purchase_receipts SET status='received',received_at=NOW() WHERE id=?",[$receiptId]);
+            $this->audit($context,'inventory.purchase.received','inventory_purchase_receipt',$receiptId,['line_count'=>count($lines)]);
+            $pdo->commit();
+        }catch(\\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+    }
+
+    public function cancelPurchaseReceipt(TenantContext $context,int $receiptId): void
+    {
+        $this->authorize($context,'inventory.manage');
+        $changed=Database::run("UPDATE inventory_purchase_receipts SET status='canceled' WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status='draft'",[$receiptId,$context->tenantId,$context->productId,$context->branchId])->rowCount();
+        if($changed!==1)throw new \\DomainException('Only a draft purchase receipt in current scope can be canceled.');
+        $this->audit($context,'inventory.purchase.canceled','inventory_purchase_receipt',$receiptId,[]);
+    }
+
     public function transfers(TenantContext $context,int $limit=50): array
     {
         $this->authorize($context,'inventory.view');$limit=max(1,min(100,$limit));
