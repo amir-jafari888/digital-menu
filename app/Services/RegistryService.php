@@ -69,6 +69,9 @@ final class RegistryService
                 [$slug, $name, $version, $json]
             );
             $moduleId = (int) Database::scalar('SELECT id FROM modules WHERE slug=?', [$slug]);
+            if ($current && $version !== (string) $current['version']) {
+                Database::run("UPDATE modules SET status='development' WHERE id=?", [$moduleId]);
+            }
 
             $existingVersion = Database::one(
                 'SELECT id,manifest_checksum FROM module_versions WHERE module_id=? AND version=? FOR UPDATE',
@@ -113,6 +116,9 @@ final class RegistryService
                     "INSERT IGNORE INTO features(feature_key,name,value_type) VALUES(?,?,'boolean')",
                     [$feature, $feature]
                 );
+                if (Database::scalar('SELECT value_type FROM features WHERE feature_key=?', [$feature]) !== 'boolean') {
+                    throw new \\InvalidArgumentException('Module activation entitlements must be boolean features.');
+                }
             }
             Database::run('DELETE FROM module_permissions WHERE module_id=?', [$moduleId]);
             foreach ($manifest['permissions'] as $permission) {
@@ -178,6 +184,15 @@ final class RegistryService
         ?array $config = null
     ): void {
         $this->assertConstraint($versionConstraint);
+        if ($config !== null) {
+            if ($config !== [] && array_is_list($config)) {
+                throw new \\InvalidArgumentException('Module config must be a JSON object.');
+            }
+            $configJson = json_encode($config, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+            if (strlen($configJson) > 16384) {
+                throw new \\InvalidArgumentException('Module config exceeds the 16 KB limit.');
+            }
+        }
         $product = Database::one('SELECT industry_id FROM saas_products WHERE id=?', [$productId]);
         $module = Database::one('SELECT slug,manifest_json,status FROM modules WHERE id=?', [$moduleId]);
         if (!$product || !$module) {
