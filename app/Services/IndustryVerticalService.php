@@ -111,7 +111,7 @@ final class IndustryVerticalService
         $pdo->beginTransaction();
         try {
             if (in_array($definition['industry'], ['travel-agency','hotel','clinic','veterinary'], true)) {
-                $this->lockReservationProduct($context);
+                $this->lockReservationTenant($context);
                 $this->validateReservationCapacity($context, $definition, $values);
             }
             $id = Database::insert('INSERT INTO '.$definition['table'].' ('.implode(',', $columns).') VALUES('.$placeholders.')', array_values($values));
@@ -138,7 +138,7 @@ final class IndustryVerticalService
         $pdo->beginTransaction();
         try {
             if ($definition['industry'] === 'event-venue') {
-                $this->lockReservationProduct($context);
+                $this->lockReservationTenant($context);
             }
             $record = Database::one(
                 'SELECT * FROM '.$definition['table'].' WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? FOR UPDATE',
@@ -186,7 +186,7 @@ final class IndustryVerticalService
      * Serialize reservation writes within one tenant. Coarse locking is intentional
      * until a dedicated resource/availability engine replaces it.
      */
-    private function lockReservationProduct(TenantContext $context): void
+    private function lockReservationTenant(TenantContext $context): void
     {
         if (!Database::one('SELECT id FROM tenants WHERE id=? FOR UPDATE', [$context->tenantId])) {
             throw new \DomainException('Reservation tenant no longer exists.');
