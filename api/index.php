@@ -48,6 +48,7 @@ use App\Services\ResourceBookingService;
 use App\Services\CustomerCRMService;
 use App\Services\StaffWorkforceService;
 use App\Services\NotificationService;
+use App\Services\NotificationEventRoutingService;
 use App\Services\WorkflowReportingService;
 use App\Services\SecureDocumentService;
 use App\Services\HospitalityService;
