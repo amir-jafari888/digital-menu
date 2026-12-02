@@ -6,6 +6,7 @@ on:
       - main
       - "phase-0/**"
       - "phase-1/**"
+      - "phase-3/**"
   pull_request:
     branches:
       - main
@@ -82,7 +83,7 @@ jobs:
           DB_CONTAINER="$(docker ps --filter "ancestor=${{ matrix.database }}" -q | head -n1)"
           test -n "$DB_CONTAINER"
           docker exec -i "$DB_CONTAINER" mysql -uroot -proot < /tmp/legacy-database.sql
-      - name: Apply additive SaaS Core migration
+      - name: Apply additive SaaS Core and Industry Modules migrations
         env:
           DB_HOST: 127.0.0.1
           DB_PORT: "3306"
@@ -99,13 +100,15 @@ jobs:
           query() { docker exec "$DB_CONTAINER" mysql -uroot -proot -N -e "$1" digital_menu; }
           query "SELECT 'industries', COUNT(*) FROM industries UNION ALL SELECT 'saas_products', COUNT(*) FROM saas_products UNION ALL SELECT 'tenant_memberships', COUNT(*) FROM tenant_memberships UNION ALL SELECT 'membership_roles', COUNT(*) FROM membership_roles UNION ALL SELECT 'plans_with_product', COUNT(*) FROM plans WHERE product_id IS NOT NULL UNION ALL SELECT 'subscriptions_with_product', COUNT(*) FROM subscriptions WHERE product_id IS NOT NULL UNION ALL SELECT 'tenants_with_industry', COUNT(*) FROM tenants WHERE industry_id IS NOT NULL UNION ALL SELECT 'schema_migrations', COUNT(*) FROM schema_migrations"
           test "$(query "SELECT COUNT(*) FROM industries")" -eq 22
-          test "$(query "SELECT COUNT(*) FROM saas_products")" -eq 1
+          test "$(query "SELECT COUNT(*) FROM saas_products")" -eq 22
+          test "$(query "SELECT COUNT(*) FROM industry_capabilities")" -eq 63
+          test "$(query "SELECT COUNT(*) FROM module_versions")" -eq 0
           test "$(query "SELECT COUNT(*) FROM tenant_memberships")" -eq 2
           test "$(query "SELECT COUNT(*) FROM membership_roles")" -eq 2
           test "$(query "SELECT COUNT(*) FROM plans WHERE product_id IS NOT NULL")" -eq 3
           test "$(query "SELECT COUNT(*) FROM subscriptions WHERE product_id IS NOT NULL")" -eq 1
           test "$(query "SELECT COUNT(*) FROM tenants WHERE industry_id IS NOT NULL")" -eq 1
-          test "$(query "SELECT COUNT(*) FROM schema_migrations")" -eq 1
+          test "$(query "SELECT COUNT(*) FROM schema_migrations")" -eq 2
       - name: Run SaaS Core integration tests
         env:
           DB_HOST: 127.0.0.1
@@ -116,6 +119,16 @@ jobs:
           APP_ENV: testing
         run: php tests/Integration/SaaSCoreIntegrationTest.php
 
+      - name: Run Industry Modules integration tests
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: "3306"
+          DB_NAME: digital_menu
+          DB_USER: root
+          DB_PASS: root
+          APP_ENV: testing
+        run: php tests/Integration/IndustryModulesIntegrationTest.php
+
       - name: Validate canonical fresh-install schema (twice)
         run: |
           DB_CONTAINER="$(docker ps --filter "ancestor=${{ matrix.database }}" -q | head -n1)"
@@ -124,7 +137,7 @@ jobs:
           docker exec -i "$DB_CONTAINER" mysql -uroot -proot < /tmp/canonical.sql
           query() { docker exec "$DB_CONTAINER" mysql -uroot -proot -N -e "$1" digital_menu_canonical; }
           test "$(query "SELECT COUNT(*) FROM industries")" -eq 22
-          test "$(query "SELECT COUNT(*) FROM saas_products")" -eq 1
+          test "$(query "SELECT COUNT(*) FROM saas_products")" -eq 22
           test "$(query "SELECT COUNT(*) FROM tenant_memberships")" -eq 2
           test "$(query "SELECT COUNT(*) FROM plans WHERE product_id IS NOT NULL")" -eq 3
           test "$(query "SELECT COUNT(*) FROM subscriptions WHERE product_id IS NOT NULL")" -eq 1
