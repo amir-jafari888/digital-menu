@@ -61,3 +61,24 @@ CREATE TABLE IF NOT EXISTS inventory_production_batches (
  CONSTRAINT fk_inventory_production_batch_recipe FOREIGN KEY(recipe_id) REFERENCES inventory_production_recipes(id) ON DELETE RESTRICT,
  CONSTRAINT fk_inventory_production_batch_creator FOREIGN KEY(created_by) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+
+CREATE TABLE IF NOT EXISTS inventory_production_batch_lines (
+ id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+ tenant_id INT UNSIGNED NOT NULL,
+ product_id INT UNSIGNED NOT NULL,
+ branch_id INT UNSIGNED NOT NULL DEFAULT 0,
+ batch_id BIGINT UNSIGNED NOT NULL,
+ inventory_item_id BIGINT UNSIGNED NOT NULL,
+ movement_type ENUM('consumption','production') NOT NULL,
+ quantity DECIMAL(14,3) NOT NULL,
+ unit_cost DECIMAL(14,2) NOT NULL DEFAULT 0,
+ created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(id),
+ KEY idx_inventory_production_batch_line_scope(tenant_id,product_id,branch_id,batch_id),
+ KEY idx_inventory_production_batch_line_item(inventory_item_id,batch_id),
+ CONSTRAINT fk_inventory_production_batch_line_tenant FOREIGN KEY(tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
+ CONSTRAINT fk_inventory_production_batch_line_product FOREIGN KEY(product_id) REFERENCES saas_products(id) ON DELETE CASCADE,
+ CONSTRAINT fk_inventory_production_batch_line_batch FOREIGN KEY(batch_id) REFERENCES inventory_production_batches(id) ON DELETE CASCADE,
+ CONSTRAINT fk_inventory_production_batch_line_item FOREIGN KEY(inventory_item_id) REFERENCES inventory_items(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
