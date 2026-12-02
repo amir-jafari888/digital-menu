@@ -98,7 +98,7 @@ Shared module نباید با شرط‌های متعدد `if industry === ...` �
 - `routes`, `pages`, `widgets`, `events`: شناسه‌های metadata؛ نه کد اجرایی.
 - `capabilities`: اتصال ماژول به capabilityهای صنفی با حالت provides/extends/requires.
 - `data`: نام جدول‌های تحت مالکیت و اعلام Tenant/Branch/sensitive scope.
-- `settings_schema`: schema تنظیمات ماژول؛ JSON metadata بدون کد اجرایی.
+- `settings_schema`: schema تنظیمات ماژول؛ JSON metadata بدون کد اجرایی. در نسخه اول object و propertyهای تخت با type/enum/min/max/minLength/maxLength پشتیبانی می‌شوند؛ config محصول JSON object با سقف ۱۶KB است.
 
 نمونه:
 
@@ -201,7 +201,8 @@ Product فقط وقتی قابل انتشار است که:
 - `POST /platform/modules`: ثبت/نسخه‌دهی ماژول و Manifest.
 - `POST /platform/products/{id}/modules`: اتصال ماژول به محصول، constraint نسخه، required/enabled و config.
 - `POST /platform/industries/{id}/modules`: تعریف requirement صنفی و default activation.
-- `POST /platform/industries/{id}/capabilities`: تغییر وضعیت capabilityهای ثبت‌شده.
+- `POST /platform/industries/{id}/capabilities`: تغییر وضعیت capabilityهای ثبت‌شده؛ تبدیل به available فقط با provider منتشرشده مجاز است.
+- `POST /platform/industries/{id}/capability-entitlement`: اتصال capability صنفی به Feature/Entitlement.
 - `GET /platform/industries/{id}/capabilities`: مشاهده capabilityهای صنف.
 - `GET /platform/products/{id}/modules/validate`: اعتبارسنجی composition محصول.
 - `POST /platform/registry/{entity}/{id}/status`: تغییر وضعیت Industry/Product/Module با gate انتشار محصول.
