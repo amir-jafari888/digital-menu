@@ -45,17 +45,16 @@ Security::headers(true);
 Session::start();
 RateLimiter::prune();
 
-function current_tenant_context(): App\\Core\\TenantContext
+function current_tenant_context(): \App\Core\TenantContext
 {
     $tenantId = Auth::tenantId();
     if ($tenantId === null) Response::error('ابتدا یک کسب‌وکار را انتخاب کن.', 409);
     try {
-        return App\\Core\\TenantContext::resolve(Auth::id(), $tenantId);
+        return \App\Core\TenantContext::resolve(Auth::id(), $tenantId);
     } catch (DomainException $e) {
         Response::error($e->getMessage(), 403);
     }
 }
-
 /**
  * CSRF is only meaningful for requests authenticated by a session cookie. A
  * client without a session (or with an anonymous one) has no ambient
