@@ -44,6 +44,7 @@ use App\Services\TenantModuleSettingsService;
 use App\Services\InventoryService;
 use App\Services\InventoryEngineService;
 use App\Services\ResourceBookingService;
+use App\Services\CustomerCRMService;
 use App\Services\HospitalityService;
 use App\Services\RestaurantService;
 use App\Services\SalonService;
@@ -362,6 +363,47 @@ $router->post('/tenant/products/{productId}/bookings/{bookingId}/transition', st
     try { (new ResourceBookingService())->transitionBooking($context,(int)$params['bookingId'],Request::string('status'),Request::string('reason')); Response::ok(['updated'=>true]); }
     catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
     catch (DomainException $e) { Response::error($e->getMessage(),409); }
+});
+
+// Product-scoped Customer & CRM Engine. Cross-product matching and merge are intentionally disabled.
+$router->get('/tenant/products/{productId}/customers', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try { Response::ok(['customers'=>(new CustomerCRMService())->list($context,(int)Request::query('limit','50'),Request::query('q',''))]); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/customers', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { $id=(new CustomerCRMService())->create($context,Request::all()); Response::ok(['customer_id'=>$id],201); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->get('/tenant/products/{productId}/customers/{customerId}', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try { Response::ok(['customer'=>(new CustomerCRMService())->get($context,(int)$params['customerId'])]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),404); }
+});
+$router->post('/tenant/products/{productId}/customers/{customerId}/status', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { (new CustomerCRMService())->setStatus($context,(int)$params['customerId'],Request::string('status')); Response::ok(['updated'=>true]); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),404); }
+});
+$router->post('/tenant/products/{productId}/customers/{customerId}/contact-preferences', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try {
+        (new CustomerCRMService())->setPreference($context,(int)$params['customerId'],Request::string('channel'),Request::string('purpose'),Request::bool('is_allowed'),Request::string('evidence_source','operator'));
+        Response::ok(['updated'=>true]);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),404); }
 });
 
 // Restaurant dining tables (branch-aware)
