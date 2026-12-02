@@ -374,6 +374,20 @@ $router->post('/platform/industries/{id}/capabilities', static function (array $
     }
     Response::ok(['updated'=>true]);
 });
+$router->post('/platform/industries/{id}/capability-entitlement', static function (array $params): void {
+    if (!Auth::check() || !Auth::isSuperAdmin()) Response::error('دسترسی مدیر پلتفرم لازم است.',403);
+    Csrf::assert();
+    try {
+        (new RegistryService())->bindCapabilityEntitlement(
+            (int) $params['id'],
+            Request::string('capability_key'),
+            Request::string('entitlement_key')
+        );
+    } catch (InvalidArgumentException|DomainException $e) {
+        Response::error($e->getMessage(),422);
+    }
+    Response::ok(['updated'=>true]);
+});
 $router->get('/platform/products/{id}/modules/validate', static function (array $params): void {
     if (!Auth::check() || !Auth::isSuperAdmin()) Response::error('دسترسی مدیر پلتفرم لازم است.',403);
     try {
