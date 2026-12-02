@@ -78,7 +78,7 @@ final class ResourceBookingService
         $pdo=Database::pdo();$pdo->beginTransaction();
         try{
             $customerId=isset($input['customer_id'])?(int)$input['customer_id']:0;
-            if($customerId>0&&!Database::scalar("SELECT id FROM customer_profiles WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status='active' FOR UPDATE",[$customerId,$context->tenantId,$context->productId,$context->branchId]))throw new \\DomainException('Customer not found in current product and branch.');
+            if($customerId>0&&!Database::scalar("SELECT id FROM customer_profiles WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status='active' FOR UPDATE",[$customerId,$context->tenantId,$context->productId,$context->branchId]))throw new \DomainException('Customer not found in current product and branch.');
             $existing=Database::one('SELECT id,code,starts_at,ends_at,customer_id FROM bookings WHERE tenant_id=? AND product_id=? AND idempotency_key=? FOR UPDATE',[$context->tenantId,$context->productId,$key]);
             if($existing){
                 $saved=Database::all('SELECT resource_id,capacity_units FROM booking_resources WHERE booking_id=? ORDER BY resource_id',[(int)$existing['id']]);
