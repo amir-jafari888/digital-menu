@@ -84,7 +84,6 @@ final class InventoryRecipeService
      */
     public function consumeForKitchenTicket(TenantContext $context,int $ticketId): int
     {
-        $this->authorize($context);
         $pdo=Database::pdo();
         if(!$pdo->inTransaction())throw new LogicException('Recipe consumption must share the kitchen transition transaction.');
 
@@ -103,6 +102,7 @@ final class InventoryRecipeService
             [$context->tenantId,$context->productId,$context->branchId,(int)$ticket['order_id']]
         );
         if($rows===[])return 0;
+        $this->authorize($context);
 
         $requirements=[];
         foreach($rows as $row) {
