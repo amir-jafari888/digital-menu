@@ -326,6 +326,36 @@ SELECT m.id,p.id FROM modules m JOIN permissions p ON
     (m.slug='education-operations' AND p.slug LIKE 'education.%')
 WHERE m.slug IN ('inventory-ledger','restaurant-operations','cafe-operations','salon-operations','education-operations');
 
+-- Owners receive all declared module permissions; managers receive operational access.
+INSERT IGNORE INTO role_permissions(role_id,permission_id)
+SELECT r.id,p.id FROM roles r JOIN permissions p
+WHERE r.tenant_id IS NULL AND r.slug='owner'
+  AND p.slug IN (
+    'inventory.view','inventory.manage','hospitality.kitchen.view','hospitality.kitchen.manage',
+    'cafe.orders.view','cafe.orders.manage','salon.services.view','salon.services.manage',
+    'salon.staff.view','salon.staff.manage','salon.appointments.view','salon.appointments.manage',
+    'salon.commissions.view','education.students.view','education.students.manage',
+    'education.courses.view','education.courses.manage','education.classes.view','education.classes.manage',
+    'education.attendance.view','education.attendance.manage'
+  );
+INSERT IGNORE INTO role_permissions(role_id,permission_id)
+SELECT r.id,p.id FROM roles r JOIN permissions p
+WHERE r.tenant_id IS NULL AND r.slug='manager'
+  AND p.slug IN (
+    'inventory.view','inventory.manage','hospitality.kitchen.view','hospitality.kitchen.manage',
+    'cafe.orders.view','cafe.orders.manage','salon.services.view','salon.services.manage',
+    'salon.staff.view','salon.staff.manage','salon.appointments.view','salon.appointments.manage',
+    'salon.commissions.view','education.students.view','education.students.manage',
+    'education.courses.view','education.courses.manage','education.classes.view','education.classes.manage',
+    'education.attendance.view','education.attendance.manage'
+  );
+INSERT IGNORE INTO role_permissions(role_id,permission_id)
+SELECT r.id,p.id FROM roles r JOIN permissions p
+WHERE r.tenant_id IS NULL AND r.slug='staff'
+  AND p.slug IN ('inventory.view','hospitality.kitchen.view','cafe.orders.view','salon.services.view',
+    'salon.staff.view','salon.appointments.view','salon.commissions.view','education.students.view',
+    'education.courses.view','education.classes.view','education.attendance.view');
+
 INSERT IGNORE INTO module_entitlements(module_id,feature_key,is_required)
 SELECT m.id,f.feature_key,1 FROM modules m JOIN features f ON
     (m.slug='inventory-ledger' AND f.feature_key='inventory.enabled') OR
