@@ -36,6 +36,17 @@ Security::headers(true);
 Session::start();
 RateLimiter::prune();
 
+function current_tenant_context(): App\\Core\\TenantContext
+{
+    $tenantId = Auth::tenantId();
+    if ($tenantId === null) Response::error('ابتدا یک کسب‌وکار را انتخاب کن.', 409);
+    try {
+        return App\\Core\\TenantContext::resolve(Auth::id(), $tenantId);
+    } catch (DomainException $e) {
+        Response::error($e->getMessage(), 403);
+    }
+}
+
 /**
  * CSRF is only meaningful for requests authenticated by a session cookie. A
  * client without a session (or with an anonymous one) has no ambient
@@ -160,6 +171,173 @@ $router->post('/auth/tenant-context', static function (): void {
     Response::ok(['user' => public_user(), 'active_tenant_id' => Auth::tenantId(), 'csrf_token' => Csrf::token()]);
 });
 
+$router->get('/tenant/members', static function (): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.', 401);
+    $context = current_tenant_context();
+    (new AuthorizationService())->require($context, 'members.view');
+    $members = Database::all(
+        "SELECT tm.id AS membership_id, u.id AS user_id, u.name, u.email, u.phone, tm.status, tm.joined_at,
+                GROUP_CONCAT(r.slug ORDER BY r.slug SEPARATOR ',') AS roles
+         FROM tenant_memberships tm JOIN users u ON u.id=tm.user_id
+         LEFT JOIN membership_roles mr ON mr.membership_id=tm.id
+         LEFT JOIN roles r ON r.id=mr.role_id
+         WHERE tm.tenant_id=? GROUP BY tm.id,u.id ORDER BY tm.id DESC",
+        [$context->tenantId]
+    );
+    Response::ok(['members' => $members]);
+});
+$router->post('/tenant/members', static function (): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.', 401);
+    Csrf::assert();
+    $context = current_tenant_context();
+    (new AuthorizationService())->require($context, 'members.manage');
+    $userId = (int) Request::input('user_id', 0);
+    $roles = Request::input('roles', []);
+    if ($userId < 1 || !is_array($roles) || !$roles) Response::error('کاربر و حداقل یک نقش الزامی است.', 422);
+    try {
+        $id = (new MembershipService())->add($context->tenantId, $userId, $roles, Auth::id());
+    } catch (InvalidArgumentException|DomainException $e) {
+        Response::error($e->getMessage(), 422);
+    }
+    Response::ok(['membership_id' => $id], 201);
+});
+$router->post('/tenant/members/{id}/revoke', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.', 401);
+    Csrf::assert();
+    $context = current_tenant_context();
+    (new AuthorizationService())->require($context, 'members.manage');
+    try {
+        (new MembershipService())->revoke($context->tenantId, (int)$params['id'], Auth::id());
+    } catch (DomainException $e) {
+        Response::error($e->getMessage(), 404);
+    }
+    Response::ok(['revoked' => true]);
+});
+$router->get('/tenant/branches', static function (): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.', 401);
+    $context = current_tenant_context();
+    (new AuthorizationService())->require($context, 'branches.view');
+    Response::ok(['branches' => Database::all('SELECT id,name,slug,status,address,phone FROM branches WHERE tenant_id=? ORDER BY id DESC',[$context->tenantId])]);
+});
+$router->post('/tenant/branches', static function (): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.', 401);
+    Csrf::assert();
+    $context = current_tenant_context();
+    (new AuthorizationService())->require($context, 'branches.manage');
+    try {
+        $id=(new BranchService())->create($context->tenantId,Request::string('name'),Request::string('slug'));
+    } catch (InvalidArgumentException|PDOException $e) {
+        Response::error('اطلاعات شعبه معتبر نیست یا شناسه تکراری است.',422);
+    }
+    Response::ok(['branch_id'=>$id],201);
+});
+$router->post('/tenant/members/{id}/branch-scopes', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.', 401);
+    Csrf::assert();
+    $context=current_tenant_context();
+    (new AuthorizationService())->require($context,'branches.manage');
+    $ids=Request::input('branch_ids',[]);
+    if(!is_array($ids))Response::error('فهرست شعب معتبر نیست.',422);
+    try{(new BranchService())->grantScope($context->tenantId,(int)$params['id'],$ids);}
+    catch(InvalidArgumentException|DomainException $e){Response::error($e->getMessage(),422);}
+    Response::ok(['updated'=>true]);
+});
+$router->post('/tenant/roles', static function (): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.', 401);
+    Csrf::assert();
+    $context=current_tenant_context();
+    (new AuthorizationService())->require($context,'members.manage');
+    $permissions=Request::input('permissions',[]);
+    if(!is_array($permissions))Response::error('مجوزهای نقش معتبر نیستند.',422);
+    try{$id=(new RoleService())->create($context->tenantId,Request::string('slug'),Request::string('name'),$permissions);}
+    catch(InvalidArgumentException|DomainException $e){Response::error($e->getMessage(),422);}
+    Response::ok(['role_id'=>$id],201);
+});
+$router->get('/tenant/subscription', static function (): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.', 401);
+    $context=current_tenant_context();
+    (new AuthorizationService())->require($context,'subscription.view');
+    Response::ok(['subscriptions'=>Database::all('SELECT s.*,p.name AS plan_name,pr.slug AS product_slug FROM subscriptions s JOIN plans p ON p.id=s.plan_id LEFT JOIN products pr ON pr.id=s.product_id WHERE s.tenant_id=? ORDER BY s.id DESC',[$context->tenantId])]);
+});
+$router->post('/tenant/subscription', static function (): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.', 401);
+    Csrf::assert();
+    $context=current_tenant_context();
+    (new AuthorizationService())->require($context,'subscription.manage');
+    try{$id=(new SubscriptionService())->start($context->tenantId,(int)Request::input('plan_id',0),Request::string('billing','monthly'),Auth::id());}
+    catch(InvalidArgumentException|DomainException $e){Response::error($e->getMessage(),422);}
+    Response::ok(['subscription_id'=>$id],201);
+});
+$router->post('/tenant/subscription/{id}/cancel', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.', 401);
+    Csrf::assert();
+    $context=current_tenant_context();
+    (new AuthorizationService())->require($context,'subscription.manage');
+    try{(new SubscriptionService())->cancel($context->tenantId,(int)$params['id'],Auth::id());}
+    catch(DomainException $e){Response::error($e->getMessage(),404);}
+    Response::ok(['canceled'=>true]);
+});
+
+$router->post('/platform/industries', static function (): void {
+    if (!Auth::check() || !Auth::isSuperAdmin()) Response::error('دسترسی مدیر پلتفرم لازم است.',403);
+    Csrf::assert();
+    try{$id=(new RegistryService())->saveIndustry(Request::string('slug'),Request::string('name'),Request::string('description'));}
+    catch(InvalidArgumentException $e){Response::error($e->getMessage(),422);}
+    Response::ok(['industry_id'=>$id],201);
+});
+$router->post('/platform/products', static function (): void {
+    if (!Auth::check() || !Auth::isSuperAdmin()) Response::error('دسترسی مدیر پلتفرم لازم است.',403);
+    Csrf::assert();
+    try{$id=(new RegistryService())->saveProduct((int)Request::input('industry_id',0),Request::string('slug'),Request::string('name'),Request::string('description'));}
+    catch(InvalidArgumentException|DomainException $e){Response::error($e->getMessage(),422);}
+    Response::ok(['product_id'=>$id],201);
+});
+$router->post('/platform/modules', static function (): void {
+    if (!Auth::check() || !Auth::isSuperAdmin()) Response::error('دسترسی مدیر پلتفرم لازم است.',403);
+    Csrf::assert();
+    $manifest=Request::input('manifest',[]);
+    if(!is_array($manifest))Response::error('Manifest معتبر نیست.',422);
+    try{$id=(new RegistryService())->registerModule(Request::string('slug'),Request::string('name'),Request::string('version','1.0.0'),$manifest);}
+    catch(InvalidArgumentException $e){Response::error($e->getMessage(),422);}
+    Response::ok(['module_id'=>$id],201);
+});
+$router->post('/platform/plans', static function (): void {
+    if (!Auth::check() || !Auth::isSuperAdmin()) Response::error('دسترسی مدیر پلتفرم لازم است.',403);
+    Csrf::assert();
+    try{$id=(new PlanService())->save(null,(int)Request::input('product_id',0),Request::string('slug'),Request::string('name'),Request::string('description'),(int)Request::input('monthly_price',0),(int)Request::input('yearly_price',0));}
+    catch(InvalidArgumentException|DomainException $e){Response::error($e->getMessage(),422);}
+    Response::ok(['plan_id'=>$id],201);
+});
+$router->post('/platform/features', static function (): void {
+    if (!Auth::check() || !Auth::isSuperAdmin()) Response::error('دسترسی مدیر پلتفرم لازم است.',403);
+    Csrf::assert();
+    try{(new PlanService())->registerFeature(Request::string('key'),Request::string('name'),Request::string('type','boolean'));}
+    catch(InvalidArgumentException $e){Response::error($e->getMessage(),422);}
+    Response::ok(['registered'=>true],201);
+});
+$router->post('/platform/plans/{id}/entitlements', static function (array $params): void {
+    if (!Auth::check() || !Auth::isSuperAdmin()) Response::error('دسترسی مدیر پلتفرم لازم است.',403);
+    Csrf::assert();
+    $values=Request::input('entitlements',[]);
+    if(!is_array($values))Response::error('Entitlements معتبر نیستند.',422);
+    try{(new PlanService())->setEntitlements((int)$params['id'],$values);}
+    catch(InvalidArgumentException|DomainException $e){Response::error($e->getMessage(),422);}
+    Response::ok(['updated'=>true]);
+});
+$router->post('/platform/plans/{id}/status', static function (array $params): void {
+    if (!Auth::check() || !Auth::isSuperAdmin()) Response::error('دسترسی مدیر پلتفرم لازم است.',403);
+    Csrf::assert();
+    try{(new PlanService())->setStatus((int)$params['id'],Request::string('status'),Request::input('active',true)===true);}
+    catch(InvalidArgumentException|DomainException $e){Response::error($e->getMessage(),422);}
+    Response::ok(['updated'=>true]);
+});
+$router->post('/platform/registry/{entity}/{id}/status', static function (array $params): void {
+    if (!Auth::check() || !Auth::isSuperAdmin()) Response::error('دسترسی مدیر پلتفرم لازم است.',403);
+    Csrf::assert();
+    try{(new RegistryService())->setStatus((string)$params['entity'],(int)$params['id'],Request::string('status'));}
+    catch(InvalidArgumentException|DomainException $e){Response::error($e->getMessage(),422);}
+    Response::ok(['updated'=>true]);
+});
 $router->get('/catalog/industries', static function (): void {
     Response::ok(['industries' => (new CatalogService())->industries(true)]);
 });
