@@ -150,6 +150,18 @@ phase4Expect(DomainException::class,static function()use($inventoryEngine,$branc
     $inventoryEngine->receiveTransfer($branchContext,$transferId);
 },'A transfer cannot be received twice.');
 
+$supplierId=$inventoryEngine->createSupplier($contexts['restaurant'],['name'=>'Test Supplier','phone'=>'02100000000']);
+phase4Assert($supplierId>0,'Inventory supplier must be creatable in product scope.');
+$purchaseId=$inventoryEngine->createPurchaseReceipt($contexts['restaurant'],(int)$mainWarehouses[0]['id'],$supplierId,'P4-PURCHASE-001','purchase-key-0001',[
+    ['item_id'=>$itemId,'quantity'=>'3.000','unit_cost'=>'14.50'],
+],'CI purchase receipt');
+$inventoryEngine->receivePurchaseReceipt($contexts['restaurant'],$purchaseId);
+$stockAfterPurchase=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$itemId]);
+phase4Assert(abs($stockAfterPurchase-9.0)<0.001,'Receiving a purchase receipt must increase stock from its line quantities.');
+phase4Expect(DomainException::class,static function()use($inventoryEngine,$contexts,$purchaseId):void{
+    $inventoryEngine->receivePurchaseReceipt($contexts['restaurant'],$purchaseId);
+},'A purchase receipt cannot be received twice.');
+
 $resourceEngine=new ResourceBookingService();
 $resourceId=$resourceEngine->createResource($contexts['salon'],[
     'resource_type'=>'treatment-room','code'=>'ROOM-01','name'=>'Treatment Room 01','capacity_units'=>1
