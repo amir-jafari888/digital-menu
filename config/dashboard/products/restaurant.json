@@ -1,0 +1,103 @@
+{
+  "schema_version": 1,
+  "product": "restaurant",
+  "name": "داشبورد رستوران",
+  "layout": {
+    "sidebar": "right",
+    "header": true,
+    "content_width": "wide",
+    "responsive": true
+  },
+  "theme": {
+    "colors": {
+      "primary": "#245B45",
+      "on_primary": "#FFFFFF",
+      "surface": "#F7F8F4",
+      "on_surface": "#202520",
+      "surface_variant": "#E8EEE7",
+      "outline": "#7A857B",
+      "danger": "#B3261E"
+    }
+  },
+  "navigation": [
+    {
+      "id": "overview",
+      "label": "نمای کلی",
+      "route": "/",
+      "permission": "dashboard.view"
+    },
+    {
+      "id": "orders",
+      "label": "سفارش‌ها",
+      "route": "/orders",
+      "permission": "orders.view"
+    },
+    {
+      "id": "catalog",
+      "label": "منو و محصولات",
+      "route": "/products",
+      "permission": "products.view"
+    },
+    {
+      "id": "customers",
+      "label": "مشتریان",
+      "route": "/customers",
+      "permission": "customers.view"
+    },
+    {
+      "id": "inventory",
+      "label": "انبار",
+      "route": "/inventory",
+      "permission": "inventory.view",
+      "entitlement": "inventory.enabled"
+    }
+  ],
+  "pages": [
+    {
+      "id": "overview",
+      "route": "/",
+      "title": "نمای کلی",
+      "permission": "dashboard.view",
+      "widgets": [
+        {
+          "id": "today-orders",
+          "type": "stat",
+          "title": "سفارش‌های امروز",
+          "permission": "orders.view"
+        },
+        {
+          "id": "today-sales",
+          "type": "stat",
+          "title": "فروش امروز",
+          "permission": "reports.view"
+        },
+        {
+          "id": "sales-trend",
+          "type": "chart",
+          "title": "روند فروش",
+          "permission": "reports.view"
+        },
+        {
+          "id": "recent-activity",
+          "type": "activity",
+          "title": "فعالیت‌های اخیر",
+          "permission": "audit.view"
+        }
+      ]
+    },
+    {
+      "id": "orders",
+      "route": "/orders",
+      "title": "سفارش‌ها",
+      "permission": "orders.view",
+      "widgets": [
+        {
+          "id": "orders-table",
+          "type": "table",
+          "title": "فهرست سفارش‌ها",
+          "permission": "orders.view"
+        }
+      ]
+    }
+  ]
+}
