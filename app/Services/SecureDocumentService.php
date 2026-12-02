@@ -73,6 +73,38 @@ final class SecureDocumentService
         return ['path'=>$real,'name'=>$row['original_name'],'mime'=>$row['mime_type'],'size'=>(int)$row['byte_size']];
     }
 
+
+    public function createSignedDownload(TenantContext $context,int $documentId,int $ttlSeconds=300): array
+    {
+        $this->authorize($context,'documents.manage');
+        if($ttlSeconds<60||$ttlSeconds>900)throw new \InvalidArgumentException('Signed document links must expire between 60 and 900 seconds.');
+        $document=Database::one("SELECT id FROM secure_documents WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status='active'",[$documentId,$context->tenantId,$context->productId,$context->branchId]);
+        if(!$document)throw new \DomainException('Document not found in current tenant, product and branch.');
+        $token=bin2hex(random_bytes(32));$expires=(new \DateTimeImmutable('now',new \DateTimeZone('UTC')))->modify('+'.$ttlSeconds.' seconds')->format('Y-m-d H:i:s');
+        Database::insert('INSERT INTO secure_document_download_tokens(tenant_id,product_id,branch_id,document_id,token_hash,expires_at,created_by) VALUES(?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,$documentId,hash('sha256',$token),$expires,$context->userId]);
+        Database::run("INSERT INTO secure_document_access_events(tenant_id,product_id,document_id,action,actor_user_id) VALUES(?,?,?,'shared',?)",[$context->tenantId,$context->productId,$documentId,$context->userId]);
+        return ['token'=>$token,'expires_at'=>$expires,'download_path'=>'/api/index.php/public/documents/'.$token];
+    }
+
+    /** Resolve and consume a single-use bearer token; no user session is required. */
+    public function resolveSignedDownload(string $token): array
+    {
+        if(!preg_match('/^[a-f0-9]{64}$/',$token))throw new \DomainException('Signed document link is invalid or expired.');
+        $pdo=Database::pdo();$pdo->beginTransaction();
+        try{
+            $row=Database::one("SELECT t.id AS token_id,t.tenant_id,t.product_id,t.branch_id,t.document_id,d.subject_type,d.subject_id,d.storage_key,d.original_name,d.mime_type,d.byte_size,d.sha256 FROM secure_document_download_tokens t JOIN secure_documents d ON d.id=t.document_id AND d.tenant_id=t.tenant_id AND d.product_id=t.product_id AND d.branch_id=t.branch_id WHERE t.token_hash=? AND t.used_at IS NULL AND t.expires_at>UTC_TIMESTAMP() AND d.status='active' FOR UPDATE", [hash('sha256',$token)]);
+            if(!$row)throw new \DomainException('Signed document link is invalid, expired or already used.');
+            Database::run('UPDATE secure_document_download_tokens SET used_at=UTC_TIMESTAMP() WHERE id=? AND used_at IS NULL',[(int)$row['token_id']]);
+            Database::run("INSERT INTO secure_document_access_events(tenant_id,product_id,document_id,action,actor_user_id) VALUES(?,?,?,'signed_downloaded',NULL)",[(int)$row['tenant_id'],(int)$row['product_id'],(int)$row['document_id']]);
+            $pdo->commit();
+        }catch(\Throwable $error){if($pdo->inTransaction())$pdo->rollBack();throw $error;}
+        $root=$this->privateRoot();$matches=glob($root.'/tenant-'.(int)$row['tenant_id'].'/product-'.(int)$row['product_id'].'/branch-'.(int)$row['branch_id'].'/'.$row['storage_key'].'.*')?:[];
+        if(count($matches)!==1)throw new \RuntimeException('Private document bytes are missing or ambiguous.');
+        $real=realpath($matches[0]);
+        if($real===false||!str_starts_with($real,$root.DIRECTORY_SEPARATOR)||!is_file($real)||(int)filesize($real)!==(int)$row['byte_size']||!hash_equals((string)$row['sha256'],(string)hash_file('sha256',$real)))throw new \RuntimeException('Private document integrity verification failed.');
+        return ['path'=>$real,'name'=>(string)$row['original_name'],'mime'=>(string)$row['mime_type'],'size'=>(int)$row['byte_size']];
+    }
+
     public function softDelete(TenantContext $context,int $documentId): void
     {
         $this->authorize($context,'documents.manage');
