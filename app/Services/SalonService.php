@@ -68,11 +68,21 @@ final class SalonService
                 [(int)$membership['id'],$context->branchId]
             ))throw new \DomainException('Staff login is not authorized for this branch.');
         }
-        return Database::insert(
-            'INSERT INTO salon_staff(tenant_id,product_id,branch_id,user_id,display_name,commission_percent)
-             VALUES(?,?,?,?,?,?)',
-            [$context->tenantId,$context->productId,$context->branchId,$userId>0?$userId:null,$name,$commission]
-        );
+        $pdo=Database::pdo();$pdo->beginTransaction();
+        try {
+            $staffId=Database::insert(
+                'INSERT INTO salon_staff(tenant_id,product_id,branch_id,user_id,display_name,commission_percent)
+                 VALUES(?,?,?,?,?,?)',
+                [$context->tenantId,$context->productId,$context->branchId,$userId>0?$userId:null,$name,$commission]
+            );
+            $resourceId=Database::insert("INSERT INTO resources(tenant_id,product_id,branch_id,resource_type,code,name,capacity_units,availability_mode,status,created_by) VALUES(?,?,?,'staff',?,?,1,'always','active',?)",[$context->tenantId,$context->productId,$context->branchId,'SALON-STAFF-'.$staffId,$name,$context->userId]);
+            Database::run('UPDATE salon_staff SET resource_id=? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$resourceId,$staffId,$context->tenantId,$context->productId,$context->branchId]);
+            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'salon.staff.resource_linked','salon_staff',$staffId,json_encode(['resource_id'=>$resourceId,'branch_id'=>$context->branchId],JSON_THROW_ON_ERROR)]);
+            $pdo->commit();return $staffId;
+        } catch (\\Throwable $error) {
+            if($pdo->inTransaction())$pdo->rollBack();
+            throw $error;
+        }
     }
 
     public function appointments(TenantContext $context,string $from,string $to): array
@@ -82,7 +92,7 @@ final class SalonService
         $end=$this->dateTime($to);
         if($end<=$start||$end->getTimestamp()-$start->getTimestamp()>31*86400)throw new \InvalidArgumentException('Appointment range must be positive and no longer than 31 days.');
         return Database::all(
-            'SELECT a.id,a.service_id,s.name AS service_name,a.staff_id,st.display_name AS staff_name,
+            'SELECT a.id,a.booking_id,a.customer_profile_id,a.service_id,s.name AS service_name,a.staff_id,st.display_name AS staff_name,
                     a.customer_name,a.customer_phone,a.starts_at,a.ends_at,a.status,a.price_snapshot,
                     a.commission_percent_snapshot,a.note
              FROM salon_appointments a
