@@ -135,7 +135,7 @@ phase3Expect(InvalidArgumentException::class, static function () use ($registry)
 $registry->attachModule($salonProductId, $salonModuleId, true, '^2.0.0');
 $badVersion = $registry->validateProductComposition($salonProductId);
 phase3Assert($badVersion['valid'] === false, 'Incompatible module version must fail composition validation.');
-$registry->attachModule($salonProductId, $salonModuleId, true, '^1.0.0');
+$registry->attachModule($salonProductId, $salonModuleId, true, '^1.0.0', true, ['reminder_minutes' => 15]);
 
 $registry->registerModule('salon-conflict-addon', 'Salon Conflict Addon', '1.0.0', [
     'type' => 'industry',
@@ -222,12 +222,16 @@ Database::run('INSERT IGNORE INTO role_permissions(role_id,permission_id) VALUES
 $access->requirePermission($context, 'salon-appointments', 'salon.appointments.manage');
 
 $settingsService = new TenantModuleSettingsService();
+$productDefaults = $settingsService->get($context, 'salon-appointments');
+phase3Assert($productDefaults['scope'] === 'product' && $productDefaults['settings']['reminder_minutes'] === 15, 'Product config must be the initial module settings default.');
 $settingsService->save($context, 'salon-appointments', ['reminder_minutes' => 30]);
 $branchId = Database::insert(
     "INSERT INTO branches(tenant_id,name,slug,status) VALUES(?,?,?,'active')",
     [$tenantId, 'Main Branch', 'main-branch']
 );
 $branchContext = TenantContext::resolve($ownerId, $tenantId, $branchId, $salonProductId);
+$branchFallback = $settingsService->get($branchContext, 'salon-appointments');
+phase3Assert($branchFallback['scope'] === 'tenant' && $branchFallback['settings']['reminder_minutes'] === 30, 'Branch without an override must inherit tenant settings.');
 $settingsService->save($branchContext, 'salon-appointments', ['reminder_minutes' => 45]);
 $branchSettings = $settingsService->get($branchContext, 'salon-appointments');
 $tenantSettings = $settingsService->get($context, 'salon-appointments');
