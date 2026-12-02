@@ -79,7 +79,7 @@ jobs:
         run: |
           DB_CONTAINER="$(docker ps --filter "ancestor=${{ matrix.database }}" -q | head -n1)"
           query() { docker exec "$DB_CONTAINER" mysql -uroot -proot -N -e "$1" digital_menu; }
-          test "$(query "SELECT COUNT(*) FROM schema_migrations")" -eq 16
+          test "$(query "SELECT COUNT(*) FROM schema_migrations")" -eq 17
           test "$(query "SELECT COUNT(*) FROM inventory_items")" -eq 0
           test "$(query "SELECT COUNT(*) FROM inventory_warehouses")" -eq 0
           test "$(query "SELECT COUNT(*) FROM inventory_reservations")" -eq 0
@@ -137,9 +137,9 @@ jobs:
           MIGRATIONS_BACKUP_CONFIRMED: "1"
         run: |
           DB_CONTAINER="$(docker ps --filter "ancestor=${{ matrix.database }}" -q | head -n1)"
-          docker exec "$DB_CONTAINER" mysql -uroot -proot -e "DELETE FROM schema_migrations WHERE migration IN ('003_industry_products.sql','004_industry_verticals.sql','012_inventory_recipe_consumption.sql','013_salon_shared_engine_bridge.sql','014_industry_record_links.sql','015_customer_crm_tags_timeline.sql','016_industry_inventory_links.sql')" digital_menu
+          docker exec "$DB_CONTAINER" mysql -uroot -proot -e "DELETE FROM schema_migrations WHERE migration IN ('003_industry_products.sql','004_industry_verticals.sql','012_inventory_recipe_consumption.sql','013_salon_shared_engine_bridge.sql','014_industry_record_links.sql','015_customer_crm_tags_timeline.sql','016_industry_inventory_links.sql','017_resource_booking_buffers_recurring.sql')" digital_menu
           php bin/migrate.php --apply
-          test "$(docker exec "$DB_CONTAINER" mysql -uroot -proot -N -e "SELECT COUNT(*) FROM schema_migrations" digital_menu)" -eq 16
+          test "$(docker exec "$DB_CONTAINER" mysql -uroot -proot -N -e "SELECT COUNT(*) FROM schema_migrations" digital_menu)" -eq 17
       - name: Run SaaS Core integration
         env:
           DB_HOST: 127.0.0.1
