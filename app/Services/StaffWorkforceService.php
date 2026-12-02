@@ -117,9 +117,9 @@ final class StaffWorkforceService
             if($assignment['status']!=='assigned')throw new \DomainException('Staff assignment is already terminal.');
             (new ResourceBookingService())->transitionBooking($context,(int)$assignment['booking_id'],$status,$reason);
             Database::run('UPDATE staff_assignments SET status=? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$status,$assignmentId,$context->tenantId,$context->productId,$context->branchId]);
-            $pdo->commit();
+            if($ownsTransaction)$pdo->commit();
         } catch(\Throwable $e) {
-            if($pdo->inTransaction())$pdo->rollBack();
+            if($ownsTransaction&&$pdo->inTransaction())$pdo->rollBack();
             throw $e;
         }
     }
