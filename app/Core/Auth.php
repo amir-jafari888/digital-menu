@@ -237,7 +237,7 @@ final class Auth
                      JOIN membership_roles mr ON mr.membership_id = tm.id
                      JOIN role_permissions rp ON rp.role_id = mr.role_id
                      JOIN permissions p ON p.id = rp.permission_id
-                     WHERE tm.user_id = ? AND tm.tenant_id = ? AND tm.status = 'active' AND p.slug = ?",
+                     WHERE tm.user_id = ? AND tm.tenant_id = ? AND tm.status = 'active' AND p.slug = ? AND r.slug <> 'platform_admin'",
                     [self::id(), $tenantId, $ability]
                 );
                 if ($allowed > 0) return true;
