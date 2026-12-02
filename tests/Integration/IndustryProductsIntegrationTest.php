@@ -33,6 +33,48 @@ function phase4Expect(string $exception,callable $callback,string $message):void
     throw new RuntimeException($message);
 }
 
+function phase4ConcurrentRace(string $action,TenantContext $context,int $targetId,?string $startsAt=null,?string $endsAt=null): array
+{
+    if(!function_exists('proc_open'))throw new RuntimeException('proc_open is required for independent-connection concurrency tests.');
+    Database::pdo()->exec("CREATE TABLE IF NOT EXISTS test_inventory_concurrency_barriers (barrier_id VARCHAR(64) NOT NULL PRIMARY KEY,released TINYINT(1) NOT NULL DEFAULT 0) ENGINE=InnoDB");
+    Database::pdo()->exec("CREATE TABLE IF NOT EXISTS test_inventory_concurrency_workers (barrier_id VARCHAR(64) NOT NULL,worker_key VARCHAR(100) NOT NULL,PRIMARY KEY(barrier_id,worker_key)) ENGINE=InnoDB");
+    $barrier=bin2hex(random_bytes(12));
+    Database::run('INSERT INTO test_inventory_concurrency_barriers(barrier_id,released) VALUES(?,0)',[$barrier]);
+    $processes=[];
+    for($i=1;$i<=2;$i++) {
+        $key='race-'.$barrier.'-'.$i;
+        $command=[PHP_BINARY,__DIR__.'/InventoryConcurrencyWorker.php',$action,(string)$context->tenantId,(string)$context->productId,(string)$context->userId,(string)$context->branchId,(string)$targetId,$barrier,$key];
+        if($action==='booking') {
+            $command[]=(string)$startsAt;$command[]=(string)$endsAt;$command[]='RACE-'.strtoupper(substr($barrier,0,12)).'-'.$i;
+        }
+        $pipes=[];
+        $process=proc_open($command,[0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']],$pipes,__DIR__);
+        if(!is_resource($process))throw new RuntimeException('Could not start concurrency worker.');
+        fclose($pipes[0]);
+        $processes[]=['process'=>$process,'pipes'=>$pipes];
+    }
+    $deadline=microtime(true)+15;
+    do {
+        $started=(int)Database::scalar('SELECT COUNT(*) FROM test_inventory_concurrency_workers WHERE barrier_id=?',[$barrier]);
+        if($started===2)break;
+        usleep(10000);
+    } while(microtime(true)<$deadline);
+    Database::run('UPDATE test_inventory_concurrency_barriers SET released=1 WHERE barrier_id=?',[$barrier]);
+    $results=[];
+    foreach($processes as $entry) {
+        $stdout=stream_get_contents($entry['pipes'][1]);$stderr=stream_get_contents($entry['pipes'][2]);
+        fclose($entry['pipes'][1]);fclose($entry['pipes'][2]);
+        $code=proc_close($entry['process']);
+        $results[]=['exit'=>$code,'stdout'=>$stdout,'stderr'=>$stderr];
+    }
+    Database::run('DELETE FROM test_inventory_concurrency_workers WHERE barrier_id=?',[$barrier]);
+    Database::run('DELETE FROM test_inventory_concurrency_barriers WHERE barrier_id=?',[$barrier]);
+    if($started!==2)throw new RuntimeException('Concurrency workers did not reach the synchronized start barrier.');
+    $exits=array_column($results,'exit');sort($exits);
+    if($exits!==[0,10])throw new RuntimeException('Expected exactly one successful concurrent operation and one conflict: '.json_encode($results));
+    return $results;
+}
+
 $ownerId=(int)Database::scalar("SELECT id FROM users WHERE email='owner@monochi.ir' LIMIT 1");
 phase4Assert($ownerId>0,'Canonical owner fixture is missing.');
 
