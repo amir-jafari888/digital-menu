@@ -652,6 +652,21 @@ $router->post('/tenant/products/{productId}/staff-assignments/{assignmentId}/tra
 });
 
 // Consent-gated Notification Engine. Provider delivery is delegated to a configured worker adapter.
+
+$router->get('/tenant/products/{productId}/notification-event-routes', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { Response::ok(['routes'=>(new NotificationEventRoutingService())->routes($context)]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/notification-event-routes', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();$context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { Response::ok(['route_id'=>(new NotificationEventRoutingService())->saveRoute($context,Request::all())],201); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+});
+
 $router->get('/tenant/products/{productId}/notifications', static function (array $params): void {
     if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
     $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
