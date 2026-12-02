@@ -86,7 +86,6 @@ final class ResourceBookingService
                 if($existing['code']!==$code||$existing['starts_at']!==$start||$existing['ends_at']!==$end||(int)($existing['customer_id']??0)!==$customerId||$saved!==$expected)throw new \DomainException('Idempotency key was already used for a different booking payload.');
                 $pdo->commit();return (int)$existing['id'];
             }
-            if($customerId>0&&!Database::scalar('SELECT id FROM customer_profiles WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status=\'active\' FOR UPDATE',[$customerId,$context->tenantId,$context->productId,$context->branchId]))throw new \DomainException('Customer not found in current product and branch.');
             $resources=[];
             foreach($normalized as $id=>$units){
                 $resource=$this->resource($context,(int)$id,true);
