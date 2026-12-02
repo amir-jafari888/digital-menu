@@ -175,6 +175,7 @@ $workforceEngine=new StaffWorkforceService();
 $cleaningContext=$contexts['cleaning'];
 $cleaningCustomerId=$crmEngine->create($cleaningContext,['display_name'=>'Cleaning CRM Contact','phone'=>'09129990001']);
 $cleaningStaffId=$workforceEngine->createProfile($cleaningContext,['user_id'=>$ownerId,'display_name'=>'Cleaning Field Staff','job_title'=>'Field technician','employment_type'=>'employee']);
+$workforceEngine->addShift($cleaningContext,$cleaningStaffId,(int)(new DateTimeImmutable('2027-01-15'))->format('N'),'09:00:00','17:00:00');
 $links=$service->linkOperationalReferences($cleaningContext,$recordIds['cleaning'],[
     'customer_id'=>$cleaningCustomerId,'staff_id'=>$cleaningStaffId,
     'starts_at'=>'2027-01-15 12:00:00','ends_at'=>'2027-01-15 13:00:00',
