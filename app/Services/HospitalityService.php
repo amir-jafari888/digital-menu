@@ -114,6 +114,9 @@ final class HospitalityService
             if (!in_array($nextStatus,$allowed[$current] ?? [],true)) {
                 throw new \DomainException('Kitchen ticket transition is not allowed.');
             }
+            if ($current === 'queued' && $nextStatus === 'preparing') {
+                (new InventoryRecipeService())->consumeForKitchenTicket($context,$ticketId);
+            }
             Database::run(
                 "UPDATE hospitality_kitchen_tickets
                  SET status=?,
