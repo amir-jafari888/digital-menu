@@ -70,9 +70,9 @@ function public_user(): array
     return [
         'id'                   => (int) ($user['id'] ?? 0),
         'name'                 => (string) ($user['name'] ?? ''),
-        'role'                 => (string) ($user['role'] ?? ''),
-        'tenant_id'            => isset($user['tenant_id']) ? (int) $user['tenant_id'] : null,
-        'tenant_name'          => (string) ($user['tenant_name'] ?? ''),
+        'role'                 => Auth::role(),
+        'tenant_id'            => Auth::tenantId(),
+        'tenant_name'          => (string) (Auth::currentTenant()['name'] ?? ''),
         'must_change_password' => (int) ($user['must_change_password'] ?? 0) === 1,
     ];
 }
@@ -140,6 +140,31 @@ $router->get('/auth/me', static function (): void {
         'user'       => public_user(),
         'csrf_token' => Csrf::token(),
     ]);
+});
+
+$router->get('/auth/tenants', static function (): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.', 401);
+    Response::ok(['tenants' => Auth::memberships(), 'active_tenant_id' => Auth::tenantId()]);
+});
+
+$router->post('/auth/tenant-context', static function (): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.', 401);
+    Csrf::assert();
+    $tenantId = (int) Request::input('tenant_id', 0);
+    if ($tenantId < 1) Response::error('شناسه کسب‌وکار معتبر نیست.', 422);
+    try {
+        Auth::selectTenant($tenantId);
+    } catch (DomainException $e) {
+        Response::error($e->getMessage(), 403);
+    }
+    Response::ok(['user' => public_user(), 'active_tenant_id' => Auth::tenantId(), 'csrf_token' => Csrf::token()]);
+});
+
+$router->post('/auth/tenant-context/clear', static function (): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.', 401);
+    Csrf::assert();
+    Auth::clearTenantSelection();
+    Response::ok(['active_tenant_id' => Auth::tenantId(), 'csrf_token' => Csrf::token()]);
 });
 
 // ---------------------------------------------------------------------------
