@@ -43,6 +43,7 @@ use App\Services\SubscriptionService;
 use App\Services\TenantModuleSettingsService;
 use App\Services\InventoryService;
 use App\Services\HospitalityService;
+use App\Services\RestaurantService;
 use App\Services\SalonService;
 use App\Services\EducationService;
 
@@ -182,6 +183,33 @@ $router->get('/tenant/products/{productId}/inventory/items/{itemId}/movements', 
     try { Response::ok(['movements'=>(new InventoryService())->movements($context,(int)$params['itemId'],(int)Request::query('limit','50'))]); }
     catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
     catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+
+// Restaurant dining tables (branch-aware)
+$router->get('/tenant/products/{productId}/restaurant/tables', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try { Response::ok(['tables'=>(new RestaurantService())->tables($context)]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/restaurant/tables', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { $id=(new RestaurantService())->createTable($context,Request::string('label')); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+    catch (PDOException $e) { Response::error('نام میز در این شعبه قبلاً استفاده شده است.',409); }
+    Response::ok(['table_id'=>$id],201);
+});
+$router->post('/tenant/products/{productId}/restaurant/tables/{tableId}/status', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { (new RestaurantService())->setTableActive($context,(int)$params['tableId'],Request::bool('is_active')); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),404); }
+    Response::ok(['updated'=>true]);
 });
 
 // Restaurant / cafe kitchen queue
