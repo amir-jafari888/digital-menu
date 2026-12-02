@@ -180,7 +180,7 @@ $router->post('/tenant/products/{productId}/inventory/items/{itemId}/movements',
     Csrf::assert();
     $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
     try {
-        $result=(new InventoryService())->moveStock($context,(int)$params['itemId'],Request::string('movement_type'),Request::input('quantity'),Request::input('unit_cost'),Request::string('note'),Request::string('reference_type')?:null,Request::input('reference_id')!==null?(int)Request::input('reference_id'):null);
+        $result=(new InventoryService())->moveStock($context,(int)$params['itemId'],Request::string('movement_type'),Request::input('quantity'),Request::input('unit_cost'),Request::string('note'),Request::string('reference_type')?:null,Request::input('reference_id')!==null?(int)Request::input('reference_id'):null,Request::string('idempotency_key')?:null);
     } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
     catch (DomainException $e) { Response::error($e->getMessage(),403); }
     Response::ok(['movement'=>$result],201);
@@ -264,6 +264,32 @@ $router->post('/tenant/products/{productId}/inventory/transfers/{transferId}/rec
     $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
     try { (new InventoryEngineService())->receiveTransfer($context,(int)$params['transferId']); Response::ok(['received'=>true]); }
     catch (DomainException $e) { Response::error($e->getMessage(),409); }
+});
+
+$router->get('/tenant/products/{productId}/inventory/items/{itemId}/reconciliation', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try { Response::ok(['reconciliation'=>(new InventoryService())->reconcileItem($context,(int)$params['itemId'])]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),404); }
+});
+$router->post('/tenant/products/{productId}/inventory/items/{itemId}/unit-conversions', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try {
+        (new InventoryEngineService())->setUnitConversion($context,(int)$params['itemId'],Request::string('from_unit'),Request::string('to_unit'),Request::input('factor'));
+        Response::ok(['updated'=>true]);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),404); }
+});
+$router->get('/tenant/products/{productId}/inventory/items/{itemId}/convert', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try {
+        $result=(new InventoryEngineService())->convertQuantity($context,(int)$params['itemId'],Request::query('from_unit',''),Request::query('to_unit',''),Request::query('quantity',''));
+        Response::ok(['conversion'=>$result]);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),404); }
 });
 
 // Inventory suppliers and receiving workflow.
