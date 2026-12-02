@@ -10,6 +10,7 @@ on:
   pull_request:
     branches:
       - main
+      - "phase-1/**"
   workflow_dispatch:
 
 jobs:
