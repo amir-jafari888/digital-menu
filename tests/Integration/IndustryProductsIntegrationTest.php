@@ -644,6 +644,25 @@ $education->markAttendance($contexts['education'],$classId,$studentId,$classStar
 $attendance=$education->attendance($contexts['education'],$classId,$classStart->format('Y-m-d'));
 phase4Assert(count($attendance)===1&&$attendance[0]['status']==='present','Attendance must be recorded and readable within the class scope.');
 
+
+$crmEngine=new CustomerCRMService();
+$crmCustomerId=$crmEngine->create($contexts['restaurant'],['display_name'=>'CRM Timeline Customer','phone'=>'09120000001']);
+$vipTagId=$crmEngine->createTag($contexts['restaurant'],'vip','VIP');
+$tagAssignmentId=$crmEngine->assignTag($contexts['restaurant'],$crmCustomerId,$vipTagId);
+phase4Assert($tagAssignmentId===$crmEngine->assignTag($contexts['restaurant'],$crmCustomerId,$vipTagId),'Customer tag assignment must be idempotent.');
+phase4Assert(count($crmEngine->customerTags($contexts['restaurant'],$crmCustomerId))===1,'Assigned customer tag must be visible in the same product and branch.');
+$interactionId=$crmEngine->recordInteraction($contexts['restaurant'],$crmCustomerId,['interaction_type'=>'call','summary'=>'Follow-up call completed','idempotency_key'=>'crm-call-key-0001']);
+$interactionReplay=$crmEngine->recordInteraction($contexts['restaurant'],$crmCustomerId,['interaction_type'=>'call','summary'=>'Follow-up call completed','idempotency_key'=>'crm-call-key-0001']);
+phase4Assert($interactionId===$interactionReplay&&count($crmEngine->interactions($contexts['restaurant'],$crmCustomerId))===1,'Customer interaction timeline must be append-only and idempotent.');
+phase4Expect(DomainException::class,static function()use($crmEngine,$branchContext,$crmCustomerId,$vipTagId):void{
+    $crmEngine->assignTag($branchContext,$crmCustomerId,$vipTagId);
+},'Customer tags must not cross branch scope.');
+phase4Expect(DomainException::class,static function()use($crmEngine,$otherContext,$crmCustomerId):void{
+    $crmEngine->interactions($otherContext,$crmCustomerId);
+},'Customer interaction timeline must not cross tenant scope.');
+$crmEngine->removeTag($contexts['restaurant'],$crmCustomerId,$vipTagId);
+phase4Assert(count($crmEngine->customerTags($contexts['restaurant'],$crmCustomerId))===0,'Customer tag removal must affect only the scoped assignment.');
+
 Database::pdo()->exec('DROP TABLE IF EXISTS test_inventory_concurrency_workers');
 Database::pdo()->exec('DROP TABLE IF EXISTS test_inventory_concurrency_barriers');
 
