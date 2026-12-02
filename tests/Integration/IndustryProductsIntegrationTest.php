@@ -10,6 +10,7 @@ use App\Services\EducationService;
 use App\Services\HospitalityService;
 use App\Services\InventoryService;
 use App\Services\InventoryEngineService;
+use App\Services\InventoryProductionService;
 use App\Services\InventoryRecipeService;
 use App\Services\ResourceBookingService;
 use App\Services\CustomerCRMService;
@@ -171,6 +172,18 @@ $inventoryEngineForConversion=new InventoryEngineService();
 $inventoryEngineForConversion->setUnitConversion($contexts['restaurant'],$itemId,'kg','g','1000');
 $converted=$inventoryEngineForConversion->convertQuantity($contexts['restaurant'],$itemId,'kg','g','2.500');
 phase4Assert(abs((float)$converted['quantity']-2500.0)<0.001,'Item-specific unit conversion must use the configured factor.');
+
+$outputItemId=$inventory->createItem($contexts['restaurant'],['sku'=>'ROASTED-COFFEE','name'=>'Roasted coffee packs','unit'=>'pack','unit_cost'=>'0.00']);
+$production=new InventoryProductionService();
+$productionRecipeId=$production->saveRecipe($contexts['restaurant'],['code'=>'ROAST-COFFEE','name'=>'Roasted coffee pack production','output_item_id'=>$outputItemId,'output_quantity'=>'1.000','lines'=>[['inventory_item_id'=>$itemId,'quantity_per_batch'=>'1.000']]]);
+$productionResult=$production->produce($contexts['restaurant'],$productionRecipeId,'2.000','BATCH-ROAST-001','production-batch-0001');
+phase4Assert(($productionResult['idempotent_replay']??true)===false&&abs((float)$inventory->items($contexts['restaurant'])[0]['quantity_on_hand']-5.0)<0.001,'Production batch must consume component inventory atomically.');
+$productionOutput=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=0',[$outputItemId,$tenantIds['restaurant'],$productIds['restaurant']]);
+phase4Assert(abs($productionOutput-2.0)<0.001,'Production batch must add finished output stock.');
+$productionReplay=$production->produce($contexts['restaurant'],$productionRecipeId,'2.000','BATCH-ROAST-001','production-batch-0001');
+phase4Assert(($productionReplay['idempotent_replay']??false)===true&&abs((float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$outputItemId])-2.0)<0.001,'Production batch idempotency must prevent duplicate component consumption and output.');
+phase4Expect(DomainException::class,static function()use($production,$otherContext,$productionRecipeId):void{$production->produce($otherContext,$productionRecipeId,'1.000','BATCH-OTHER-001','production-other-0001');},'Production recipes must not cross tenant/product scope.');
+
 $reconciliation=$inventory->reconcileItem($contexts['restaurant'],$itemId);
 phase4Assert($reconciliation['balanced']===true,'Inventory ledger and cached balance must reconcile.');
 phase4Expect(DomainException::class,static function()use($inventory,$contexts,$itemId):void{
