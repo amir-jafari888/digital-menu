@@ -17,6 +17,7 @@ use App\Services\CustomerCRMService;
 use App\Services\StaffWorkforceService;
 use App\Services\NotificationService;
 use App\Services\NotificationWorker;
+use App\Services\NotificationEventRoutingService;
 use App\Services\NotificationTransportAdapter;
 use App\Services\WorkflowReportingService;
 use App\Services\SecureDocumentService;
@@ -441,6 +442,14 @@ $bookingInput=[
     'idempotency_key'=>'booking-key-0001','customer_id'=>$customerId,'resources'=>[['resource_id'=>$resourceId,'capacity_units'=>1]],
 ];
 $bookingId=$resourceEngine->createBooking($contexts['salon'],$bookingInput);
+
+$eventRouting=new NotificationEventRoutingService();
+$eventRouting->saveRoute($contexts['salon'],['event_key'=>'workflow.transitioned','aggregate_type'=>'booking','action_key'=>'created','template_key'=>'appointment.reminder']);
+$eventDispatch=$eventRouting->process($contexts['salon'],20);
+$bookingEventId=(int)Database::scalar("SELECT id FROM domain_event_outbox WHERE tenant_id=? AND product_id=? AND branch_id=0 AND event_key='workflow.transitioned' AND aggregate_type='booking' AND aggregate_id=? ORDER BY id DESC LIMIT 1",[$tenantIds['salon'],$productIds['salon'],$bookingId]);
+phase4Assert($bookingEventId>0&&(int)Database::scalar('SELECT COUNT(*) FROM notification_outbox WHERE tenant_id=? AND product_id=? AND idempotency_key=?',[$tenantIds['salon'],$productIds['salon'],'domain-event:'.$bookingEventId])===1,'Configured booking workflow events must enqueue consent-checked notifications exactly once.');
+phase4Assert($eventDispatch['notifications_enqueued']>=1,'Domain event consumer must route configured booking events to Notification outbox.');
+
 
 $bufferedResourceId=$resourceEngine->createResource($contexts['salon'],[
  'resource_type'=>'consultation-room','code'=>'ROOM-BUF-01','name'=>'Buffered Room','capacity_units'=>1,'buffer_before_minutes'=>15,'buffer_after_minutes'=>10
