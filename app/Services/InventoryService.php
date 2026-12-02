@@ -74,7 +74,7 @@ final class InventoryService
     public function moveStock(TenantContext $context, int $itemId, string $type, mixed $quantity, mixed $unitCost = null, string $note = '', ?string $referenceType = null, ?int $referenceId = null, ?string $idempotencyKey = null, ?string $inputUnit = null): array
     {
         $this->authorize($context, 'inventory.manage');
-        if (!in_array($type, ['purchase','sale','consumption','return','adjustment','waste','purchase_return'], true)) {
+        if (!in_array($type, ['purchase','sale','consumption','return','adjustment','waste','purchase_return','production'], true)) {
             throw new \InvalidArgumentException('Unsupported inventory movement type.');
         }
         $amount = $this->decimal($quantity, 3, true);
