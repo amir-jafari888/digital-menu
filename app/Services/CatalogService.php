@@ -52,7 +52,7 @@ final class CatalogService
 
     public function industryCapabilities(string $industrySlug, bool $publishedOnly = false): array
     {
-        $where = $publishedOnly ? " AND ic.delivery_status='available'" : '';
+        $where = $publishedOnly ? " AND ic.delivery_status='available' AND i.status='published'" : '';
 
         return Database::all(
             'SELECT ic.capability_key,ic.name,ic.description,ic.capability_group,ic.delivery_status,
@@ -66,7 +66,7 @@ final class CatalogService
 
     public function industryModules(string $industrySlug, bool $publishedOnly = true): array
     {
-        $where = $publishedOnly ? " AND m.status='published'" : " AND m.status<>'disabled'";
+        $where = $publishedOnly ? " AND m.status='published' AND i.status='published'" : " AND m.status<>'disabled'";
 
         return Database::all(
             'SELECT m.id,m.slug,m.name,m.version,m.status,im.requirement,im.enabled_by_default,
