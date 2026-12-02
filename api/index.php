@@ -175,6 +175,14 @@ $router->post('/tenant/products/{productId}/inventory/production-recipes', stati
     catch (DomainException $e) { Response::error($e->getMessage(),409); }
     catch (PDOException $e) { Response::error('Production recipe conflicts with an existing inventory record.',409); }
 });
+
+$router->get('/tenant/products/{productId}/inventory/production-batches/{batchId}', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { Response::ok(['batch'=>(new InventoryProductionService())->batch($context,(int)$params['batchId'])]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),404); }
+});
+
 $router->post('/tenant/products/{productId}/inventory/production-recipes/{recipeId}/produce', static function (array $params): void {
     if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
     Csrf::assert();$context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
