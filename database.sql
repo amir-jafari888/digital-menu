@@ -1336,3 +1336,33 @@ WHERE (capability_key IN ('restaurant.orders','restaurant.tables','restaurant.ki
    OR (capability_key IN ('salon.appointments','salon.staff','salon.commissions') AND industry_id=(SELECT id FROM industries WHERE slug='salon'))
    OR (capability_key IN ('education.students','education.courses','education.attendance') AND industry_id=(SELECT id FROM industries WHERE slug='education'));
 
+
+-- Canonical phase-four branch scope for existing hospitality tables.
+-- Existing hospitality records gain an explicit branch scope; legacy rows stay at branch_id=0.
+SET @menuchi_ddl = IF(
+    (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='dining_tables' AND column_name='branch_id')=0,
+    'ALTER TABLE dining_tables ADD COLUMN branch_id INT UNSIGNED NOT NULL DEFAULT 0 AFTER tenant_id',
+    'DO 0'
+);
+PREPARE menuchi_stmt FROM @menuchi_ddl;
+EXECUTE menuchi_stmt;
+DEALLOCATE PREPARE menuchi_stmt;
+
+SET @menuchi_ddl = IF(
+    (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='orders' AND column_name='branch_id')=0,
+    'ALTER TABLE orders ADD COLUMN branch_id INT UNSIGNED NOT NULL DEFAULT 0 AFTER tenant_id',
+    'DO 0'
+);
+PREPARE menuchi_stmt FROM @menuchi_ddl;
+EXECUTE menuchi_stmt;
+DEALLOCATE PREPARE menuchi_stmt;
+
+SET @menuchi_ddl = IF(
+    (SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name='orders' AND index_name='idx_orders_tenant_branch_status')=0,
+    'CREATE INDEX idx_orders_tenant_branch_status ON orders(tenant_id,branch_id,status,placed_at)',
+    'DO 0'
+);
+PREPARE menuchi_stmt FROM @menuchi_ddl;
+EXECUTE menuchi_stmt;
+DEALLOCATE PREPARE menuchi_stmt;
+
