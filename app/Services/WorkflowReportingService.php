@@ -26,6 +26,22 @@ return $historyId;
         return Database::all('SELECT id,subject_type,subject_id,action_key,from_state,to_state,reason,metadata_json,actor_user_id,created_at FROM workflow_event_history WHERE tenant_id=? AND product_id=? AND branch_id=? AND subject_type=? AND subject_id=? ORDER BY id DESC LIMIT '.$limit,[$context->tenantId,$context->productId,$context->branchId,$subjectType,$subjectId]);
     }
 
+
+    /** @return array{events:array<int,array<string,mixed>>,next_cursor:?int,has_more:bool} */
+    public function historyPage(TenantContext $context,string $subjectType,int $subjectId,int $limit=50,int $beforeId=0): array
+    {
+        $this->authorize($context,'workflow.view');
+        if(!preg_match('/^[a-z][a-z0-9._-]{1,79}$/',$subjectType)||$subjectId<1||$beforeId<0)throw new \InvalidArgumentException('Invalid workflow history cursor.');
+        $limit=max(1,min(100,$limit));
+        $sql='SELECT id,subject_type,subject_id,action_key,from_state,to_state,reason,metadata_json,actor_user_id,created_at FROM workflow_event_history WHERE tenant_id=? AND product_id=? AND branch_id=? AND subject_type=? AND subject_id=?';
+        $params=[$context->tenantId,$context->productId,$context->branchId,$subjectType,$subjectId];
+        if($beforeId>0){$sql.=' AND id<?';$params[]=$beforeId;}
+        $rows=Database::all($sql.' ORDER BY id DESC LIMIT '.($limit+1),$params);
+        $hasMore=count($rows)>$limit;
+        if($hasMore)array_pop($rows);
+        return ['events'=>$rows,'next_cursor'=>$hasMore?(int)$rows[count($rows)-1]['id']:null,'has_more'=>$hasMore];
+    }
+
     public function enqueueDomainEvent(TenantContext $context,string $eventKey,string $aggregateType,int $aggregateId,string $idempotencyKey,array $payload): int
     {
         $this->authorize($context,'workflow.manage');
