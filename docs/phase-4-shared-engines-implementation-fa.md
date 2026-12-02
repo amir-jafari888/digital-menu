@@ -23,14 +23,14 @@
 ## 4.2.1 — Inventory & Stock
 
 **پیاده‌سازی‌شده:**
-- انبار به تفکیک Tenant/Product/Branch؛ رکوردهای موجود هنگام migration به انبار پیش‌فرض همان scope متصل می‌شوند.
+- انبار به تفکیک Tenant/Product/Branch؛ رکوردهای موجود به انبار پیش‌فرض متصل می‌شوند. یک SKU می‌تواند در چند انبار یک شعبه رکورد مستقل داشته باشد و FK مرکب scope انبار را enforce می‌کند.
 - هر Inventory Item دارای warehouse و واحد پایه است؛ SKU مستقل برای variantهای کالا قابل استفاده است، اما مدل تخصصی variant پوشاک هنوز ساخته نشده.
-- رزرو موجودی با کنترل available quantity، آزادسازی و مصرف اتمیک.
+- رزرو موجودی با کنترل available quantity، آزادسازی، مصرف اتمیک و expire خودکار رزروهای سررسیدشده.
 - جلوگیری از مصرف مستقیم موجودی رزروشده از مسیر movement.
 - انتقال بین شعب با draft → shipped → received؛ موجودی در ارسال از مبدأ کم و هنگام دریافت به مقصد افزوده می‌شود.
 - Supplier و Purchase Receipt با draft → received/canceled.
 - Movementهای purchase، sale، consumption، return، adjustment، waste، purchase_return، transfer_in و transfer_out.
-- Idempotency برای رزرو، انتقال و stock movement.
+- Idempotency برای رزرو، انتقال و stock movement؛ کلید تکراری با payload متفاوت رد می‌شود.
 - تبدیل واحد اختصاصی هر کالا و گزارش reconciliation بین ledger و cached balance.
 - APIهای warehouse، reservation، transfer، supplier، purchase receipt، movement، conversion و reconciliation.
 
@@ -43,7 +43,7 @@
 ## 4.2.2 و 4.2.3 — Resource, Availability و Booking
 
 **پیاده‌سازی‌شده:**
-- Resource عمومی با type/code/name/capacity/status و branch scope.
+- Resource عمومی با type/code/name/capacity/status و branch scope؛ blackout API و منع blackout هم‌پوشان با رزرو فعال.
 - availability هفتگی برای Resourceهای scheduled؛ حالت always برای Resourceهای 24/7.
 - blackout برای مسدودسازی بازه.
 - Booking با lifecycle شامل pending، confirmed، canceled، no_show و completed.
@@ -175,12 +175,12 @@
 
 ## وضعیت پذیرش
 
-CI نهایی کد این برش روی SHA `65c6efef0d31209dccfbbed5f68ee519dc7bc259` موفق است؛ هر دو ماتریس MySQL 8.0 و MariaDB 10.11 و PHP syntax سبز شده‌اند. پس از آن فقط اسناد به‌روزرسانی شده‌اند.
+CI کد جاری روی SHA `8460201c3fc4d8029bdc7ecd45ee34f12c6b95a2` در حال تکمیل است: PHP syntax Run #395 موفق، MariaDB 10.11 در Run #210 موفق و MySQL 8.0 هنوز در حال اجراست.
 
 | مورد | وضعیت |
 |---|---|
-| PHP syntax lint | موفق روی commit کد `65c6efef0d31209dccfbbed5f68ee519dc7bc259` — Run #353 |
-| MySQL 8 integration | موفق روی commit کد `65c6efef0d31209dccfbbed5f68ee519dc7bc259` — Run #168 |
+| PHP syntax lint | موفق روی commit کد جاری `8460201c3fc4d8029bdc7ecd45ee34f12c6b95a2` — Run #395 |
+| MySQL 8 integration | MariaDB 10.11 موفق روی commit کد جاری `8460201c3fc4d8029bdc7ecd45ee34f12c6b95a2` — Run #210؛ MySQL 8.0 در حال اجرا |
 | MariaDB 10.11 integration | **Success** روی commit `546154ff7206fdd05ce6ca1aed18dde4aef00626`؛ همان ماتریس کامل تست موفق شد |
 | Browser E2E | اجرا نشده |
 | Concurrency stress tests | اجرا نشده |
