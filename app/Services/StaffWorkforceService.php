@@ -61,9 +61,13 @@ final class StaffWorkforceService
     public function addTimeOff(TenantContext $context,int $staffId,string $startsAt,string $endsAt,string $reason=''): int
     {
         $this->authorize($context,'workforce.manage');
-        [$start,$end]=$this->range($startsAt,$endsAt);$staff=$this->profile($context,$staffId);
+        [$start,$end]=$this->range($startsAt,$endsAt);
         $pdo=Database::pdo();$pdo->beginTransaction();
         try{
+            $staff=$this->profile($context,$staffId);
+            Database::one('SELECT id FROM resources WHERE id=? AND tenant_id=? AND product_id=? FOR UPDATE',[(int)$staff['resource_id'],$context->tenantId,$context->productId]);
+            $conflict=(int)Database::scalar("SELECT COUNT(*) FROM booking_resources br JOIN bookings b ON b.id=br.booking_id WHERE br.resource_id=? AND br.tenant_id=? AND br.product_id=? AND b.status IN ('pending','confirmed') AND b.starts_at<? AND b.ends_at>?",[(int)$staff['resource_id'],$context->tenantId,$context->productId,$end,$start]);
+            if($conflict>0)throw new \\DomainException('Time off overlaps an existing staff assignment.');
             $id=Database::insert('INSERT INTO staff_time_off(tenant_id,product_id,branch_id,staff_id,starts_at,ends_at,reason,created_by) VALUES(?,?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,$staffId,$start,$end,mb_substr(trim($reason),0,255),$context->userId]);
             Database::run('INSERT INTO resource_blackouts(tenant_id,product_id,branch_id,resource_id,starts_at,ends_at,reason,created_by) VALUES(?,?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,(int)$staff['resource_id'],$start,$end,mb_substr(trim($reason),0,255),$context->userId]);
             $pdo->commit();return $id;
