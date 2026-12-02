@@ -73,7 +73,7 @@ Workflow در GitHub Actions شامل این موارد است:
 - Integration tests مربوط به SaaS Core و Industry Modules.
 - نصب دوباره canonical `database.sql` برای بررسی fresh install.
 
-در آخرین اجرای مشاهده‌شده، سه Job مربوط به PHP lint، MySQL 8 و MariaDB 10.11 موفق گزارش شده‌اند؛ وضعیت نهایی Workflow در لحظه تهیه این گزارش هنوز در حال نهایی‌شدن بود. نتیجه نهایی همان Run باید پیش از تبدیل PR به Ready-for-review دوباره بررسی شود.
+آخرین اجرای CI برای کد فاز سه (Run #125، روی commit کد `fed3c107`) با موفقیت کامل شد: PHP 8.1 lint، MySQL 8 و MariaDB 10.11 هر سه سبز هستند. پس از آن فقط همین گزارش مستنداتی به شاخه اضافه شده است.
 
 ## ۶. موارد عمداً خارج از این فاز
 
