@@ -78,7 +78,7 @@
 - [x] Recipe/BOM محصول کاتالوگ رستوران/کافه را به اقلام Inventory وصل کن؛ شروع Kitchen Ticket مصرف مواد را در همان transaction و به‌صورت idempotent ثبت می‌کند. اتصال Variant و production قنادی/گل‌فروشی/خشکشویی هنوز باقی است.
 - [ ] valuation و بهای تمام‌شده را فقط پس از تعیین روش حسابداری موردنیاز پیاده کن.
 - [x] تطبیق مانده از دفتر گردش و ابزار reconciliation اضافه کن.
-- [x] تست رقابتی چهار process مستقل با connection جدا برای مصرف موجودی اضافه شده و CI روی MySQL 8.0 و MariaDB 10.11 موفق است؛ raceهای transfer/receipt و stress طولانی‌مدت هنوز باقی‌اند.
+- [x] تست رقابتی چهار process مستقل با connection جدا برای مصرف موجودی، دریافت Purchase Receipt، ارسال/دریافت Transfer و Booking در CI روی MySQL 8.0 و MariaDB 10.11 موفق است؛ stress طولانی‌مدت و سناریوهای چند کالا/انبار باقی‌اند.
 
 **مصرف‌کنندگان اولیه:** رستوران، کافه، پوشاک، پت‌شاپ، قنادی، گل‌فروشی و خشکشویی.
 
@@ -93,7 +93,7 @@
 - [x] weekly rule و blackout پیاده شده‌اند؛ استثناهای تقویمی، buffer، overnight و بازه‌های چندروزه scheduled کامل نیستند.
 - [x] تخصیص یک یا چند Resource به یک رزرو/کار را پشتیبانی کن.
 - [x] ظرفیت، overlap و تخصیص چندمنبعی در سطح سرویس enforce می‌شوند؛ تست رقابت چهار process مستقل Booking روی Resource با ظرفیت یک در CI هر دو دیتابیس موفق است.
-- [x] قفل ردیف Resource و محاسبه ظرفیت در تراکنش پیاده شده؛ race چهار worker مستقل پوشش داده و CI نهایی سبز است؛ stress طولانی‌مدت باقی است.
+- [x] قفل ردیف Resource و محاسبه ظرفیت در تراکنش پیاده شده؛ race چهار worker مستقل برای Booking پوشش داده و CI نهایی سبز است؛ stress طولانی‌مدت باقی است. پنجره‌های overnight تا تعیین timezone/DST صریحاً رد می‌شوند.
 - [ ] زمان‌ها فعلاً business-local DATETIME هستند؛ timezone/DST و بازه‌های عبوری از نیمه‌شب تا تصمیم ADR-004-005 Blocked است.
 - [x] API بررسی availability و ایجاد رزرو اتمیک ارائه کن.
 
@@ -129,7 +129,7 @@
 - [x] Staff profile به Membership/User فعال یا contractor بدون User متصل می‌شود.
 - [x] job title، skill/proficiency، employment type و workforce permission پیاده شده‌اند.
 - [x] Staff Profile tenant-wide با membership scope مجاز در شعبه‌های فرعی قابل استفاده است؛ عضویت محدود به شعبه نمی‌تواند tenant-wide ثبت شود.
-- [x] شیفت و time-off به Resource availability/blackout متصل شده‌اند؛ ظرفیت کاری پیشرفته و multi-branch scheduling کامل هنوز باقی است.
+- [x] شیفت و time-off به Resource availability/blackout متصل شده‌اند؛ Integration تست ایجاد blackout، رد مرخصی هم‌پوشان با assignment فعال و رد shift شبانه را پوشش می‌دهد؛ ظرفیت کاری پیشرفته و multi-branch scheduling کامل هنوز باقی است.
 - [x] Staff assignment به ۱۷ vertical record از طریق sidecar و shared Booking/Resource پشتیبانی می‌شود؛ اتصال هر صنف به جریان کامل سفارش/تعمیر/مأموریت مرحله‌ای است.
 - [ ] commission و سهم کار را به رویداد/خدمت تکمیل‌شده متصل کن؛ محاسبه تکراری ممنوع.
 - [x] API تخصیص واقعی Staff Profile برای رکوردهای vertical اضافه شد؛ فیلدهای legacy متنی فعلاً برای سازگاری باقی‌اند و باید در موج‌های بعدی deprecated شوند.
@@ -163,7 +163,7 @@
 ### 4.2.8 Secure Document & File Engine
 
 - [x] مالکیت فایل، Tenant/Product/Branch و subject reference مدل شده؛ اعتبارسنجی وجود همه انواع subject در verticalها هنوز لازم است.
-- [x] ذخیره خصوصی و download authorization سمت Backend پیاده شده؛ short-lived signed link وجود ندارد و تست upload/download واقعی به PRIVATE_STORAGE_PATH محیط اجرا وابسته است.
+- [x] ذخیره خصوصی و download authorization سمت Backend پیاده شده؛ تست Integration مسیر private download، checksum، Tenant/Product isolation، soft-delete و access audit را با فایل fixture خصوصی پوشش می‌دهد. تست upload واقعی HTTP و اجرای محیطی به PRIVATE_STORAGE_PATH وابسته است؛ short-lived signed link وجود ندارد.
 - [x] allow-list MIME، سقف ۲۰MB، MIME sniffing، نام تصادفی و checksum پیاده شده‌اند.
 - [x] version chain، soft delete و access audit پیاده شده؛ retention و physical purge تا تصمیم ADR-004-004 Blocked است.
 - [ ] اسناد هتل، تعمیرگاه، املاک، عکاسی و سایر محصولات را با permission متصل کن.
