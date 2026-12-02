@@ -166,6 +166,10 @@
 - Resource blackout با رد تعارض رزرو فعال قابل ثبت است؛ API آن `POST /tenant/products/{productId}/resources/{resourceId}/blackouts` است.
 - Secure Document فقط subject typeهای ثابت و رکورد موجود در همان Tenant/Product/Branch را می‌پذیرد؛ نام جدول از ورودی کاربر ساخته نمی‌شود.
 - تست‌های Integration برای تبدیل واحد، reconciliation، محافظت stock رزروشده، replayهای نامعتبر idempotency، انقضای رزرو، Booking payload و blackout اضافه شده‌اند.
+- انتقال موجودی مقصد، branch membership را هم بررسی می‌کند؛ داشتن دسترسی به شعبه مبدأ به‌تنهایی مجوز انتقال به شعبه مقصد نیست.
+- Staff assignment replay جزئیات Booking را تطبیق می‌دهد و تغییر payload برای همان reference را رد می‌کند.
+- تغییر وضعیت Notification به sent/retry/dead و ثبت delivery event در یک تراکنش انجام می‌شود؛ تست retry و dead-letter اضافه شده است.
+- PHP 8.1 syntax check روی commit `546154ff7206fdd05ce6ca1aed18dde4aef00626` موفق شده؛ ماتریس MySQL 8/MariaDB 10.11 هنوز در حال اجراست.
 
 این تست‌ها هنوز جایگزین تست رقابتی چند connection نیستند. Upload/download واقعی سند نیز به تنظیم `PRIVATE_STORAGE_PATH` خارج از web root در محیط اجرا نیاز دارد.
 
