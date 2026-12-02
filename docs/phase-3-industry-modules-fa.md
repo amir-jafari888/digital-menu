@@ -229,6 +229,7 @@ Integration test فاز سه این موارد را پوشش می‌دهد:
 - رد سازگاری Core نامعتبر.
 - انتشار ترتیب‌دار Module/Industry/Product.
 - enforce شدن entitlement و permission در backend.
+- اولویت Product/Tenant/Branch settings و عدم نشت تنظیمات بین دو Tenant.
 
 CI باید روی PHP 8.1، MySQL 8 و MariaDB 10.11 اجرا شود. اجرای CI به معنی اجرای Migration روی دیتابیس واقعی نیست.
 
