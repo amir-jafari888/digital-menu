@@ -556,4 +556,7 @@ $education->markAttendance($contexts['education'],$classId,$studentId,$classStar
 $attendance=$education->attendance($contexts['education'],$classId,$classStart->format('Y-m-d'));
 phase4Assert(count($attendance)===1&&$attendance[0]['status']==='present','Attendance must be recorded and readable within the class scope.');
 
+Database::pdo()->exec('DROP TABLE IF EXISTS test_inventory_concurrency_workers');
+Database::pdo()->exec('DROP TABLE IF EXISTS test_inventory_concurrency_barriers');
+
 echo "Industry Products integration tests passed.\n";
