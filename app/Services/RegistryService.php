@@ -195,7 +195,7 @@ final class RegistryService
         ?array $config = null
     ): void {
         $this->assertConstraint($versionConstraint);
-        $product = Database::one('SELECT industry_id FROM saas_products WHERE id=?', [$productId]);
+        $product = Database::one('SELECT industry_id,status FROM saas_products WHERE id=?', [$productId]);
         $module = Database::one('SELECT slug,manifest_json,status FROM modules WHERE id=?', [$moduleId]);
         if (!$product || !$module) {
             throw new \DomainException('Product or module not found.');
@@ -218,20 +218,79 @@ final class RegistryService
                 throw new \DomainException('Industry module is not compatible with this product industry.');
             }
         }
-        Database::run(
-            'INSERT INTO product_modules(product_id,module_id,is_required,version_constraint,is_enabled,config_json)
-             VALUES(?,?,?,?,?,?)
-             ON DUPLICATE KEY UPDATE is_required=VALUES(is_required),version_constraint=VALUES(version_constraint),
-                is_enabled=VALUES(is_enabled),config_json=VALUES(config_json)',
-            [
-                $productId,
-                $moduleId,
-                $required ? 1 : 0,
-                $versionConstraint,
-                $enabled ? 1 : 0,
-                $configJson,
-            ]
+
+        $pdo = Database::pdo();
+        $pdo->beginTransaction();
+        try {
+            Database::run(
+                'INSERT INTO product_modules(product_id,module_id,is_required,version_constraint,is_enabled,config_json)
+                 VALUES(?,?,?,?,?,?)
+                 ON DUPLICATE KEY UPDATE is_required=VALUES(is_required),version_constraint=VALUES(version_constraint),
+                    is_enabled=VALUES(is_enabled),config_json=VALUES(config_json)',
+                [
+                    $productId,
+                    $moduleId,
+                    $required ? 1 : 0,
+                    $versionConstraint,
+                    $enabled ? 1 : 0,
+                    $configJson,
+                ]
+            );
+            if ($product['status'] === 'published') {
+                $composition = $this->validateProductComposition($productId);
+                if (!$composition['valid']) {
+                    throw new \DomainException('Cannot change a published product to an invalid module composition: ' . implode('; ', $composition['errors']));
+                }
+                foreach ($composition['modules'] as $resolvedModule) {
+                    if ($resolvedModule['status'] !== 'published') {
+                        throw new \DomainException('Published products can only use published modules.');
+                    }
+                }
+            }
+            $pdo->commit();
+        } catch (\Throwable $error) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $error;
+        }
+    }
+
+    public function detachModule(int $productId, int $moduleId): void
+    {
+        $product = Database::one('SELECT status FROM saas_products WHERE id=?', [$productId]);
+        $module = Database::one('SELECT id FROM modules WHERE id=?', [$moduleId]);
+        if (!$product || !$module) {
+            throw new \DomainException('Product or module not found.');
+        }
+        $assignment = Database::one(
+            'SELECT is_required FROM product_modules WHERE product_id=? AND module_id=?',
+            [$productId, $moduleId]
         );
+        if (!$assignment) {
+            throw new \DomainException('Module is not directly attached to this product.');
+        }
+        if ((int) $assignment['is_required'] === 1) {
+            throw new \DomainException('Required product modules cannot be detached.');
+        }
+
+        $pdo = Database::pdo();
+        $pdo->beginTransaction();
+        try {
+            Database::run('DELETE FROM product_modules WHERE product_id=? AND module_id=?', [$productId, $moduleId]);
+            if ($product['status'] === 'published') {
+                $composition = $this->validateProductComposition($productId);
+                if (!$composition['valid']) {
+                    throw new \DomainException('Cannot detach this module from a published product: ' . implode('; ', $composition['errors']));
+                }
+            }
+            $pdo->commit();
+        } catch (\Throwable $error) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $error;
+        }
     }
 
     public function validateProductModuleConfig(int $productId, int $moduleId, array $config): string
