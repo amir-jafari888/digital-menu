@@ -2734,3 +2734,21 @@ INSERT IGNORE INTO role_permissions(role_id,permission_id)
 SELECT r.id,p.id FROM roles r JOIN permissions p
 WHERE r.tenant_id IS NULL AND r.slug='staff'
 AND p.slug='documents.view';
+
+
+-- Phase 4.2.1 canonical idempotent inventory movement keys.
+CREATE TABLE IF NOT EXISTS inventory_operation_keys (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  tenant_id INT UNSIGNED NOT NULL,
+  product_id INT UNSIGNED NOT NULL,
+  branch_id INT UNSIGNED NOT NULL DEFAULT 0,
+  idempotency_key VARCHAR(100) NOT NULL,
+  payload_hash CHAR(64) NOT NULL,
+  movement_id BIGINT UNSIGNED NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_inventory_operation_idempotency (tenant_id,product_id,branch_id,idempotency_key),
+  CONSTRAINT fk_inventory_operation_tenant FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
+  CONSTRAINT fk_inventory_operation_product FOREIGN KEY (product_id) REFERENCES saas_products(id) ON DELETE CASCADE,
+  CONSTRAINT fk_inventory_operation_movement FOREIGN KEY (movement_id) REFERENCES inventory_movements(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
