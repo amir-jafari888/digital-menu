@@ -188,6 +188,15 @@ phase3Assert((string) Database::scalar(
 ) === 'available', 'Capability can only become available with a published provider.');
 $registry->setStatus('industries', $salonIndustryId, 'published');
 $registry->setStatus('products', $salonProductId, 'published');
+phase3Expect(DomainException::class, static function () use ($registry): void {
+    $registry->registerModule('salon-appointments', 'Salon Appointments', '1.3.0', [
+        'type' => 'industry',
+        'industries' => ['salon'],
+    ]);
+}, 'A live module version must not change while a published product uses it.');
+phase3Expect(DomainException::class, static function () use ($registry, $salonModuleId): void {
+    $registry->setStatus('modules', $salonModuleId, 'testing');
+}, 'A module used by a published product must not be downgraded.');
 
 $tenantService = new TenantService();
 $tenantId = $tenantService->create($ownerId, 'Phase Three Salon', 'phase-three-salon', 'salon');
