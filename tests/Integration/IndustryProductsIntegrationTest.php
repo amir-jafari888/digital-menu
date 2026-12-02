@@ -154,6 +154,18 @@ $commissions=$salon->commissions($contexts['salon']);
 phase4Assert(count($commissions)===1&&(int)$commissions[0]['commission_amount']===150000,'Completed salon appointments must create the expected commission.');
 $salon->transitionAppointment($contexts['salon'],$appointmentId,'completed');
 phase4Assert(count($salon->commissions($contexts['salon']))===1,'Completing an appointment twice must not duplicate commission.');
+$salonBranchId=(new BranchService())->create($tenantIds['salon'],'Salon Branch','salon-branch');
+$salonBranchContext=TenantContext::resolve($ownerId,$tenantIds['salon'],$salonBranchId,$productIds['salon']);
+$branchServiceId=$salon->createService($salonBranchContext,['code'=>'branch-service','name'=>'Branch Service','duration_minutes'=>30,'price'=>100000]);
+$branchStaffId=$salon->createStaff($salonBranchContext,['display_name'=>'Branch Stylist','commission_percent'=>'10.00']);
+$branchStart=(new DateTimeImmutable('+4 days'))->setTime(11,0,0);
+$branchAppointmentId=$salon->bookAppointment($salonBranchContext,[
+    'service_id'=>$branchServiceId,'staff_id'=>$branchStaffId,'customer_name'=>'Branch Customer',
+    'starts_at'=>$branchStart->format('Y-m-d H:i:s')
+]);
+$salon->transitionAppointment($salonBranchContext,$branchAppointmentId,'completed');
+phase4Assert(count($salon->commissions($contexts['salon']))===1,'Branch commissions must not leak into tenant-wide branch-zero scope.');
+phase4Assert(count($salon->commissions($salonBranchContext))===1,'Branch commission must be visible in its own branch.');
 
 $education=new EducationService();
 $studentId=$education->createStudent($contexts['education'],['student_code'=>'STU-001','full_name'=>'Student One','phone'=>'09121111111']);
