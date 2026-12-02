@@ -120,3 +120,35 @@ CREATE TABLE IF NOT EXISTS booking_events (
   CONSTRAINT fk_booking_event_booking FOREIGN KEY (booking_id) REFERENCES bookings(id) ON DELETE CASCADE,
   CONSTRAINT fk_booking_event_actor FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT IGNORE INTO features(feature_key,name,value_type) VALUES('resource_booking.enabled','Shared resources and bookings','boolean');
+INSERT IGNORE INTO modules(slug,name,version,status,manifest_json) VALUES(
+ 'resource-booking-engine','موتور منابع و رزرو مشترک','1.0.0','development',
+ '{"schema_version":1,"type":"shared","core_constraint":"*","industries":["salon","clinic","veterinary","hotel","travel-agency","event-venue","photography","auto-repair","car-wash","education","gym","cleaning","service-company"],"permissions":["resources.view","resources.manage","bookings.view","bookings.manage"],"entitlements":["resource_booking.enabled"],"dependencies":[],"capabilities":[],"data":{"tables":["resources","resource_availability_rules","resource_blackouts","bookings","booking_resources","booking_events"],"tenant_scoped":true,"branch_scoped":true,"sensitive":false}}'
+);
+INSERT IGNORE INTO module_versions(module_id,version,core_constraint,manifest_json,manifest_checksum,status)
+SELECT id,version,'*',manifest_json,SHA2(CAST(manifest_json AS CHAR),256),status FROM modules WHERE slug='resource-booking-engine';
+INSERT IGNORE INTO permissions(slug,name) VALUES
+('resources.view','مشاهده منابع'),('resources.manage','مدیریت منابع'),
+('bookings.view','مشاهده رزروها'),('bookings.manage','مدیریت رزروها');
+INSERT IGNORE INTO module_permissions(module_id,permission_id)
+SELECT m.id,p.id FROM modules m JOIN permissions p ON p.slug IN ('resources.view','resources.manage','bookings.view','bookings.manage')
+WHERE m.slug='resource-booking-engine';
+INSERT IGNORE INTO module_entitlements(module_id,feature_key,is_required)
+SELECT id,'resource_booking.enabled',0 FROM modules WHERE slug='resource-booking-engine';
+INSERT IGNORE INTO product_modules(product_id,module_id,is_required,version_constraint,is_enabled,config_json)
+SELECT p.id,m.id,0,'^1.0.0',1,NULL FROM saas_products p
+JOIN modules m ON m.slug='resource-booking-engine'
+WHERE p.slug<>'menuchi-core';
+INSERT IGNORE INTO industry_modules(industry_id,module_id,requirement,enabled_by_default,sort_order)
+SELECT i.id,m.id,'recommended',0,80 FROM industries i
+JOIN modules m ON m.slug='resource-booking-engine'
+WHERE i.slug<>'other';
+INSERT IGNORE INTO role_permissions(role_id,permission_id)
+SELECT r.id,p.id FROM roles r JOIN permissions p
+WHERE r.tenant_id IS NULL AND r.slug IN ('owner','manager')
+AND p.slug IN ('resources.view','resources.manage','bookings.view','bookings.manage');
+INSERT IGNORE INTO role_permissions(role_id,permission_id)
+SELECT r.id,p.id FROM roles r JOIN permissions p
+WHERE r.tenant_id IS NULL AND r.slug='staff'
+AND p.slug IN ('resources.view','bookings.view');
