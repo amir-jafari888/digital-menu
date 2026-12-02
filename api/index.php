@@ -239,6 +239,15 @@ $router->post('/tenant/branches', static function (): void {
     }
     Response::ok(['branch_id'=>$id],201);
 });
+$router->post('/tenant/members/{id}/branch-scopes/all', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.', 401);
+    Csrf::assert();
+    $context=current_tenant_context();
+    (new AuthorizationService())->require($context,'branches.manage');
+    try{(new BranchService())->grantAll($context->tenantId,(int)$params['id']);}
+    catch(DomainException $e){Response::error($e->getMessage(),404);}
+    Response::ok(['updated'=>true,'scope'=>'all']);
+});
 $router->post('/tenant/members/{id}/branch-scopes', static function (array $params): void {
     if (!Auth::check()) Response::error('وارد نشده‌ای.', 401);
     Csrf::assert();
@@ -286,6 +295,13 @@ $router->post('/tenant/subscription/{id}/cancel', static function (array $params
     Response::ok(['canceled'=>true]);
 });
 
+$router->post('/platform/tenants/{id}/status', static function (array $params): void {
+    if (!Auth::check() || !Auth::isSuperAdmin()) Response::error('دسترسی مدیر پلتفرم لازم است.',403);
+    Csrf::assert();
+    try{(new TenantService())->setStatus((int)$params['id'],Request::string('status'),Auth::id());}
+    catch(InvalidArgumentException $e){Response::error($e->getMessage(),422);}
+    Response::ok(['updated'=>true]);
+});
 $router->post('/platform/industries', static function (): void {
     if (!Auth::check() || !Auth::isSuperAdmin()) Response::error('دسترسی مدیر پلتفرم لازم است.',403);
     Csrf::assert();

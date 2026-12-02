@@ -7,14 +7,14 @@ final class SubscriptionService {
         if(!in_array($billing,['monthly','yearly'],true))throw new \InvalidArgumentException('Invalid billing cycle.');
         $plan=Database::one(
             'SELECT pl.*,pr.status AS product_status,pr.industry_id AS product_industry_id,
-                    i.slug AS product_industry_slug,t.status AS tenant_status,t.industry_id AS tenant_industry_id
+                    i.slug AS product_industry_slug,i.status AS industry_status,t.status AS tenant_status,t.industry_id AS tenant_industry_id
              FROM plans pl JOIN products pr ON pr.id=pl.product_id
              JOIN industries i ON i.id=pr.industry_id JOIN tenants t ON t.id=?
              WHERE pl.id=? AND pl.is_active=1',
             [$tenantId,$planId]
         );
         if(!$plan||$plan['tenant_status']!=='active')throw new \DomainException('Tenant or plan unavailable.');
-        if($plan['status']!=='published'||$plan['product_status']!=='published')throw new \DomainException('Only published products and plans can be subscribed to.');
+        if($plan['status']!=='published'||$plan['product_status']!=='published'||$plan['industry_status']!=='published')throw new \DomainException('Only published products and plans can be subscribed to.');
         if((int)$plan['product_industry_id']!==(int)$plan['tenant_industry_id']&&$plan['product_industry_slug']!=='other')throw new \DomainException('Product is not compatible with tenant industry.');
         $start=$startsAt??date('Y-m-d');
         $date=\DateTimeImmutable::createFromFormat('!Y-m-d',$start);

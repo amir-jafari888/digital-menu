@@ -14,7 +14,7 @@ final class TenantContext {
         }
     }
     public static function resolve(int $userId,int $tenantId,int $branchId=0,int $productId=0): self {
-        $m=Database::one("SELECT id,branch_scope_mode FROM tenant_memberships WHERE user_id=? AND tenant_id=? AND status='active' LIMIT 1",[$userId,$tenantId]);
+        $m=Database::one("SELECT tm.id,tm.branch_scope_mode FROM tenant_memberships tm JOIN tenants t ON t.id=tm.tenant_id WHERE tm.user_id=? AND tm.tenant_id=? AND tm.status='active' AND t.status IN ('pending','active') LIMIT 1",[$userId,$tenantId]);
         if(!$m)throw new \DomainException('Active tenant membership required.');
         if($branchId>0){
             $b=Database::one("SELECT id FROM branches WHERE id=? AND tenant_id=? AND status='active' LIMIT 1",[$branchId,$tenantId]);
