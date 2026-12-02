@@ -574,7 +574,7 @@ Phase 6: Release & Operations
 ### خروجی‌های ثبت‌شده در فاز سه
 
 - ۲۱ Product صنفی در وضعیت development به کاتالوگ اضافه شده‌اند؛ Product عمومی قبلی حفظ شده است.
-- ۸۴ capability دامنه‌ای با وضعیت planned ثبت شده‌اند؛ این‌ها نیازمندی‌های کاتالوگ‌اند، نه قابلیت‌های عملیاتی منتشرشده.
+- ۶۳ capability دامنه‌ای با وضعیت planned ثبت شده‌اند؛ این‌ها نیازمندی‌های کاتالوگ‌اند، نه قابلیت‌های عملیاتی منتشرشده.
 - قرارداد Manifest نسخه ۱، snapshot نسخه‌ها، checksum، dependency graph و composition validation اضافه شده‌اند.
 - ماژول‌ها به Permission، Entitlement، capability، Tenant و Branch settings متصل شده‌اند.
 - Migration افزایشی ۰۰۲ و schema کامل canonical به‌روزرسانی شده‌اند.
