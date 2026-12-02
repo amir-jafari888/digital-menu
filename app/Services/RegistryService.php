@@ -337,7 +337,7 @@ final class RegistryService
                     [$versionId]
                 ) as $dependency) {
                     if ($dependency['dependency_type'] === 'conflicts') {
-                        if (isset($selected[(int) $dependency['dependency_module_id']])) {
+                        if (isset($selected[(int) $dependency['dependency_module_id']]) || isset($resolved[(int) $dependency['dependency_module_id']])) {
                             $errors[] = 'Conflicting modules: ' . $row['slug'] . ' and ' . $dependency['slug'];
                         }
                         continue;
