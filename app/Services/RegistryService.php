@@ -55,7 +55,7 @@ final class RegistryService
         $manifest = $this->validateManifest($slug, $manifest);
         $current = Database::one('SELECT version FROM modules WHERE slug=?', [$slug]);
         if ($current && version_compare($version, (string) $current['version'], '<')) {
-            throw new \\DomainException('Module version cannot move backwards.');
+            throw new \DomainException('Module version cannot move backwards.');
         }
         $json = json_encode($manifest, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         $checksum = hash('sha256', $json);
@@ -78,7 +78,7 @@ final class RegistryService
                 [$moduleId, $version]
             );
             if ($existingVersion && !hash_equals((string) $existingVersion['manifest_checksum'], $checksum)) {
-                throw new \\DomainException('Module version metadata is immutable; increment the version.');
+                throw new \DomainException('Module version metadata is immutable; increment the version.');
             }
             if (!$existingVersion) {
                 Database::run(
@@ -117,7 +117,7 @@ final class RegistryService
                     [$feature, $feature]
                 );
                 if (Database::scalar('SELECT value_type FROM features WHERE feature_key=?', [$feature]) !== 'boolean') {
-                    throw new \\InvalidArgumentException('Module activation entitlements must be boolean features.');
+                    throw new \InvalidArgumentException('Module activation entitlements must be boolean features.');
                 }
             }
             Database::run('DELETE FROM module_permissions WHERE module_id=?', [$moduleId]);
@@ -283,7 +283,7 @@ final class RegistryService
                 [$industryId, $key]
             );
             if ($capabilityId < 1) {
-                throw new \\DomainException('Unknown capability key: ' . $key);
+                throw new \DomainException('Unknown capability key: ' . $key);
             }
             if ($status === 'available') {
                 $providers = (int) Database::scalar(
@@ -294,7 +294,7 @@ final class RegistryService
                     [$capabilityId]
                 );
                 if ($providers < 1) {
-                    throw new \\DomainException('Capability cannot be marked available without a published provider module.');
+                    throw new \DomainException('Capability cannot be marked available without a published provider module.');
                 }
             }
             Database::run(
@@ -307,7 +307,7 @@ final class RegistryService
     public function bindCapabilityEntitlement(int $industryId, string $capabilityKey, string $featureKey): void
     {
         if (!Database::scalar('SELECT id FROM features WHERE feature_key=?', [$featureKey])) {
-            throw new \\DomainException('Entitlement feature not found.');
+            throw new \DomainException('Entitlement feature not found.');
         }
         $updated = Database::run(
             'UPDATE industry_capabilities SET entitlement_key=? WHERE industry_id=? AND capability_key=?',
@@ -317,7 +317,7 @@ final class RegistryService
             'SELECT id FROM industry_capabilities WHERE industry_id=? AND capability_key=? AND entitlement_key=?',
             [$industryId, $capabilityKey, $featureKey]
         )) {
-            throw new \\DomainException('Industry capability not found.');
+            throw new \DomainException('Industry capability not found.');
         }
     }
 
@@ -325,28 +325,28 @@ final class RegistryService
     {
         $tables = ['industries' => 'industries', 'products' => 'saas_products', 'modules' => 'modules'];
         if (!in_array($status, self::STATES, true) || !isset($tables[$entity])) {
-            throw new \\InvalidArgumentException('Invalid registry state.');
+            throw new \InvalidArgumentException('Invalid registry state.');
         }
         $table = $tables[$entity];
         if (!Database::scalar('SELECT id FROM ' . $table . ' WHERE id=?', [$id])) {
-            throw new \\DomainException('Registry entity not found.');
+            throw new \DomainException('Registry entity not found.');
         }
 
         if ($entity === 'products' && $status === 'published') {
             $composition = $this->validateProductComposition($id);
             if (!$composition['valid']) {
-                throw new \\DomainException('Product module composition is invalid: ' . implode('; ', $composition['errors']));
+                throw new \DomainException('Product module composition is invalid: ' . implode('; ', $composition['errors']));
             }
             $industryStatus = (string) Database::scalar(
                 'SELECT i.status FROM saas_products p JOIN industries i ON i.id=p.industry_id WHERE p.id=?',
                 [$id]
             );
             if ($industryStatus !== 'published') {
-                throw new \\DomainException('Industry must be published before its product.');
+                throw new \DomainException('Industry must be published before its product.');
             }
             foreach ($composition['modules'] as $module) {
                 if ($module['status'] !== 'published') {
-                    throw new \\DomainException('Every resolved module must be published before the product.');
+                    throw new \DomainException('Every resolved module must be published before the product.');
                 }
             }
         }
@@ -356,9 +356,10 @@ final class RegistryService
             if ($status === 'disabled') {
                 Database::run('UPDATE module_versions SET status=? WHERE module_id=?', [$status, $id]);
             } else {
+                $currentVersion = (string) Database::scalar('SELECT version FROM modules WHERE id=?', [$id]);
                 Database::run(
-                    'UPDATE module_versions SET status=? WHERE module_id=? AND version=(SELECT current_version.version FROM (SELECT version FROM modules WHERE id=?) current_version)',
-                    [$status, $id, $id]
+                    'UPDATE module_versions SET status=? WHERE module_id=? AND version=?',
+                    [$status, $id, $currentVersion]
                 );
             }
         }
@@ -459,7 +460,9 @@ final class RegistryService
                 'SELECT id FROM module_versions WHERE module_id=? AND version=?',
                 [$moduleId, (string) $row['version']]
             );
-            if ($versionId > 0) {
+            if ($versionId < 1) {
+                $errors[] = 'Module version snapshot is missing: ' . $row['slug'];
+            } else {
                 foreach (Database::all(
                     'SELECT md.dependency_module_id,md.version_constraint,md.dependency_type,m.slug,m.version
                      FROM module_dependencies md JOIN modules m ON m.id=md.dependency_module_id
@@ -467,7 +470,9 @@ final class RegistryService
                     [$versionId]
                 ) as $dependency) {
                     if ($dependency['dependency_type'] === 'conflicts') {
-                        if (isset($selected[(int) $dependency['dependency_module_id']]) || isset($resolved[(int) $dependency['dependency_module_id']])) {
+                        if (isset($selected[(int) $dependency['dependency_module_id']])
+                            || isset($resolved[(int) $dependency['dependency_module_id']])
+                            || isset($visiting[(int) $dependency['dependency_module_id']])) {
                             $errors[] = 'Conflicting modules: ' . $row['slug'] . ' and ' . $dependency['slug'];
                         }
                         continue;
@@ -615,11 +620,11 @@ final class RegistryService
             $this->validateSettingsSchema($manifest['settings_schema']);
         }
         if ($type === 'industry' && $manifest['industries'] === []) {
-            throw new \\InvalidArgumentException('Industry modules must declare at least one supported industry.');
+            throw new \InvalidArgumentException('Industry modules must declare at least one supported industry.');
         }
         foreach ($normalizedCapabilities as $capability) {
             if (!in_array($capability['industry'], $manifest['industries'], true)) {
-                throw new \\InvalidArgumentException('Module capability industry must be listed in industries.');
+                throw new \InvalidArgumentException('Module capability industry must be listed in industries.');
             }
         }
         if ($data === []) {
@@ -643,37 +648,37 @@ final class RegistryService
         $allowedSchemaKeys = ['type', 'properties', 'required', 'additionalProperties'];
         if (array_is_list($schema) || array_diff(array_keys($schema), $allowedSchemaKeys)
             || ($schema['type'] ?? 'object') !== 'object') {
-            throw new \\InvalidArgumentException('Settings schema must be a supported object schema.');
+            throw new \InvalidArgumentException('Settings schema must be a supported object schema.');
         }
         $properties = $schema['properties'] ?? [];
         if (!is_array($properties) || ($properties !== [] && array_is_list($properties))) {
-            throw new \\InvalidArgumentException('Settings schema properties must be an object.');
+            throw new \InvalidArgumentException('Settings schema properties must be an object.');
         }
         $required = $schema['required'] ?? [];
         if (!is_array($required) || !array_is_list($required)) {
-            throw new \\InvalidArgumentException('Settings schema required must be a list.');
+            throw new \InvalidArgumentException('Settings schema required must be a list.');
         }
         foreach ($required as $key) {
             if (!is_string($key) || !array_key_exists($key, $properties)) {
-                throw new \\InvalidArgumentException('Required setting must be declared in properties.');
+                throw new \InvalidArgumentException('Required setting must be declared in properties.');
             }
         }
         foreach ($properties as $key => $definition) {
             if (!is_string($key) || !preg_match('/^[a-z][a-z0-9_]{0,63}$/', $key)
                 || !is_array($definition) || array_is_list($definition)) {
-                throw new \\InvalidArgumentException('Invalid setting property definition.');
+                throw new \InvalidArgumentException('Invalid setting property definition.');
             }
             $allowedDefinitionKeys = ['type', 'enum', 'minimum', 'maximum', 'minLength', 'maxLength'];
             if (array_diff(array_keys($definition), $allowedDefinitionKeys)
                 || !in_array($definition['type'] ?? null, ['string', 'integer', 'number', 'boolean', 'array', 'object'], true)) {
-                throw new \\InvalidArgumentException('Unsupported setting property schema.');
+                throw new \InvalidArgumentException('Unsupported setting property schema.');
             }
             if (isset($definition['enum']) && (!is_array($definition['enum']) || !array_is_list($definition['enum']))) {
-                throw new \\InvalidArgumentException('Setting enum must be a list.');
+                throw new \InvalidArgumentException('Setting enum must be a list.');
             }
         }
         if (isset($schema['additionalProperties']) && !is_bool($schema['additionalProperties'])) {
-            throw new \\InvalidArgumentException('additionalProperties must be boolean.');
+            throw new \InvalidArgumentException('additionalProperties must be boolean.');
         }
     }
 
@@ -683,19 +688,19 @@ final class RegistryService
             return null;
         }
         if ($config !== [] && array_is_list($config)) {
-            throw new \\InvalidArgumentException('Module config must be a JSON object.');
+            throw new \InvalidArgumentException('Module config must be a JSON object.');
         }
         $this->validateSettingsSchema($schema);
         $properties = $schema['properties'] ?? [];
         foreach (($schema['required'] ?? []) as $key) {
             if (!array_key_exists($key, $config)) {
-                throw new \\InvalidArgumentException('Missing required module setting: ' . $key);
+                throw new \InvalidArgumentException('Missing required module setting: ' . $key);
             }
         }
         foreach ($config as $key => $value) {
             if (!isset($properties[$key])) {
                 if (($schema['additionalProperties'] ?? false) !== true) {
-                    throw new \\InvalidArgumentException('Unknown module setting: ' . $key);
+                    throw new \InvalidArgumentException('Unknown module setting: ' . $key);
                 }
                 continue;
             }
@@ -710,27 +715,27 @@ final class RegistryService
                 default => false,
             };
             if (!$valid) {
-                throw new \\InvalidArgumentException('Invalid type for module setting: ' . $key);
+                throw new \InvalidArgumentException('Invalid type for module setting: ' . $key);
             }
             if (isset($definition['enum']) && !in_array($value, $definition['enum'], true)) {
-                throw new \\InvalidArgumentException('Invalid enum value for module setting: ' . $key);
+                throw new \InvalidArgumentException('Invalid enum value for module setting: ' . $key);
             }
             if ((is_int($value) || is_float($value)) && isset($definition['minimum']) && $value < $definition['minimum']) {
-                throw new \\InvalidArgumentException('Module setting is below minimum: ' . $key);
+                throw new \InvalidArgumentException('Module setting is below minimum: ' . $key);
             }
             if ((is_int($value) || is_float($value)) && isset($definition['maximum']) && $value > $definition['maximum']) {
-                throw new \\InvalidArgumentException('Module setting exceeds maximum: ' . $key);
+                throw new \InvalidArgumentException('Module setting exceeds maximum: ' . $key);
             }
             if (is_string($value) && isset($definition['minLength']) && mb_strlen($value) < $definition['minLength']) {
-                throw new \\InvalidArgumentException('Module setting is shorter than minimum: ' . $key);
+                throw new \InvalidArgumentException('Module setting is shorter than minimum: ' . $key);
             }
             if (is_string($value) && isset($definition['maxLength']) && mb_strlen($value) > $definition['maxLength']) {
-                throw new \\InvalidArgumentException('Module setting exceeds maximum length: ' . $key);
+                throw new \InvalidArgumentException('Module setting exceeds maximum length: ' . $key);
             }
         }
         $json = json_encode($config, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
         if (strlen($json) > 16384) {
-            throw new \\InvalidArgumentException('Module config exceeds the 16 KB limit.');
+            throw new \InvalidArgumentException('Module config exceeds the 16 KB limit.');
         }
 
         return $json;
