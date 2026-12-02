@@ -42,6 +42,7 @@ use App\Services\PlanService;
 use App\Services\SubscriptionService;
 use App\Services\TenantModuleSettingsService;
 use App\Services\InventoryService;
+use App\Services\InventoryEngineService;
 use App\Services\HospitalityService;
 use App\Services\RestaurantService;
 use App\Services\SalonService;
@@ -184,6 +185,79 @@ $router->get('/tenant/products/{productId}/inventory/items/{itemId}/movements', 
     try { Response::ok(['movements'=>(new InventoryService())->movements($context,(int)$params['itemId'],(int)Request::query('limit','50'))]); }
     catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
     catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+
+// Shared inventory engine: warehouses, reservations and inter-branch transfers.
+$router->get('/tenant/products/{productId}/inventory/warehouses', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try { Response::ok(['warehouses'=>(new InventoryEngineService())->warehouses($context)]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/inventory/warehouses', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { $id=(new InventoryEngineService())->createWarehouse($context,Request::all()); Response::ok(['warehouse_id'=>$id],201); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+    catch (PDOException $e) { Response::error('کد انبار در این شعبه تکراری است.',409); }
+});
+$router->post('/tenant/products/{productId}/inventory/reservations', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try {
+        $id=(new InventoryEngineService())->reserve($context,Request::int('warehouse_id'),Request::string('reference_type'),Request::int('reference_id'),Request::string('idempotency_key'),Request::input('lines',[]),Request::string('expires_at')?:null,Request::string('note'));
+        Response::ok(['reservation_id'=>$id],201);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('رزرو موجودی با محدودیت داده مواجه شد.',409); }
+});
+$router->post('/tenant/products/{productId}/inventory/reservations/{reservationId}/release', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { (new InventoryEngineService())->releaseReservation($context,(int)$params['reservationId'],Request::string('reason')); Response::ok(['released'=>true]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+});
+$router->post('/tenant/products/{productId}/inventory/reservations/{reservationId}/consume', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { (new InventoryEngineService())->consumeReservation($context,(int)$params['reservationId'],Request::string('reason')); Response::ok(['consumed'=>true]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+});
+$router->get('/tenant/products/{productId}/inventory/transfers', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try { Response::ok(['transfers'=>(new InventoryEngineService())->transfers($context,(int)Request::query('limit','50'))]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/inventory/transfers', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try {
+        $id=(new InventoryEngineService())->createTransfer($context,Request::int('to_branch_id'),Request::int('from_warehouse_id'),Request::int('to_warehouse_id'),Request::string('code'),Request::string('idempotency_key'),Request::input('lines',[]),Request::string('note'));
+        Response::ok(['transfer_id'=>$id],201);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('کد انتقال یا کلید تکراری است.',409); }
+});
+$router->post('/tenant/products/{productId}/inventory/transfers/{transferId}/ship', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { (new InventoryEngineService())->shipTransfer($context,(int)$params['transferId']); Response::ok(['shipped'=>true]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+});
+$router->post('/tenant/products/{productId}/inventory/transfers/{transferId}/receive', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { (new InventoryEngineService())->receiveTransfer($context,(int)$params['transferId']); Response::ok(['received'=>true]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
 });
 
 // Restaurant dining tables (branch-aware)
