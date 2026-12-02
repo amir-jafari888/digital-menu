@@ -1581,6 +1581,18 @@ $router->post('/tenant/products/{productId}/industry-workflow/{recordId}/links',
     catch (PDOException $e) { Response::error('ارتباط عملیاتی با محدودیت داده مواجه شد.',409); }
 });
 
+$router->post('/tenant/products/{productId}/industry-workflow/{recordId}/links/booking', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+        $links=(new IndustryVerticalService())->linkBooking($context,(int)$params['recordId'],Request::all());
+        Response::ok(['links'=>$links],201);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('رزرو با محدودیت داده مواجه شد.',409); }
+});
+
 $router->fallback(static function (): void {
     Response::error('مسیر API پیدا نشد.', 404);
 });
