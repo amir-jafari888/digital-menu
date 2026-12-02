@@ -30,6 +30,16 @@ final class ModuleAccessService
         if (!$composition['valid']) {
             throw new \DomainException('Product module composition is invalid.');
         }
+        $activeSubscriptionId = Database::scalar(
+            "SELECT id FROM subscriptions
+             WHERE tenant_id=? AND product_id=? AND status IN ('trial','active')
+               AND starts_at<=CURDATE() AND ends_at>=CURDATE()
+             ORDER BY id DESC LIMIT 1",
+            [$context->tenantId, $context->productId]
+        );
+        if (!$activeSubscriptionId) {
+            throw new \DomainException('An active subscription is required for this product.');
+        }
 
         $modulesById = [];
         $target = null;
