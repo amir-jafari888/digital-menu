@@ -87,7 +87,7 @@ final class SecureDocumentService
             Database::run("INSERT INTO secure_document_access_events(tenant_id,product_id,document_id,action,actor_user_id) VALUES(?,?,?,'shared',?)",[$context->tenantId,$context->productId,$documentId,$context->userId]);
             $pdo->commit();
             return ['token'=>$token,'expires_at'=>$expires,'download_path'=>'/api/index.php/public/documents/'.$token];
-        }catch(\\Throwable $error){if($pdo->inTransaction())$pdo->rollBack();throw $error;}
+        }catch(\Throwable $error){if($pdo->inTransaction())$pdo->rollBack();throw $error;}
     }
 
     /** Resolve and consume a single-use bearer token; no user session is required. */
