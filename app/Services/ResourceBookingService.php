@@ -14,8 +14,8 @@ final class ResourceBookingService
     {
         $this->authorize($context,'resources.view');
         return Database::all(
-            'SELECT id,branch_id,resource_type,code,name,capacity_units,availability_mode,status
-             FROM resources WHERE tenant_id=? AND product_id=? AND branch_id IN (0,?) ORDER BY resource_type,name,id',
+            'SELECT r.id,r.branch_id,r.resource_type,r.code,r.name,r.capacity_units,r.availability_mode,r.status,COALESCE(p.buffer_before_minutes,0) AS buffer_before_minutes,COALESCE(p.buffer_after_minutes,0) AS buffer_after_minutes
+             FROM resources r LEFT JOIN resource_booking_policies p ON p.resource_id=r.id AND p.tenant_id=r.tenant_id AND p.product_id=r.product_id WHERE r.tenant_id=? AND r.product_id=? AND r.branch_id IN (0,?) ORDER BY r.resource_type,r.name,r.id',
             [$context->tenantId,$context->productId,$context->branchId]
         );
     }
