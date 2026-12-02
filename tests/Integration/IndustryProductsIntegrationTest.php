@@ -171,6 +171,14 @@ $reservationId2=$inventoryEngine->reserve($contexts['restaurant'],(int)$mainWare
     ['item_id'=>$itemId,'quantity'=>'1.000'],
 ]);
 $inventoryEngine->consumeReservation($contexts['restaurant'],$reservationId2,'test consumption');
+$reservationToExpire=$inventoryEngine->reserve($contexts['restaurant'],(int)$mainWarehouses[0]['id'],'test_order',9004,'reservation-key-0004',[
+    ['item_id'=>$itemId,'quantity'=>'1.000'],
+],(new DateTimeImmutable('+1 hour'))->format('Y-m-d H:i:s'));
+Database::run('UPDATE inventory_reservations SET expires_at=DATE_SUB(NOW(),INTERVAL 1 MINUTE) WHERE id=?',[$reservationToExpire]);
+$expiredCount=$inventoryEngine->expireDueReservations($contexts['restaurant']);
+$expiredStatus=(string)Database::scalar('SELECT status FROM inventory_reservations WHERE id=?',[$reservationToExpire]);
+$expiredReserved=(float)Database::scalar('SELECT reserved_quantity FROM inventory_items WHERE id=?',[$itemId]);
+phase4Assert($expiredCount===1&&$expiredStatus==='expired'&&abs($expiredReserved)<0.001,'Expired reservations must release their reserved quantity exactly once.');
 $stockAfterReservation=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$itemId]);
 phase4Assert(abs($stockAfterReservation-6.0)<0.001,'Consuming a reservation must decrement physical stock exactly once.');
 $transferId=$inventoryEngine->createTransfer($contexts['restaurant'],$branchId,(int)$mainWarehouses[0]['id'],(int)$branchWarehouses[0]['id'],'P4-TRANSFER-001','transfer-key-0001',[
@@ -276,6 +284,9 @@ $bookingInput=[
     'idempotency_key'=>'booking-key-0001','customer_id'=>$customerId,'resources'=>[['resource_id'=>$resourceId,'capacity_units'=>1]],
 ];
 $bookingId=$resourceEngine->createBooking($contexts['salon'],$bookingInput);
+phase4Expect(DomainException::class,static function()use($resourceEngine,$contexts,$resourceId,$bookingStart,$bookingEnd):void{
+    $resourceEngine->addBlackout($contexts['salon'],$resourceId,$bookingStart->format('Y-m-d H:i:s'),$bookingEnd->format('Y-m-d H:i:s'),'blocked by test');
+},'A resource blackout cannot overlap an active booking.');
 phase4Assert($bookingId===$resourceEngine->createBooking($contexts['salon'],$bookingInput),'Booking creation must be idempotent for the same payload.');
 $changedBookingReplay=$bookingInput;$changedBookingReplay['title']='Changed title';
 phase4Expect(DomainException::class,static function()use($resourceEngine,$contexts,$changedBookingReplay):void{
