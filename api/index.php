@@ -441,6 +441,16 @@ $router->post('/tenant/products/{productId}/bookings/{bookingId}/transition', st
     catch (DomainException $e) { Response::error($e->getMessage(),409); }
 });
 
+
+$router->post('/tenant/products/{productId}/bookings/{bookingId}/reschedule', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { (new ResourceBookingService())->rescheduleBooking($context,(int)$params['bookingId'],Request::string('starts_at'),Request::string('ends_at')); Response::ok(['rescheduled'=>true]); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+});
+
 // Product-scoped Customer & CRM Engine. Cross-product matching and merge are intentionally disabled.
 $router->get('/tenant/products/{productId}/customers', static function (array $params): void {
     if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
