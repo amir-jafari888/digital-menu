@@ -161,4 +161,4 @@ jobs:
           test "$(query "SELECT COUNT(*) FROM tenant_memberships")" -eq 2
           test "$(query "SELECT COUNT(*) FROM plans WHERE product_id IS NOT NULL")" -eq 3
           test "$(query "SELECT COUNT(*) FROM subscriptions WHERE product_id IS NOT NULL")" -eq 1
-          test "$(query "SELECT COUNT(*) FROM schema_migrations")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM schema_migrations")" -eq 1
