@@ -27,6 +27,7 @@ USE `digital_menu`;
 -- Drop in reverse dependency order so a re-import always starts clean.
 -- Drop phase-one platform tables before their dependencies.
 DROP TABLE IF EXISTS `schema_migrations`;
+DROP TABLE IF EXISTS `tenant_module_settings`;
 DROP TABLE IF EXISTS `module_capabilities`;
 DROP TABLE IF EXISTS `industry_capabilities`;
 DROP TABLE IF EXISTS `industry_modules`;
@@ -633,6 +634,17 @@ CREATE TABLE module_capabilities (
  PRIMARY KEY(module_id,capability_id),
  CONSTRAINT fk_module_capabilities_module FOREIGN KEY(module_id) REFERENCES modules(id) ON DELETE CASCADE,
  CONSTRAINT fk_module_capabilities_capability FOREIGN KEY(capability_id) REFERENCES industry_capabilities(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE tenant_module_settings (
+ tenant_id INT UNSIGNED NOT NULL,product_id INT UNSIGNED NOT NULL,module_id INT UNSIGNED NOT NULL,
+ branch_id INT UNSIGNED NOT NULL DEFAULT 0,settings_json JSON NOT NULL,version INT UNSIGNED NOT NULL DEFAULT 1,
+ updated_by INT UNSIGNED NULL,created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ PRIMARY KEY(tenant_id,product_id,module_id,branch_id),KEY idx_tenant_module_settings_branch(tenant_id,branch_id),
+ CONSTRAINT fk_tenant_module_settings_tenant FOREIGN KEY(tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
+ CONSTRAINT fk_tenant_module_settings_product FOREIGN KEY(product_id) REFERENCES saas_products(id) ON DELETE CASCADE,
+ CONSTRAINT fk_tenant_module_settings_module FOREIGN KEY(module_id) REFERENCES modules(id) ON DELETE RESTRICT,
+ CONSTRAINT fk_tenant_module_settings_updated_by FOREIGN KEY(updated_by) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE plan_entitlements (
  plan_id TINYINT UNSIGNED NOT NULL,feature_key VARCHAR(120) NOT NULL,value_json JSON NOT NULL,PRIMARY KEY(plan_id,feature_key),
