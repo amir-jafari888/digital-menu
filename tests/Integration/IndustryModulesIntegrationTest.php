@@ -1,0 +1,169 @@
+<?php
+declare(strict_types=1);
+
+require dirname(__DIR__, 2) . '/app/bootstrap.php';
+
+use App\Core\Database;
+use App\Core\TenantContext;
+use App\Services\ModuleAccessService;
+use App\Services\PlanService;
+use App\Services\RegistryService;
+use App\Services\SubscriptionService;
+use App\Services\TenantService;
+
+function phase3Assert(bool $condition, string $message): void
+{
+    if (!$condition) {
+        throw new RuntimeException($message);
+    }
+}
+
+function phase3Expect(string $exception, callable $callback, string $message): void
+{
+    try {
+        $callback();
+    } catch (Throwable $error) {
+        if ($error instanceof $exception) {
+            return;
+        }
+        throw $error;
+    }
+    throw new RuntimeException($message);
+}
+
+$registry = new RegistryService();
+$salonIndustryId = (int) Database::scalar("SELECT id FROM industries WHERE slug='salon'");
+$salonProductId = (int) Database::scalar("SELECT id FROM saas_products WHERE slug='salon-management'");
+$apparelProductId = (int) Database::scalar("SELECT id FROM saas_products WHERE slug='apparel-management'");
+$ownerId = (int) Database::scalar("SELECT id FROM users WHERE email='owner@monochi.ir' LIMIT 1");
+phase3Assert($salonIndustryId > 0 && $salonProductId > 0 && $apparelProductId > 0 && $ownerId > 0, 'Phase 3 seed fixtures are missing.');
+
+$registry->registerModule('shared-calendar', 'Shared Calendar', '1.0.0', [
+    'schema_version' => 1,
+    'type' => 'shared',
+    'core_constraint' => '^1.0.0',
+    'permissions' => ['calendar.view'],
+    'entitlements' => ['calendar.enabled'],
+    'dependencies' => [],
+    'industries' => [],
+    'routes' => ['calendar.read'],
+    'pages' => ['calendar.index'],
+    'widgets' => ['calendar.upcoming'],
+    'events' => ['calendar.event.created.v1'],
+    'capabilities' => [],
+    'data' => ['tables' => ['calendar_events'], 'tenant_scoped' => true, 'branch_scoped' => true],
+]);
+
+$registry->registerModule('salon-appointments', 'Salon Appointments', '1.2.0', [
+    'schema_version' => 1,
+    'type' => 'industry',
+    'core_constraint' => '^1.0.0',
+    'industries' => ['salon'],
+    'dependencies' => [
+        ['module' => 'shared-calendar', 'constraint' => '^1.0.0', 'type' => 'required'],
+    ],
+    'permissions' => ['salon.appointments.manage'],
+    'entitlements' => ['salon.appointments.enabled'],
+    'routes' => ['salon.appointments.list', 'salon.appointments.create'],
+    'pages' => ['salon.appointments.index'],
+    'widgets' => ['salon.appointments.today'],
+    'events' => ['salon.appointment.booked.v1'],
+    'capabilities' => [
+        ['industry' => 'salon', 'key' => 'salon.appointments', 'mode' => 'provides'],
+    ],
+    'data' => ['tables' => ['salon_appointments'], 'tenant_scoped' => true, 'branch_scoped' => true],
+]);
+
+$salonModuleId = (int) Database::scalar("SELECT id FROM modules WHERE slug='salon-appointments'");
+$calendarModuleId = (int) Database::scalar("SELECT id FROM modules WHERE slug='shared-calendar'");
+phase3Assert($salonModuleId > 0 && $calendarModuleId > 0, 'Modules must be registered.');
+phase3Assert((int) Database::scalar(
+    "SELECT COUNT(*) FROM module_dependencies md JOIN module_versions mv ON mv.id=md.module_version_id
+     WHERE mv.module_id=? AND md.dependency_module_id=? AND md.dependency_type='required'",
+    [$salonModuleId, $calendarModuleId]
+) === 1, 'Required dependency must be persisted against an immutable module version.');
+phase3Assert((int) Database::scalar(
+    'SELECT COUNT(*) FROM module_permissions mp JOIN permissions p ON p.id=mp.permission_id WHERE mp.module_id=? AND p.slug=?',
+    [$salonModuleId, 'salon.appointments.manage']
+) === 1, 'Manifest permissions must be normalized.');
+phase3Assert((int) Database::scalar(
+    'SELECT COUNT(*) FROM module_entitlements WHERE module_id=? AND feature_key=?',
+    [$salonModuleId, 'salon.appointments.enabled']
+) === 1, 'Manifest entitlements must be normalized.');
+
+$registry->registerIndustryModule($salonIndustryId, $salonModuleId, 'required', true);
+$registry->attachModule($salonProductId, $salonModuleId, true, '^1.0.0');
+$composition = $registry->validateProductComposition($salonProductId);
+phase3Assert($composition['valid'] === true, 'Valid product composition must resolve.');
+$resolvedSlugs = array_column($composition['modules'], 'slug');
+phase3Assert(in_array('salon-appointments', $resolvedSlugs, true), 'Industry module must resolve.');
+phase3Assert(in_array('shared-calendar', $resolvedSlugs, true), 'Required shared dependency must resolve transitively.');
+
+phase3Expect(DomainException::class, static function () use ($registry, $apparelProductId, $salonModuleId): void {
+    $registry->attachModule($apparelProductId, $salonModuleId, false);
+}, 'Industry-specific module must not attach to an incompatible product.');
+
+phase3Expect(InvalidArgumentException::class, static function () use ($registry): void {
+    $registry->registerModule('unsafe-manifest', 'Unsafe Manifest', '1.0.0', [
+        'handler' => '../../arbitrary.php',
+    ]);
+}, 'Unknown executable manifest keys must be rejected.');
+
+$registry->attachModule($salonProductId, $salonModuleId, true, '^2.0.0');
+$badVersion = $registry->validateProductComposition($salonProductId);
+phase3Assert($badVersion['valid'] === false, 'Incompatible module version must fail composition validation.');
+$registry->attachModule($salonProductId, $salonModuleId, true, '^1.0.0');
+
+$registry->registerModule('salon-conflict-addon', 'Salon Conflict Addon', '1.0.0', [
+    'type' => 'industry',
+    'industries' => ['salon'],
+    'dependencies' => [
+        ['module' => 'shared-calendar', 'constraint' => '*', 'type' => 'conflicts'],
+    ],
+]);
+$conflictId = (int) Database::scalar("SELECT id FROM modules WHERE slug='salon-conflict-addon'");
+$registry->attachModule($salonProductId, $conflictId, false);
+$conflicted = $registry->validateProductComposition($salonProductId);
+phase3Assert($conflicted['valid'] === false, 'Conflicts with transitive dependencies must be detected.');
+Database::run('DELETE FROM product_modules WHERE product_id=? AND module_id=?', [$salonProductId, $conflictId]);
+
+$registry->registerModule('cycle-alpha', 'Cycle Alpha', '1.0.0', [
+    'type' => 'shared',
+    'dependencies' => [['module' => 'cycle-beta', 'constraint' => '*', 'type' => 'required']],
+]);
+$registry->registerModule('cycle-beta', 'Cycle Beta', '1.0.0', ['type' => 'shared']);
+$registry->registerModule('cycle-beta', 'Cycle Beta', '1.0.1', [
+    'type' => 'shared',
+    'dependencies' => [['module' => 'cycle-alpha', 'constraint' => '*', 'type' => 'required']],
+]);
+$alphaId = (int) Database::scalar("SELECT id FROM modules WHERE slug='cycle-alpha'");
+$registry->attachModule($salonProductId, $alphaId, false);
+$cyclic = $registry->validateProductComposition($salonProductId);
+phase3Assert($cyclic['valid'] === false, 'Circular dependencies must be rejected.');
+Database::run('DELETE FROM product_modules WHERE product_id=? AND module_id=?', [$salonProductId, $alphaId]);
+
+$registry->registerModule('core-incompatible', 'Core Incompatible', '1.0.0', [
+    'type' => 'shared',
+    'core_constraint' => '^2.0.0',
+]);
+$coreModuleId = (int) Database::scalar("SELECT id FROM modules WHERE slug='core-incompatible'");
+$registry->attachModule($salonProductId, $coreModuleId, false);
+$coreMismatch = $registry->validateProductComposition($salonProductId);
+phase3Assert($coreMismatch['valid'] === false, 'Module incompatible with Core must be rejected.');
+Database::run('DELETE FROM product_modules WHERE product_id=? AND module_id=?', [$salonProductId, $coreModuleId]);
+
+$tenantId = (new TenantService())->create($ownerId, 'Phase Three Salon', 'phase-three-salon', 'salon');
+$context = TenantContext::resolve($ownerId, $tenantId, 0, $salonProductId);
+$planId = (new PlanService())->save(null, $salonProductId, 'phase-three-salon-plan', 'Phase Three Salon Plan', 'CI only', 1000, 10000);
+(new PlanService())->setEntitlements($planId, ['salon.appointments.enabled' => true]);
+(new PlanService())->setStatus($planId, 'published');
+(new SubscriptionService())->start($tenantId, $planId, 'monthly', $ownerId);
+$access = new ModuleAccessService();
+$access->assertEnabled($context, 'salon-appointments');
+
+$ownerRoleId = (int) Database::scalar("SELECT id FROM roles WHERE tenant_id IS NULL AND slug='owner'");
+$permissionId = (int) Database::scalar("SELECT id FROM permissions WHERE slug='salon.appointments.manage'");
+Database::run('INSERT IGNORE INTO role_permissions(role_id,permission_id) VALUES(?,?)', [$ownerRoleId, $permissionId]);
+$access->requirePermission($context, 'salon-appointments', 'salon.appointments.manage');
+
+echo "Industry Modules integration tests passed.\n";
