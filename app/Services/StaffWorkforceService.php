@@ -49,9 +49,9 @@ final class StaffWorkforceService
     public function addShift(TenantContext $context,int $staffId,int $weekday,string $opens,string $closes): int
     {
         $this->authorize($context,'workforce.manage');
-if($weekday<1||$weekday>7||!preg_match('/^(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?$/',$opens)||!preg_match('/^(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?$/',$closes))throw new \\InvalidArgumentException('Invalid staff shift.');
+if($weekday<1||$weekday>7||!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/',$opens)||!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/',$closes))throw new \InvalidArgumentException('Invalid staff shift.');
         $openTime=strlen($opens)===5?$opens.':00':$opens;$closeTime=strlen($closes)===5?$closes.':00':$closes;
-        if($openTime>=$closeTime)throw new \\InvalidArgumentException('Overnight staff shifts are not supported; closing time must be after opening time.');
+        if($openTime>=$closeTime)throw new \InvalidArgumentException('Overnight staff shifts are not supported; closing time must be after opening time.');
         $staff=$this->profile($context,$staffId);
         $pdo=Database::pdo();$pdo->beginTransaction();
         try{
