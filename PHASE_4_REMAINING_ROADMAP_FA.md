@@ -319,3 +319,40 @@ Backend Readiness Review for all 21 Products
 - `Accepted`: معیار خروج با شواهد قابل بررسی پاس شده است.
 
 در پایان هر مرحله، این چهار مورد ثبت شود: commit/PR، تست‌های اجراشده و نتیجه، محدودیت‌های باقی‌مانده، تصمیم‌های موردنیاز. درصد پیشرفت بدون شواهد معیار پذیرش ثبت نشود.
+
+---
+
+## قفل محدوده و دفتر نهایی خروج مرحله 4.2 — 2026-12-02
+
+از این نقطه، محدوده مرحله 4.2 ثابت است. این دفتر، تجمیع موارد بازِ از قبل ثبت‌شده در همین مرحله است، نه افزودن قابلیت یا مرحله جدید. هیچ مورد تازه‌ای صرفاً به‌دلیل کشف زیرکار، به فهرست سطح‌بالا اضافه نمی‌شود؛ زیرکارها باید زیر یکی از ردیف‌های زیر قرار گیرند. موارد خارج از این فهرست به فاز بعد منتقل می‌شوند، مگر اینکه یک نقص امنیتی/فساد داده مانع پذیرش همین موارد باشد.
+
+### کارهای فنی باقی‌مانده که بدون تصمیم دامنه‌ای مالک قابل انجام‌اند
+
+1. **Inventory:** اتصال Production Batch به workflow سفارش‌های قنادی و مصرف مواد خشکشویی؛ تعیین قرارداد صریح مقدار برای گل‌فروشی پیش از اتصال (فیلد مقدار فعلی کافی/موجود نیست و مقدار حدس زده نمی‌شود). تکمیل workflow برگشت/مرجوعی end-to-end و تست stress چندکالا/چندانبار.
+2. **Resource/Booking:** تکمیل consumer و backfill رزروهای Travel، Clinic/Veterinary، Event، Education و Photography؛ اتصال Resourceهای تخصصی خودرو، جایگاه تعمیر، دستگاه و فضای رویداد به workflowهای مربوط. Clinic/Veterinary فقط scheduling metadata غیرحساس.
+3. **CRM:** اتصال صریح CRM به Order و Support و مسیرهای سند/فاکتور موجود؛ تکمیل تست‌های field-level permission و isolation. ادغام خودکار هویت در ردیف تصمیم‌محور باقی می‌ماند.
+4. **Staff:** اتصال assignment به workflowهای عملیاتی تعمیر/مأموریت/سفارش و تکمیل dispatch چندشعبه‌ای و ظرفیت کاری.
+5. **Notification:** consumer رویدادهای pilot باقی‌مانده، از جمله Kitchen Ticket و Education؛ ارسال واقعی و receipt فقط پس از فراهم‌شدن endpoint و credential محیط.
+6. **Secure Document:** اجرای تست HTTP upload/download در runtime با PRIVATE_STORAGE_PATH خارج از web root و تکمیل کنترل‌های فنی اسکن فایل در صورت وجود scanner قابل اجرا؛ retention و purge در ردیف تصمیم‌محور می‌مانند.
+7. **Workflow/Reporting:** تکمیل جداسازی state machine عمومی از قواعد vertical، اتصال consumerهای باقی‌مانده به Domain Event Outbox، read model گزارش، filter/pagination و تست صحت/ایزولیشن گزارش.
+8. **آزمون پذیرش:** تست‌های طولانی‌مدت رقابت، سناریوهای چند کالا/انبار، تست منفی permission و isolation برای consumerهای تکمیل‌شده و پذیرش مستقل هر Engine.
+
+### مواردی که بدون تصمیم یا تنظیم محیط مالک نباید حدس زده شوند
+
+- **Financial/Invoice/Payment:** currency، tax، rounding، refund، ledger، reconciliation و commission.
+- **Booking policy:** cancellation window، penalty، prepayment و قواعد وابسته.
+- **Timezone:** timezone/DST، overnight و قواعد تقویمی.
+- **CRM identity:** duplicate detection، merge و cross-product identity.
+- **Staff commission:** مبنای سهم و رویداد مالی معتبر.
+- **Document governance:** retention، physical purge و سیاست داده حساس Clinic/Veterinary.
+- **Reporting semantics:** تعریف KPI اختصاصی محصول و timezone گزارش.
+- **Runtime setup:** private storage path و دسترسی فایل، notification endpoint/credential و سرویس اسکن فایل.
+
+### معیار ثابت بستن مرحله
+
+- تمام ردیف‌های فنی بالا یا باید پیاده‌سازی و با تست معتبر پذیرفته شوند، یا اگر وابسته به محیط‌اند، با evidence روشن به‌عنوان Environment Blocked ثبت شوند؛ صرف وجود API/CRUD کافی نیست.
+- موارد تصمیم‌محور باید با ADR صریحاً به‌عنوان Owner Blocked ثبت شوند و نباید با مقدار پیش‌فرض حدسی پیاده‌سازی شوند.
+- CI سبز شرط لازم است، نه شرط کافی.
+- PR #4 تا تأیید صریح مالک Merge نمی‌شود و هیچ Production migration/deploy انجام نمی‌شود.
+
+**قاعده ضدگسترش:** از این پس وضعیت مرحله 4.2 فقط با تغییر وضعیت همین ردیف‌ها به‌روزرسانی می‌شود. مورد تازه خارج از این محدوده، وارد فاز بعد می‌شود؛ مگر نقص بحرانی امنیت/یکپارچگی داده که مانع پذیرش است.

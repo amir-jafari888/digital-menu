@@ -359,3 +359,14 @@ CI سبز به معنی تکمیل مرحله 4.2 نیست. این نتیجه ف
   - Phase 4 Integration — https://github.com/amir-jafari888/digital-menu/actions/runs/46996468334
   - Integration شامل MySQL 8.0 و MariaDB 10.11، migration/replay، SaaS Core، Industry Modules، Industry Products، Industry Verticals و canonical schema validation است.
 - PR #4 همچنان Draft/Open است؛ Merge و Production migration/deploy انجام نشده‌اند.
+
+### آخرین اصلاح پذیرش و قفل محدوده — 2026-12-02
+
+- تست گزارش عملیاتی گسترش یافت: دسترسی گزارش از Tenant/Product دیگر باید رد شود و گزارش Branch فرزند نباید رزروها، موجودی، مشتری یا نیروی Branch والد را افشا کند.
+- کد این تست در commit 044cdd40c03cde522d8ceef0f6c28d2a02c56c63 ثبت شد.
+- CI روی همین commit موفق شد:
+  - PHP syntax/policy: Run #46997224598
+  - Phase 4 integration: Run #46997224490؛ MySQL 8.0 و MariaDB 10.11، تمام Integration suites و canonical schema validation
+- PR #4 هنوز Draft/Open و Merge نشده است.
+- محدوده 4.2 در بخش «قفل محدوده و دفتر نهایی خروج» در PHASE_4_REMAINING_ROADMAP_FA.md تثبیت شد. موارد باز جدید نیستند؛ همه از چک‌لیست و گزارش قبلی همین مرحله تجمیع شده‌اند. بعد از این، زیرکار جدید به فهرست سطح‌بالا اضافه نمی‌شود و فقط زیر یکی از ردیف‌های ثابت پیگیری خواهد شد.
+- **وضعیت مرحله همچنان In Progress است.** تست گزارش جدید پذیرفته شده، اما اتصال‌های عملیاتی و تست‌های پذیرش مندرج در دفتر ثابت هنوز تکمیل نشده‌اند؛ بنابراین اعلام بسته‌شدن 4.2 در این لحظه نادرست است.
