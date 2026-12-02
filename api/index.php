@@ -432,6 +432,17 @@ $router->post('/tenant/products/{productId}/bookings', static function (array $p
     catch (DomainException $e) { Response::error($e->getMessage(),409); }
     catch (PDOException $e) { Response::error('کد رزرو یا کلید تکراری است.',409); }
 });
+
+$router->post('/tenant/products/{productId}/bookings/recurring', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { Response::ok((new ResourceBookingService())->createRecurringBookings($context,Request::all()),201); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('Recurring booking conflicts with an existing reservation.',409); }
+});
+
 $router->post('/tenant/products/{productId}/bookings/{bookingId}/transition', static function (array $params): void {
     if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
     Csrf::assert();
