@@ -20,3 +20,7 @@ database/migrations/001_saas_core.sql افزایشی است و باید فقط �
 - اتصال Auth/login فعلی به انتخاب Tenant context و Membership
 - review مستقل امنیتی و browser E2E
 - تأیید سیاست حذف/نگهداری داده و قواعد تجاری
+
+
+## اجرای migration
+پیش‌فرض `php bin/migrate.php` فقط dry-run است. اجرای واقعی نیازمند `--apply` و دو متغیر محیطی `MIGRATIONS_ENABLED=1` و `MIGRATIONS_BACKUP_CONFIRMED=1` است. در production علاوه بر آن `MIGRATIONS_ALLOW_PRODUCTION=1` لازم است. اجرای migration در این توسعه انجام نشده است. به علت implicit commit در DDL، شکست نیمه‌راه ممکن است نیازمند repair دستی باشد.
