@@ -211,6 +211,9 @@ jobs:
           test "$(query "SELECT COUNT(*) FROM staff_shifts")" -eq 0
           test "$(query "SELECT COUNT(*) FROM staff_assignments")" -eq 0
           test "$(query "SELECT COUNT(*) FROM customer_contact_preferences")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM customer_tags")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM customer_tag_assignments")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM customer_interactions")" -eq 0
           test "$(query "SELECT COUNT(*) FROM customer_consent_events")" -eq 0
           test "$(query "SELECT COUNT(*) FROM booking_resources")" -eq 0
           test "$(query "SELECT COUNT(*) FROM inventory_purchase_receipts")" -eq 0
