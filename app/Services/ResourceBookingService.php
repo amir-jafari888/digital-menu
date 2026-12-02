@@ -41,7 +41,9 @@ final class ResourceBookingService
     public function addAvailabilityRule(TenantContext $context,int $resourceId,int $weekday,string $opens,string $closes): int
     {
         $this->authorize($context,'resources.manage');
-        if($weekday<1||$weekday>7||!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/',$opens)||!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/',$closes)||$opens===$closes)throw new \InvalidArgumentException('Invalid weekly availability window.');
+if($weekday<1||$weekday>7||!preg_match('/^(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?$/',$opens)||!preg_match('/^(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?$/',$closes))throw new \\InvalidArgumentException('Invalid weekly availability window.');
+        $openTime=strlen($opens)===5?$opens.':00':$opens;$closeTime=strlen($closes)===5?$closes.':00':$closes;
+        if($openTime>=$closeTime)throw new \\InvalidArgumentException('Overnight availability is not supported; closing time must be after opening time.');
         $resource=$this->resource($context,$resourceId,true);
         if($resource['availability_mode']!=='scheduled')throw new \DomainException('Availability rules can only be attached to scheduled resources.');
         return Database::insert('INSERT INTO resource_availability_rules(tenant_id,product_id,resource_id,weekday,opens_at,closes_at) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->productId,$resourceId,$weekday,$opens,$closes]);
