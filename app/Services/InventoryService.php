@@ -133,7 +133,7 @@ final class InventoryService
             if ($idempotencyKey !== null) {
                 $existing = Database::one('SELECT payload_hash,movement_id FROM inventory_operation_keys WHERE tenant_id=? AND product_id=? AND branch_id=? AND idempotency_key=? FOR UPDATE',[$context->tenantId,$context->productId,$context->branchId,$idempotencyKey]);
                 if ($existing) {
-                    if (!hash_equals((string)$existing['payload_hash'],$payloadHash)) throw new \\DomainException('Stock movement idempotency key was reused with different content.');
+                    if (!hash_equals((string)$existing['payload_hash'],$payloadHash)) throw new \DomainException('Stock movement idempotency key was reused with different content.');
                     $current = (string)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$itemId,$context->tenantId,$context->productId,$context->branchId]);
                     $pdo->commit();
                     return ['item_id'=>$itemId,'quantity_on_hand'=>$current,'movement_type'=>$type,'idempotent_replay'=>true];
