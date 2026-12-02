@@ -420,6 +420,27 @@ $bookingInput=[
     'idempotency_key'=>'booking-key-0001','customer_id'=>$customerId,'resources'=>[['resource_id'=>$resourceId,'capacity_units'=>1]],
 ];
 $bookingId=$resourceEngine->createBooking($contexts['salon'],$bookingInput);
+
+$bufferedResourceId=$resourceEngine->createResource($contexts['salon'],[
+ 'resource_type'=>'consultation-room','code'=>'ROOM-BUF-01','name'=>'Buffered Room','capacity_units'=>1,'buffer_before_minutes'=>15,'buffer_after_minutes'=>10
+]);
+$bufferedStart=$bookingStart->modify('+1 day');$bufferedEnd=$bufferedStart->modify('+60 minutes');
+$bufferedInput=['code'=>'P4-BUFFER-001','title'=>'Buffered booking','starts_at'=>$bufferedStart->format('Y-m-d H:i:s'),'ends_at'=>$bufferedEnd->format('Y-m-d H:i:s'),'idempotency_key'=>'buffer-booking-0001','resources'=>[['resource_id'=>$bufferedResourceId]]];
+$resourceEngine->createBooking($contexts['salon'],$bufferedInput);
+$bufferConflict=$resourceEngine->availability($contexts['salon'],$bufferedResourceId,$bufferedEnd->modify('+5 minutes')->format('Y-m-d H:i:s'),$bufferedEnd->modify('+45 minutes')->format('Y-m-d H:i:s'));
+phase4Assert($bufferConflict['available']===false,'Resource post-booking buffer must prevent an immediately adjacent booking.');
+$recurringStart=$bookingStart->modify('+15 days')->setTime(10,0);
+$recurringInput=['frequency'=>'weekly','interval'=>1,'occurrences'=>3,'series_key'=>'series-salon-0001','booking'=>[
+ 'code'=>'P4-SERIES','title'=>'Weekly recurring booking','starts_at'=>$recurringStart->format('Y-m-d H:i:s'),'ends_at'=>$recurringStart->modify('+60 minutes')->format('Y-m-d H:i:s'),
+ 'idempotency_key'=>'series-booking-0001','resources'=>[['resource_id'=>$resourceId]]
+]];
+$series=$resourceEngine->createRecurringBookings($contexts['salon'],$recurringInput);
+phase4Assert(count($series['booking_ids'])===3,'Recurring booking must create every requested occurrence.');
+$seriesReplay=$resourceEngine->createRecurringBookings($contexts['salon'],$recurringInput);
+phase4Assert($seriesReplay['group_id']===$series['group_id']&&$seriesReplay['booking_ids']===$series['booking_ids'],'Recurring booking series creation must be idempotent.');
+$changedSeries=$recurringInput;$changedSeries['occurrences']=4;
+phase4Expect(DomainException::class,static function()use($resourceEngine,$contexts,$changedSeries):void{$resourceEngine->createRecurringBookings($contexts['salon'],$changedSeries);},'Recurring series key must reject a changed payload.');
+
 $secureDocumentService=new SecureDocumentService();
 $privateRoot=sys_get_temp_dir().'/menuchi-secure-doc-'.bin2hex(random_bytes(8));
 putenv('PRIVATE_STORAGE_PATH='.$privateRoot);
