@@ -202,6 +202,10 @@ Product فقط وقتی قابل انتشار است که:
 
 همه endpointهای `/platform/*` با بررسی `Auth::isSuperAdmin()` و CSRF محافظت می‌شوند:
 
+- `GET /platform/industries`: فهرست صنف‌های قابل مدیریت، شامل موارد development/testing.
+- `GET /platform/products?industry={slug}`: فهرست محصولات قابل مدیریت با فیلتر اختیاری صنف.
+- `GET /platform/modules`: فهرست ماژول‌ها و Manifest ثبت‌شده.
+- `GET /platform/modules/{id}/versions`: تاریخچه نسخه‌های immutable، Core constraint و checksum.
 - `POST /platform/modules`: ثبت/نسخه‌دهی ماژول و Manifest.
 - `POST /platform/products/{id}/modules`: اتصال ماژول به محصول، constraint نسخه، required/enabled و config.
 - `POST /platform/products/{id}/modules/{moduleId}/detach`: جداکردن ماژول optional؛ required module قابل جداکردن نیست و composition محصول منتشرشده بعد از تغییر دوباره اعتبارسنجی می‌شود.
