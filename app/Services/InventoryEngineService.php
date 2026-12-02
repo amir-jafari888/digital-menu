@@ -253,6 +253,14 @@ final class InventoryEngineService
     {
         $this->authorize($context,'inventory.manage');
         if(!preg_match('/^[A-Z0-9][A-Z0-9._-]{1,59}$/',strtoupper($code))||!preg_match('/^[A-Za-z0-9._:-]{8,100}$/',$key)||$lines===[])throw new \InvalidArgumentException('Invalid purchase receipt details.');
+        $normalized=[];
+        foreach($lines as $line){
+            if(!is_array($line))throw new \InvalidArgumentException('Invalid purchase line.');
+            $itemId=(int)($line['item_id']??0);$quantity=$line['quantity']??null;$cost=$line['unit_cost']??null;
+            if($itemId<1||!is_scalar($quantity)||!preg_match('/^\d{1,11}(?:\.\d{1,3})?$/',(string)$quantity)||(float)$quantity<=0||!is_scalar($cost)||!preg_match('/^\d{1,11}(?:\.\d{1,2})?$/',(string)$cost)||(float)$cost<0)throw new \InvalidArgumentException('Purchase quantities and costs must be non-negative valid decimals.');
+            $normalized[$itemId]=['quantity'=>number_format((float)($normalized[$itemId]['quantity']??0)+(float)$quantity,3,'.',''),'cost'=>number_format((float)$cost,2,'.','')];
+        }
+        ksort($normalized,SORT_NUMERIC);
         $pdo=Database::pdo();$pdo->beginTransaction();
         try{
             $this->warehouse($context,$warehouseId);
@@ -263,13 +271,6 @@ final class InventoryEngineService
                 foreach(Database::all('SELECT item_id,quantity,unit_cost FROM inventory_purchase_lines WHERE receipt_id=? ORDER BY item_id',[(int)$existing['id']]) as $line)$saved[(int)$line['item_id']]=['quantity'=>number_format((float)$line['quantity'],3,'.',''),'cost'=>number_format((float)$line['unit_cost'],2,'.','')];
                 if((int)$existing['branch_id']!==$context->branchId||(int)$existing['warehouse_id']!==$warehouseId||(int)($existing['supplier_id']??0)!==(int)($supplierId??0)||$existing['code']!==strtoupper($code)||$saved!==$normalized)throw new \DomainException('Purchase receipt idempotency key was reused with different content.');
                 $pdo->commit();return (int)$existing['id'];
-            }
-            $normalized=[];
-            foreach($lines as $line){
-                if(!is_array($line))throw new \InvalidArgumentException('Invalid purchase line.');
-                $itemId=(int)($line['item_id']??0);$quantity=$line['quantity']??null;$cost=$line['unit_cost']??null;
-                if($itemId<1||!is_scalar($quantity)||!preg_match('/^\d{1,11}(?:\.\d{1,3})?$/',(string)$quantity)||(float)$quantity<=0||!is_scalar($cost)||!preg_match('/^\d{1,11}(?:\.\d{1,2})?$/',(string)$cost)||(float)$cost<0)throw new \InvalidArgumentException('Purchase quantities and costs must be non-negative valid decimals.');
-                $normalized[$itemId]=['quantity'=>number_format((float)($normalized[$itemId]['quantity']??0)+(float)$quantity,3,'.',''),'cost'=>number_format((float)$cost,2,'.','')];
             }
             $id=Database::insert('INSERT INTO inventory_purchase_receipts(tenant_id,product_id,branch_id,warehouse_id,supplier_id,code,idempotency_key,note,actor_user_id) VALUES(?,?,?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,$warehouseId,$supplierId,strtoupper($code),$key,mb_substr(trim($note),0,255),$context->userId]);
             foreach($normalized as $itemId=>$line){$this->lockItem($context,(int)$itemId,$warehouseId);Database::run('INSERT INTO inventory_purchase_lines(receipt_id,item_id,quantity,unit_cost) VALUES(?,?,?,?)',[$id,$itemId,$line['quantity'],$line['cost']]);}
