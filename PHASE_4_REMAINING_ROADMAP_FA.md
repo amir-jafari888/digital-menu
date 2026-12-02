@@ -62,23 +62,23 @@
 
 این مرحله زیربنای محصولات است. Engineها را به ترتیب وابستگی می‌سازیم و پس از هر کدام، حداقل دو مصرف‌کننده واقعی را به آن متصل می‌کنیم؛ اشتراک‌سازی صوری ممنوع است.
 
-**وضعیت کلی مرحله 4.2:** In Progress — هفت زیرساخت Engine ایجاد شده‌اند؛ اتصال end-to-end محصولات، تست هم‌زمانی و پذیرش عملیاتی باز است.
+**وضعیت کلی مرحله 4.2:** In Progress — Recipe/BOM، اتصال Salon/Hotel به Resource/Booking، اتصال CRM/Workforce به verticalها و تست‌های رقابت چند process اضافه شده‌اند؛ CI روی HEAD جاری و مهاجرت همه مصرف‌کننده‌های صنفی هنوز باز است.
 
 **گزارش پیاده‌سازی:** [گزارش دقیق Shared Engines](docs/phase-4-shared-engines-implementation-fa.md)
 
 ### 4.2.1 Inventory & Stock Engine
 
-**وضعیت:** In Progress — انبار، رزرو، انتقال، خرید، تبدیل واحد و reconciliation اولیه پیاده‌سازی شده‌اند؛ اتصال تولید/سفارش و تست رقابتی باقی است.
+**وضعیت:** In Progress — Recipe/BOM به سفارش رستوران/کافه و شروع Kitchen Ticket متصل شده؛ Variant/production سایر صنف‌ها و CI رقابتی روی HEAD جاری باقی است.
 
 - [ ] مدل Variant تخصصی و SKU/واحد پایه کامل نشده؛ SKU آیتم و تبدیل واحد اختصاصی هر کالا پیاده‌سازی شده‌اند.
 - [x] انبارها و محل‌های نگهداری را با Tenant/Branch scope مدل کن.
 - [x] رزرو موجودی، آزادسازی رزرو و جلوگیری از فروش بیش از موجودی را اضافه کن.
 - [x] انتقال بین انبار/شعبه با مبدأ، مقصد، وضعیت و audit پیاده کن.
 - [ ] Supplier و Purchase Receipt و movementهای purchase_return/return/adjustment/waste پیاده‌سازی شده‌اند؛ workflow کامل برگشت/مرجوعی هنوز باقی است.
-- [ ] اتصال سفارش، recipe/BOM، تولید و مصرف مواد را با transaction و idempotency برقرار کن.
+- [x] Recipe/BOM محصول کاتالوگ رستوران/کافه را به اقلام Inventory وصل کن؛ شروع Kitchen Ticket مصرف مواد را در همان transaction و به‌صورت idempotent ثبت می‌کند. اتصال Variant و production قنادی/گل‌فروشی/خشکشویی هنوز باقی است.
 - [ ] valuation و بهای تمام‌شده را فقط پس از تعیین روش حسابداری موردنیاز پیاده کن.
 - [x] تطبیق مانده از دفتر گردش و ابزار reconciliation اضافه کن.
-- [ ] قفل‌گذاری و تست‌های منفی اولیه اضافه شده؛ تست رقابتی چند connection برای فروش/رزرو/انتقال باقی است.
+- [x] تست رقابتی دو process مستقل برای مصرف موجودی اضافه شده؛ نتیجه CI روی HEAD جاری Pending است و raceهای transfer/receipt و stress چند worker هنوز باقی‌اند.
 
 **مصرف‌کنندگان اولیه:** رستوران، کافه، پوشاک، پت‌شاپ، قنادی، گل‌فروشی و خشکشویی.
 
@@ -86,14 +86,14 @@
 
 ### 4.2.2 Resource & Availability Engine
 
-**وضعیت:** In Progress — Resource/Booking عمومی و APIهای availability/booking ایجاد شده‌اند؛ مهاجرت عمودی و timezone/concurrency کامل نیست.
+**وضعیت:** In Progress — Salon staff/appointments و Hotel room reservations به Resource/Booking وصل شده‌اند؛ API عمومی link برای سایر verticalها موجود است، اما backfill/مصرف end-to-end همه صنف‌ها کامل نیست.
 
 - [x] مدل Resource عمومی با نوع، شناسه، مالکیت، ظرفیت و وضعیت بساز؛ metadata/attributes پیشرفته هنوز محدود است.
-- [ ] انواع Resource موردنیاز را پوشش بده: اتاق، فضای رویداد، ارائه‌دهنده، نیروی انسانی، خودرو، جایگاه تعمیر، دستگاه و تجهیزات.
+- [x] Resource typeهای staff و hotel-room در مصرف‌کننده‌های واقعی فعال شده‌اند؛ مدل عمومی برای سایر انواع وجود دارد. اتصال خودرو، جایگاه تعمیر، دستگاه و فضای رویداد به workflow هر محصول هنوز مرحله‌ای است.
 - [ ] weekly rule و blackout پیاده شده‌اند؛ استثناهای تقویمی، buffer، overnight و بازه‌های چندروزه scheduled کامل نیستند.
 - [x] تخصیص یک یا چند Resource به یک رزرو/کار را پشتیبانی کن.
-- [x] ظرفیت، overlap و تخصیص چندمنبعی را در سطح سرویس enforce کن؛ تست هم‌زمانی واقعی هنوز باز است.
-- [x] قفل ردیف Resource و محاسبه ظرفیت در تراکنش پیاده شده؛ تست stress/concurrency هنوز باقی است.
+- [x] ظرفیت، overlap و تخصیص چندمنبعی را در سطح سرویس enforce کن؛ تست دو process مستقل برای رقابت Booking اضافه شده و CI نهایی Pending است.
+- [x] قفل ردیف Resource و محاسبه ظرفیت در تراکنش پیاده شده؛ race دو درخواست هم‌زمان پوشش داده شده، stress چند worker و CI نهایی باقی است.
 - [ ] زمان‌ها فعلاً business-local DATETIME هستند؛ timezone/DST و بازه‌های عبوری از نیمه‌شب تا تصمیم ADR-004-005 Blocked است.
 - [x] API بررسی availability و ایجاد رزرو اتمیک ارائه کن.
 
@@ -107,8 +107,8 @@
 - [x] Booking به Customer و چند Resource و به‌صورت ضمنی Staff resource متصل است؛ Branch/Product در رکورد و scope enforce می‌شوند.
 - [ ] بازه زمانی، ظرفیت و چندمنبعی پیاده شده؛ buffer و recurring booking باقی است.
 - [ ] سیاست لغو، مهلت، جریمه و پیش‌پرداخت را به‌صورت قابل پیکربندی و مستقل از Payment پیاده کن.
-- [ ] رزروهای موجود Salon/Travel/Hotel/Clinic/Veterinary/Event/Education/Photography را مرحله‌ای به این Engine منتقل کن.
-- [ ] migration/backfill امن برای داده‌های فعلی و تست سازگاری اضافه کن.
+- [x] رزروهای Salon به Booking مشترک migrate/backfill شده‌اند و Hotel از طریق Resource room به Booking متصل می‌شود؛ Travel/Clinic/Veterinary/Event/Education/Photography هنوز نیازمند migration/consumer اختصاصی‌اند.
+- [x] Migration 013، Staff Resource و Salon Bookingهای موجود را backfill می‌کند؛ backfill عمودی سایر محصولات باز است.
 
 **معیار خروج:** منطق رزرو در سرویس عمومی متمرکز باشد؛ vertical فقط قواعد خاص خود را اضافه کند و bypass ناامن نداشته باشد.
 
@@ -118,8 +118,8 @@
 - [ ] سیاست تشخیص تکراری بودن مشتری و ادغام امن رکوردها را تعیین کن.
 - [ ] اطلاعات تماس و consent با history پیاده شده؛ tags و interaction timeline باقی است.
 - [x] دسترسی شعبه‌ای در service enforce شده؛ granular field-level visibility نیازمند تکمیل است.
-- [ ] مشتری را به سفارش، رزرو، فاکتور و پشتیبانی متصل کن.
-- [ ] مسیرهای vertical که فعلاً نام/تلفن را روی workflow ذخیره می‌کنند، به Customer reference مهاجرت بده.
+- [x] CRM customer موجود به Salon Appointment و Vertical Reservation/Workflow record متصل می‌شود؛ اتصال به Order/Invoice/Support و سیاست هویت cross-product باز است.
+- [x] sidecar `industry_record_links` و API اتصال صریح CRM customer برای ۱۷ vertical اضافه شد؛ تبدیل خودکار نام/تلفن و dedupe عمداً تا تأیید policy انجام نمی‌شود.
 - [ ] تست نشت داده بین Tenantها و دسترسی شعبه‌ای اضافه کن.
 
 **معیار خروج:** هویت مشتری در جریان‌های مشترک مرجع واحد و scope آن روشن باشد؛ داده تکراری ناخواسته به‌عنوان CRM پذیرفته نشود.
@@ -128,11 +128,11 @@
 
 - [x] Staff profile به Membership/User فعال یا contractor بدون User متصل می‌شود.
 - [x] job title، skill/proficiency، employment type و workforce permission پیاده شده‌اند.
-- [ ] تخصیص نیرو به شعبه، چندشعبه‌ای بودن و محدوده دسترسی را پیاده کن.
+- [x] Staff Profile tenant-wide با membership scope مجاز در شعبه‌های فرعی قابل استفاده است؛ عضویت محدود به شعبه نمی‌تواند tenant-wide ثبت شود.
 - [ ] شیفت و time-off به Resource availability/blackout متصل شده؛ ظرفیت کاری و multi-branch scheduling باقی است.
-- [ ] تخصیص Staff به رزرو، سفارش، تعمیر یا مأموریت را استاندارد کن.
+- [x] Staff assignment به ۱۷ vertical record از طریق sidecar و shared Booking/Resource پشتیبانی می‌شود؛ اتصال هر صنف به جریان کامل سفارش/تعمیر/مأموریت مرحله‌ای است.
 - [ ] commission و سهم کار را به رویداد/خدمت تکمیل‌شده متصل کن؛ محاسبه تکراری ممنوع.
-- [ ] متن‌های آزاد مانند assigned_staff و assigned_technician را در جریان‌های مربوط به assignment واقعی تبدیل کن.
+- [x] API تخصیص واقعی Staff Profile برای رکوردهای vertical اضافه شد؛ فیلدهای legacy متنی فعلاً برای سازگاری باقی‌اند و باید در موج‌های بعدی deprecated شوند.
 
 **معیار خروج:** تخصیص نیرو قابل اعتبارسنجی، قابل audit و سازگار با Branch/Availability باشد.
 
