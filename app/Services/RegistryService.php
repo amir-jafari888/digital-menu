@@ -1,13 +1,534 @@
 <?php
 declare(strict_types=1);
+
 namespace App\Services;
+
 use App\Core\Database;
-final class RegistryService {
- private const STATES=['development','testing','published','disabled'];
- public function saveIndustry(string $slug,string $name,string $description=''):int{$this->identity($slug,$name);Database::run("INSERT INTO industries(slug,name,description,status) VALUES(?,?,?,'development') ON DUPLICATE KEY UPDATE name=VALUES(name),description=VALUES(description)",[$slug,$name,$description]);return (int)Database::scalar('SELECT id FROM industries WHERE slug=?',[$slug]);}
- public function saveProduct(int $industryId,string $slug,string $name,string $description=''):int{$this->identity($slug,$name);if(!Database::scalar('SELECT id FROM industries WHERE id=?',[$industryId]))throw new \DomainException('Industry not found.');Database::run("INSERT INTO saas_products(industry_id,slug,name,description,status) VALUES(?,?,?,?, 'development') ON DUPLICATE KEY UPDATE industry_id=VALUES(industry_id),name=VALUES(name),description=VALUES(description)",[$industryId,$slug,$name,$description]);return (int)Database::scalar('SELECT id FROM saas_products WHERE slug=?',[$slug]);}
- public function registerModule(string $slug,string $name,string $version,array $manifest):int{$this->identity($slug,$name);if(!preg_match('/^\d+\.\d+\.\d+$/',$version))throw new \InvalidArgumentException('Module version must be semantic.');foreach(['permissions','entitlements','routes'] as $key)if(isset($manifest[$key])&&!is_array($manifest[$key]))throw new \InvalidArgumentException('Invalid module manifest.');Database::run("INSERT INTO modules(slug,name,version,status,manifest_json) VALUES(?,?,?,'development',?) ON DUPLICATE KEY UPDATE name=VALUES(name),version=VALUES(version),manifest_json=VALUES(manifest_json)",[$slug,$name,$version,json_encode($manifest,JSON_THROW_ON_ERROR)]);return (int)Database::scalar('SELECT id FROM modules WHERE slug=?',[$slug]);}
- public function attachModule(int $productId,int $moduleId,bool $required=false):void{Database::run('INSERT INTO product_modules(product_id,module_id,is_required) VALUES(?,?,?) ON DUPLICATE KEY UPDATE is_required=VALUES(is_required)',[$productId,$moduleId,$required?1:0]);}
- public function setStatus(string $entity,int $id,string $status):void{$tables=['industries'=>'industries','products'=>'saas_products','modules'=>'modules'];if(!in_array($status,self::STATES,true)||!isset($tables[$entity]))throw new \InvalidArgumentException('Invalid registry state.');$table=$tables[$entity];if(!Database::scalar('SELECT id FROM '.$table.' WHERE id=?',[$id]))throw new \DomainException('Registry entity not found.');Database::run('UPDATE '.$table.' SET status=? WHERE id=?',[$status,$id]);}
- private function identity(string $slug,string $name):void{if(!preg_match('/^[a-z][a-z0-9-]{1,78}[a-z0-9]$/',$slug)||trim($name)===''||mb_strlen($name)>120)throw new \InvalidArgumentException('Invalid registry identity.');}
+use PDO;
+
+final class RegistryService
+{
+    private const STATES = ['development', 'testing', 'published', 'disabled'];
+    private const CORE_VERSION = '1.0.0';
+    private const MANIFEST_KEYS = [
+        'schema_version', 'type', 'core_constraint', 'industries', 'dependencies',
+        'permissions', 'entitlements', 'routes', 'pages', 'widgets', 'events',
+        'capabilities', 'data', 'settings_schema',
+    ];
+
+    public function saveIndustry(string $slug, string $name, string $description = ''): int
+    {
+        $this->identity($slug, $name);
+        Database::run(
+            "INSERT INTO industries(slug,name,description,status) VALUES(?,?,?,'development')
+             ON DUPLICATE KEY UPDATE name=VALUES(name),description=VALUES(description)",
+            [$slug, $name, $description]
+        );
+
+        return (int) Database::scalar('SELECT id FROM industries WHERE slug=?', [$slug]);
+    }
+
+    public function saveProduct(int $industryId, string $slug, string $name, string $description = ''): int
+    {
+        $this->identity($slug, $name);
+        if ($industryId < 1 || !Database::scalar('SELECT id FROM industries WHERE id=?', [$industryId])) {
+            throw new \DomainException('Industry not found.');
+        }
+        Database::run(
+            "INSERT INTO saas_products(industry_id,slug,name,description,status) VALUES(?,?,?,?,'development')
+             ON DUPLICATE KEY UPDATE industry_id=VALUES(industry_id),name=VALUES(name),description=VALUES(description)",
+            [$industryId, $slug, $name, $description]
+        );
+
+        return (int) Database::scalar('SELECT id FROM saas_products WHERE slug=?', [$slug]);
+    }
+
+    /**
+     * Register metadata only. This method never includes or executes PHP from a manifest.
+     *
+     * @param array<string,mixed> $manifest
+     */
+    public function registerModule(string $slug, string $name, string $version, array $manifest): int
+    {
+        $this->identity($slug, $name);
+        $this->assertSemver($version);
+        $manifest = $this->validateManifest($slug, $manifest);
+        $json = json_encode($manifest, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $checksum = hash('sha256', $json);
+        $pdo = Database::pdo();
+
+        $pdo->beginTransaction();
+        try {
+            Database::run(
+                "INSERT INTO modules(slug,name,version,status,manifest_json) VALUES(?,?,?,'development',?)
+                 ON DUPLICATE KEY UPDATE name=VALUES(name),version=VALUES(version),manifest_json=VALUES(manifest_json)",
+                [$slug, $name, $version, $json]
+            );
+            $moduleId = (int) Database::scalar('SELECT id FROM modules WHERE slug=?', [$slug]);
+
+            Database::run(
+                "INSERT INTO module_versions(module_id,version,core_constraint,manifest_json,manifest_checksum,status)
+                 VALUES(?,?,?,?,?,'development')
+                 ON DUPLICATE KEY UPDATE core_constraint=VALUES(core_constraint),
+                    manifest_json=VALUES(manifest_json),manifest_checksum=VALUES(manifest_checksum)",
+                [$moduleId, $version, $manifest['core_constraint'], $json, $checksum]
+            );
+            $versionId = (int) Database::scalar(
+                'SELECT id FROM module_versions WHERE module_id=? AND version=?',
+                [$moduleId, $version]
+            );
+
+            Database::run('DELETE FROM module_dependencies WHERE module_version_id=?', [$versionId]);
+            foreach ($manifest['dependencies'] as $dependency) {
+                $dependencyId = Database::scalar('SELECT id FROM modules WHERE slug=?', [$dependency['module']]);
+                if (!$dependencyId) {
+                    throw new \DomainException('Unknown module dependency: ' . $dependency['module']);
+                }
+                if ((int) $dependencyId === $moduleId) {
+                    throw new \InvalidArgumentException('A module cannot depend on itself.');
+                }
+                Database::run(
+                    'INSERT INTO module_dependencies(module_version_id,dependency_module_id,version_constraint,dependency_type) VALUES(?,?,?,?)',
+                    [$versionId, (int) $dependencyId, $dependency['constraint'], $dependency['type']]
+                );
+            }
+
+            foreach ($manifest['permissions'] as $permission) {
+                Database::run('INSERT IGNORE INTO permissions(slug,name) VALUES(?,?)', [$permission, $permission]);
+            }
+            foreach ($manifest['entitlements'] as $feature) {
+                Database::run(
+                    "INSERT IGNORE INTO features(feature_key,name,value_type) VALUES(?,?,'boolean')",
+                    [$feature, $feature]
+                );
+            }
+
+            Database::run('DELETE FROM module_capabilities WHERE module_id=?', [$moduleId]);
+            foreach ($manifest['capabilities'] as $capability) {
+                $industryId = (int) Database::scalar('SELECT id FROM industries WHERE slug=?', [$capability['industry']]);
+                if ($industryId < 1) {
+                    throw new \DomainException('Unknown capability industry: ' . $capability['industry']);
+                }
+                $capabilityId = (int) Database::scalar(
+                    'SELECT id FROM industry_capabilities WHERE industry_id=? AND capability_key=?',
+                    [$industryId, $capability['key']]
+                );
+                if ($capabilityId < 1) {
+                    throw new \DomainException('Unknown industry capability: ' . $capability['key']);
+                }
+                Database::run(
+                    'INSERT INTO module_capabilities(module_id,capability_id,capability_mode) VALUES(?,?,?)',
+                    [$moduleId, $capabilityId, $capability['mode']]
+                );
+            }
+
+            foreach ($manifest['industries'] as $industrySlug) {
+                $industryId = (int) Database::scalar('SELECT id FROM industries WHERE slug=?', [$industrySlug]);
+                if ($industryId < 1) {
+                    throw new \DomainException('Unknown supported industry: ' . $industrySlug);
+                }
+                if ($manifest['type'] === 'industry') {
+                    Database::run(
+                        "INSERT INTO industry_modules(industry_id,module_id,requirement,enabled_by_default)
+                         VALUES(?,?, 'optional',0)
+                         ON DUPLICATE KEY UPDATE module_id=VALUES(module_id)",
+                        [$industryId, $moduleId]
+                    );
+                }
+            }
+
+            $pdo->commit();
+
+            return $moduleId;
+        } catch (\Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    public function attachModule(
+        int $productId,
+        int $moduleId,
+        bool $required = false,
+        string $versionConstraint = '*',
+        bool $enabled = true,
+        ?array $config = null
+    ): void {
+        $this->assertConstraint($versionConstraint);
+        $product = Database::one('SELECT industry_id FROM saas_products WHERE id=?', [$productId]);
+        $module = Database::one('SELECT slug,manifest_json,status FROM modules WHERE id=?', [$moduleId]);
+        if (!$product || !$module) {
+            throw new \DomainException('Product or module not found.');
+        }
+        if ($module['status'] === 'disabled') {
+            throw new \DomainException('Disabled modules cannot be attached.');
+        }
+        $manifest = json_decode((string) $module['manifest_json'], true, 512, JSON_THROW_ON_ERROR);
+        if (($manifest['type'] ?? 'shared') === 'industry') {
+            $industrySlug = (string) Database::scalar('SELECT slug FROM industries WHERE id=?', [(int) $product['industry_id']]);
+            if (!in_array($industrySlug, $manifest['industries'] ?? [], true)) {
+                throw new \DomainException('Industry module is not compatible with this product industry.');
+            }
+        }
+        Database::run(
+            'INSERT INTO product_modules(product_id,module_id,is_required,version_constraint,is_enabled,config_json)
+             VALUES(?,?,?,?,?,?)
+             ON DUPLICATE KEY UPDATE is_required=VALUES(is_required),version_constraint=VALUES(version_constraint),
+                is_enabled=VALUES(is_enabled),config_json=VALUES(config_json)',
+            [
+                $productId,
+                $moduleId,
+                $required ? 1 : 0,
+                $versionConstraint,
+                $enabled ? 1 : 0,
+                $config === null ? null : json_encode($config, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+            ]
+        );
+    }
+
+    public function registerIndustryModule(
+        int $industryId,
+        int $moduleId,
+        string $requirement = 'optional',
+        bool $enabledByDefault = false,
+        ?array $configSchema = null
+    ): void {
+        if (!in_array($requirement, ['required', 'recommended', 'optional'], true)) {
+            throw new \InvalidArgumentException('Invalid industry module requirement.');
+        }
+        $module = Database::one('SELECT status,manifest_json FROM modules WHERE id=?', [$moduleId]);
+        if (!$module || !Database::scalar('SELECT id FROM industries WHERE id=?', [$industryId])) {
+            throw new \DomainException('Industry or module not found.');
+        }
+        if ($module['status'] === 'disabled') {
+            throw new \DomainException('Disabled modules cannot be assigned to an industry.');
+        }
+        $manifest = json_decode((string) $module['manifest_json'], true, 512, JSON_THROW_ON_ERROR);
+        $industrySlug = (string) Database::scalar('SELECT slug FROM industries WHERE id=?', [$industryId]);
+        if (($manifest['type'] ?? 'shared') === 'industry' && !in_array($industrySlug, $manifest['industries'] ?? [], true)) {
+            throw new \DomainException('Module manifest does not support this industry.');
+        }
+        Database::run(
+            'INSERT INTO industry_modules(industry_id,module_id,requirement,enabled_by_default,config_schema_json)
+             VALUES(?,?,?,?,?)
+             ON DUPLICATE KEY UPDATE requirement=VALUES(requirement),enabled_by_default=VALUES(enabled_by_default),
+                config_schema_json=VALUES(config_schema_json)',
+            [
+                $industryId,
+                $moduleId,
+                $requirement,
+                $enabledByDefault ? 1 : 0,
+                $configSchema === null ? null : json_encode($configSchema, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+            ]
+        );
+    }
+
+    /**
+     * Replace the capability map for one industry. Values are planned, available or deprecated.
+     *
+     * @param array<string,string> $capabilities
+     */
+    public function syncIndustryCapabilities(int $industryId, array $capabilities): void
+    {
+        if (!Database::scalar('SELECT id FROM industries WHERE id=?', [$industryId])) {
+            throw new \DomainException('Industry not found.');
+        }
+        foreach ($capabilities as $key => $status) {
+            if (!is_string($key) || !preg_match('/^[a-z][a-z0-9._-]{2,119}$/', $key)
+                || !in_array($status, ['planned', 'available', 'deprecated'], true)) {
+                throw new \InvalidArgumentException('Invalid industry capability map.');
+            }
+            Database::run(
+                'UPDATE industry_capabilities SET delivery_status=? WHERE industry_id=? AND capability_key=?',
+                [$status, $industryId, $key]
+            );
+        }
+    }
+
+    /** @return array<int,array<string,mixed>> */
+    public function validateProductComposition(int $productId): array
+    {
+        $product = Database::one(
+            'SELECT p.id,p.slug,p.status,i.id AS industry_id,i.slug AS industry_slug
+             FROM saas_products p JOIN industries i ON i.id=p.industry_id WHERE p.id=?',
+            [$productId]
+        );
+        if (!$product) {
+            throw new \DomainException('Product not found.');
+        }
+
+        $selected = [];
+        foreach (Database::all(
+            'SELECT pm.module_id,pm.is_required,pm.version_constraint,m.slug,m.version,m.status,m.manifest_json
+             FROM product_modules pm JOIN modules m ON m.id=pm.module_id
+             WHERE pm.product_id=? AND pm.is_enabled=1',
+            [$productId]
+        ) as $row) {
+            $selected[(int) $row['module_id']] = $row;
+        }
+
+        foreach (Database::all(
+            "SELECT im.module_id,im.requirement,m.slug,m.version,m.status,m.manifest_json
+             FROM industry_modules im JOIN modules m ON m.id=im.module_id
+             WHERE im.industry_id=? AND (im.requirement='required' OR im.enabled_by_default=1)",
+            [(int) $product['industry_id']]
+        ) as $row) {
+            $selected[(int) $row['module_id']] = $row + ['is_required' => 1, 'version_constraint' => '*'];
+        }
+
+        $errors = [];
+        $resolved = [];
+        $visiting = [];
+        $visit = function (int $moduleId, ?string $constraint = '*') use (&$visit, &$selected, &$errors, &$resolved, &$visiting, $product): void {
+            if (isset($resolved[$moduleId])) {
+                if ($constraint !== null && !$this->versionSatisfies((string) $resolved[$moduleId]['version'], $constraint)) {
+                    $errors[] = 'Conflicting version constraints for module ' . $resolved[$moduleId]['slug'];
+                }
+                return;
+            }
+            if (isset($visiting[$moduleId])) {
+                $errors[] = 'Circular module dependency detected.';
+                return;
+            }
+            $row = $selected[$moduleId] ?? Database::one(
+                'SELECT id AS module_id,slug,version,status,manifest_json FROM modules WHERE id=?',
+                [$moduleId]
+            );
+            if (!$row) {
+                $errors[] = 'A required module is missing.';
+                return;
+            }
+            if ($row['status'] === 'disabled') {
+                $errors[] = 'Disabled module cannot be activated: ' . $row['slug'];
+                return;
+            }
+            if ($product['status'] === 'published' && $row['status'] !== 'published') {
+                $errors[] = 'Published product depends on an unpublished module: ' . $row['slug'];
+            }
+            if ($constraint !== null && !$this->versionSatisfies((string) $row['version'], $constraint)) {
+                $errors[] = 'Module version constraint is not satisfied: ' . $row['slug'];
+            }
+            $manifest = json_decode((string) $row['manifest_json'], true, 512, JSON_THROW_ON_ERROR);
+            if (!$this->versionSatisfies(self::CORE_VERSION, (string) ($manifest['core_constraint'] ?? '*'))) {
+                $errors[] = 'Module is incompatible with the SaaS Core version: ' . $row['slug'];
+            }
+
+            $visiting[$moduleId] = true;
+            $versionId = (int) Database::scalar(
+                'SELECT id FROM module_versions WHERE module_id=? AND version=?',
+                [$moduleId, (string) $row['version']]
+            );
+            if ($versionId > 0) {
+                foreach (Database::all(
+                    'SELECT md.dependency_module_id,md.version_constraint,md.dependency_type,m.slug,m.version
+                     FROM module_dependencies md JOIN modules m ON m.id=md.dependency_module_id
+                     WHERE md.module_version_id=?',
+                    [$versionId]
+                ) as $dependency) {
+                    if ($dependency['dependency_type'] === 'conflicts') {
+                        if (isset($selected[(int) $dependency['dependency_module_id']])) {
+                            $errors[] = 'Conflicting modules: ' . $row['slug'] . ' and ' . $dependency['slug'];
+                        }
+                        continue;
+                    }
+                    if ($dependency['dependency_type'] === 'optional') {
+                        continue;
+                    }
+                    $visit((int) $dependency['dependency_module_id'], (string) $dependency['version_constraint']);
+                }
+            }
+            unset($visiting[$moduleId]);
+            $resolved[$moduleId] = $row;
+        };
+
+        foreach ($selected as $moduleId => $row) {
+            $visit((int) $moduleId, (string) ($row['version_constraint'] ?? '*'));
+        }
+
+        foreach ($selected as $moduleId => $row) {
+            if (($row['is_required'] ?? 0) && !isset($resolved[$moduleId])) {
+                $errors[] = 'A required product module could not be resolved: ' . $row['slug'];
+            }
+        }
+
+        return [
+            'valid' => $errors === [],
+            'product' => $product,
+            'modules' => array_values($resolved),
+            'errors' => array_values(array_unique($errors)),
+        ];
+    }
+
+    /** @return array<string,mixed> */
+    private function validateManifest(string $slug, array $manifest): array
+    {
+        $unknown = array_diff(array_keys($manifest), self::MANIFEST_KEYS);
+        if ($unknown) {
+            throw new \InvalidArgumentException('Manifest contains unsupported keys: ' . implode(', ', $unknown));
+        }
+        $schemaVersion = $manifest['schema_version'] ?? 1;
+        if ($schemaVersion !== 1) {
+            throw new \InvalidArgumentException('Unsupported module manifest schema version.');
+        }
+        $type = $manifest['type'] ?? 'shared';
+        if (!in_array($type, ['shared', 'industry'], true)) {
+            throw new \InvalidArgumentException('Module type must be shared or industry.');
+        }
+        $coreConstraint = $manifest['core_constraint'] ?? '*';
+        $this->assertConstraint($coreConstraint);
+
+        $lists = ['industries', 'permissions', 'entitlements', 'routes', 'pages', 'widgets', 'events'];
+        foreach ($lists as $key) {
+            $value = $manifest[$key] ?? [];
+            if (!is_array($value) || !array_is_list($value)) {
+                throw new \InvalidArgumentException('Manifest field must be a list: ' . $key);
+            }
+            foreach ($value as $entry) {
+                if (!is_string($entry) || $entry === '' || strlen($entry) > 190) {
+                    throw new \InvalidArgumentException('Invalid manifest entry in ' . $key);
+                }
+            }
+            $manifest[$key] = array_values(array_unique($value));
+        }
+
+        foreach ($manifest['permissions'] as $permission) {
+            if (!preg_match('/^[a-z][a-z0-9._-]{2,119}$/', $permission)) {
+                throw new \InvalidArgumentException('Invalid permission identifier.');
+            }
+        }
+        foreach ($manifest['entitlements'] as $feature) {
+            if (!preg_match('/^[a-z][a-z0-9._-]{2,119}$/', $feature)) {
+                throw new \InvalidArgumentException('Invalid entitlement identifier.');
+            }
+        }
+        foreach ($manifest['industries'] as $industry) {
+            if (!preg_match('/^[a-z][a-z0-9-]{1,78}[a-z0-9]$/', $industry)) {
+                throw new \InvalidArgumentException('Invalid industry identifier.');
+            }
+        }
+
+        $dependencies = $manifest['dependencies'] ?? [];
+        if (!is_array($dependencies) || !array_is_list($dependencies)) {
+            throw new \InvalidArgumentException('Manifest dependencies must be a list.');
+        }
+        $normalizedDependencies = [];
+        foreach ($dependencies as $dependency) {
+            if (!is_array($dependency) || !isset($dependency['module'])) {
+                throw new \InvalidArgumentException('Invalid module dependency declaration.');
+            }
+            $dependencySlug = (string) $dependency['module'];
+            if (!preg_match('/^[a-z][a-z0-9-]{1,98}[a-z0-9]$/', $dependencySlug)) {
+                throw new \InvalidArgumentException('Invalid dependency module identifier.');
+            }
+            $constraint = (string) ($dependency['constraint'] ?? '*');
+            $this->assertConstraint($constraint);
+            $dependencyType = (string) ($dependency['type'] ?? 'required');
+            if (!in_array($dependencyType, ['required', 'optional', 'conflicts'], true)) {
+                throw new \InvalidArgumentException('Invalid dependency type.');
+            }
+            $normalizedDependencies[] = [
+                'module' => $dependencySlug,
+                'constraint' => $constraint,
+                'type' => $dependencyType,
+            ];
+        }
+
+        $capabilities = $manifest['capabilities'] ?? [];
+        if (!is_array($capabilities) || !array_is_list($capabilities)) {
+            throw new \InvalidArgumentException('Manifest capabilities must be a list.');
+        }
+        $normalizedCapabilities = [];
+        foreach ($capabilities as $capability) {
+            if (!is_array($capability) || !isset($capability['industry'], $capability['key'])) {
+                throw new \InvalidArgumentException('Invalid module capability declaration.');
+            }
+            $mode = (string) ($capability['mode'] ?? 'provides');
+            if (!in_array($mode, ['provides', 'extends', 'requires'], true)) {
+                throw new \InvalidArgumentException('Invalid capability mode.');
+            }
+            $normalizedCapabilities[] = [
+                'industry' => (string) $capability['industry'],
+                'key' => (string) $capability['key'],
+                'mode' => $mode,
+            ];
+        }
+
+        $data = $manifest['data'] ?? [];
+        if (!is_array($data) || array_is_list($data)) {
+            throw new \InvalidArgumentException('Manifest data metadata must be an object.');
+        }
+        $dataKeys = array_diff(array_keys($data), ['tables', 'tenant_scoped', 'branch_scoped', 'sensitive']);
+        if ($dataKeys) {
+            throw new \InvalidArgumentException('Unsupported module data metadata.');
+        }
+        if (isset($data['tables']) && (!is_array($data['tables']) || !array_is_list($data['tables']))) {
+            throw new \InvalidArgumentException('Module data tables must be a list.');
+        }
+        if (isset($manifest['settings_schema']) && (!is_array($manifest['settings_schema']) || array_is_list($manifest['settings_schema']))) {
+            throw new \InvalidArgumentException('Settings schema must be a JSON object.');
+        }
+
+        $manifest['schema_version'] = 1;
+        $manifest['type'] = $type;
+        $manifest['core_constraint'] = $coreConstraint;
+        $manifest['dependencies'] = $normalizedDependencies;
+        $manifest['capabilities'] = $normalizedCapabilities;
+        $manifest['data'] = $data;
+
+        return $manifest;
+    }
+
+    private function identity(string $slug, string $name): void
+    {
+        if (!preg_match('/^[a-z][a-z0-9-]{1,78}[a-z0-9]$/', $slug)
+            || trim($name) === '' || mb_strlen($name) > 120) {
+            throw new \InvalidArgumentException('Invalid registry identity.');
+        }
+    }
+
+    private function assertSemver(string $version): void
+    {
+        if (!preg_match('/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/', $version)) {
+            throw new \InvalidArgumentException('Module version must be semantic x.y.z without prerelease tags.');
+        }
+    }
+
+    private function assertConstraint(string $constraint): void
+    {
+        if ($constraint !== '*' && !preg_match('/^(?:\^|~|>=)?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/', $constraint)) {
+            throw new \InvalidArgumentException('Unsupported version constraint. Use *, exact, ^x.y.z, ~x.y.z or >=x.y.z.');
+        }
+    }
+
+    private function versionSatisfies(string $version, string $constraint): bool
+    {
+        $this->assertSemver($version);
+        $this->assertConstraint($constraint);
+        if ($constraint === '*') {
+            return true;
+        }
+        if (str_starts_with($constraint, '>=')) {
+            return version_compare($version, substr($constraint, 2), '>=');
+        }
+        if (str_starts_with($constraint, '^')) {
+            $base = substr($constraint, 1);
+            [$major, $minor] = array_map('intval', explode('.', $base));
+            if ($major > 0) {
+                return version_compare($version, $base, '>=') && version_compare($version, ($major + 1) . '.0.0', '<');
+            }
+            if ($minor > 0) {
+                return version_compare($version, $base, '>=') && version_compare($version, '0.' . ($minor + 1) . '.0', '<');
+            }
+            return version_compare($version, $base, '>=') && version_compare($version, '0.0.' . ((int) explode('.', $base)[2] + 1), '<');
+        }
+        if (str_starts_with($constraint, '~')) {
+            $base = substr($constraint, 1);
+            [$major, $minor] = array_map('intval', array_slice(explode('.', $base), 0, 2));
+            return version_compare($version, $base, '>=') && version_compare($version, $major . '.' . ($minor + 1) . '.0', '<');
+        }
+
+        return version_compare($version, $constraint, '==');
+    }
 }
