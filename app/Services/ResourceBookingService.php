@@ -100,16 +100,16 @@ final class ResourceBookingService
         ksort($normalized,SORT_NUMERIC);
         $status=(string)($input['status']??'confirmed');
         if(!in_array($status,['pending','confirmed'],true))throw new \InvalidArgumentException('New booking status must be pending or confirmed.');
-        $pdo=Database::pdo();$pdo->beginTransaction();
+        $pdo=Database::pdo();$ownsTransaction=!$pdo->inTransaction();if($ownsTransaction)$pdo->beginTransaction();
         try{
             $customerId=isset($input['customer_id'])?(int)$input['customer_id']:0;
             if($customerId>0&&!Database::scalar("SELECT id FROM customer_profiles WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status='active' FOR UPDATE",[$customerId,$context->tenantId,$context->productId,$context->branchId]))throw new \DomainException('Customer not found in current product and branch.');
-            $existing=Database::one('SELECT id,code,title,starts_at,ends_at,status,note,customer_id FROM bookings WHERE tenant_id=? AND product_id=? AND idempotency_key=? FOR UPDATE',[$context->tenantId,$context->productId,$key]);
+            $existing=Database::one('SELECT id,branch_id,code,title,starts_at,ends_at,status,note,customer_id FROM bookings WHERE tenant_id=? AND product_id=? AND idempotency_key=? FOR UPDATE',[$context->tenantId,$context->productId,$key]);
             if($existing){
                 $saved=Database::all('SELECT resource_id,capacity_units FROM booking_resources WHERE booking_id=? ORDER BY resource_id',[(int)$existing['id']]);
                 $expected=[];foreach($normalized as $rid=>$units)$expected[]=['resource_id'=>(int)$rid,'capacity_units'=>(int)$units];
-                if($existing['code']!==$code||$existing['title']!==$title||$existing['starts_at']!==$start||$existing['ends_at']!==$end||$existing['status']!==$status||$existing['note']!==mb_substr(trim((string)($input['note']??'')),0,500)||(int)($existing['customer_id']??0)!==$customerId||$saved!==$expected)throw new \DomainException('Idempotency key was already used for a different booking payload.');
-                $pdo->commit();return (int)$existing['id'];
+                if((int)$existing['branch_id']!==$context->branchId||$existing['code']!==$code||$existing['title']!==$title||$existing['starts_at']!==$start||$existing['ends_at']!==$end||$existing['status']!==$status||$existing['note']!==mb_substr(trim((string)($input['note']??'')),0,500)||(int)($existing['customer_id']??0)!==$customerId||$saved!==$expected)throw new \DomainException('Idempotency key was already used for a different booking payload or branch.');
+                if($ownsTransaction)$pdo->commit();return (int)$existing['id'];
             }
             $resources=[];
             foreach($normalized as $id=>$units){
@@ -130,15 +130,15 @@ final class ResourceBookingService
             Database::run('INSERT INTO booking_events(tenant_id,product_id,booking_id,from_status,to_status,reason,actor_user_id) VALUES(?,?,?,NULL,?,?,?)',[$context->tenantId,$context->productId,$id,$status,'created',$context->userId]);
             $this->audit($context,'booking.created',$id,['resource_count'=>count($resources),'starts_at'=>$start,'ends_at'=>$end]);
                         (new WorkflowReportingService())->recordTransition($context,'booking',$id,'created','',$status,'');
-$pdo->commit();return $id;
-        }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+if($ownsTransaction)$pdo->commit();return $id;
+        }catch(\Throwable $e){if($ownsTransaction&&$pdo->inTransaction())$pdo->rollBack();throw $e;}
     }
 
     public function transitionBooking(TenantContext $context,int $bookingId,string $next,string $reason=''): void
     {
         $this->authorize($context,'bookings.manage');
         $allowed=['pending'=>['confirmed','canceled'],'confirmed'=>['canceled','no_show','completed'],'canceled'=>[],'no_show'=>[],'completed'=>[]];
-        $pdo=Database::pdo();$pdo->beginTransaction();
+        $pdo=Database::pdo();$ownsTransaction=!$pdo->inTransaction();if($ownsTransaction)$pdo->beginTransaction();
         try{
             $booking=Database::one('SELECT id,status FROM bookings WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? FOR UPDATE',[$bookingId,$context->tenantId,$context->productId,$context->branchId]);
             if(!$booking)throw new \DomainException('Booking not found in current scope.');
@@ -148,8 +148,8 @@ $pdo->commit();return $id;
             Database::run('INSERT INTO booking_events(tenant_id,product_id,booking_id,from_status,to_status,reason,actor_user_id) VALUES(?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$bookingId,$from,$next,mb_substr(trim($reason),0,255),$context->userId]);
             $this->audit($context,'booking.'.$next,$bookingId,['from'=>$from,'to'=>$next]);
                         (new WorkflowReportingService())->recordTransition($context,'booking',$bookingId,'status.changed',$from,$next,$reason);
-$pdo->commit();
-        }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+if($ownsTransaction)$pdo->commit();
+        }catch(\Throwable $e){if($ownsTransaction&&$pdo->inTransaction())$pdo->rollBack();throw $e;}
     }
 
     public function bookings(TenantContext $context,string $from,string $to,int $limit=50): array
