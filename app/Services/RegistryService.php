@@ -53,6 +53,10 @@ final class RegistryService
         $this->identity($slug, $name);
         $this->assertSemver($version);
         $manifest = $this->validateManifest($slug, $manifest);
+        $current = Database::one('SELECT version FROM modules WHERE slug=?', [$slug]);
+        if ($current && version_compare($version, (string) $current['version'], '<')) {
+            throw new \\DomainException('Module version cannot move backwards.');
+        }
         $json = json_encode($manifest, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         $checksum = hash('sha256', $json);
         $pdo = Database::pdo();
@@ -335,7 +339,15 @@ final class RegistryService
              WHERE im.industry_id=? AND (im.requirement='required' OR im.enabled_by_default=1)",
             [(int) $product['industry_id']]
         ) as $row) {
-            $selected[(int) $row['module_id']] = $row + ['is_required' => 1, 'version_constraint' => '*'];
+            $moduleId = (int) $row['module_id'];
+            if (isset($selected[$moduleId])) {
+                $selected[$moduleId]['is_required'] = ((int) $selected[$moduleId]['is_required'] === 1 || $row['requirement'] === 'required') ? 1 : 0;
+            } else {
+                $selected[$moduleId] = $row + [
+                    'is_required' => $row['requirement'] === 'required' ? 1 : 0,
+                    'version_constraint' => '*',
+                ];
+            }
         }
 
         $errors = [];
