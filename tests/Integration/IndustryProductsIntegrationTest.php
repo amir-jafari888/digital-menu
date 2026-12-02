@@ -174,6 +174,10 @@ $reservationId2=$inventoryEngine->reserve($contexts['restaurant'],(int)$mainWare
     ['item_id'=>$itemId,'quantity'=>'1.000'],
 ]);
 $inventoryEngine->consumeReservation($contexts['restaurant'],$reservationId2,'test consumption');
+$consumedReplay=$inventoryEngine->reserve($contexts['restaurant'],(int)$mainWarehouses[0]['id'],'test_order',9003,'reservation-key-0003',[
+    ['item_id'=>$itemId,'quantity'=>'1.000'],
+]);
+phase4Assert($consumedReplay===$reservationId2,'A finalized reservation idempotency replay must return the original reservation without reserving stock again.');
 $reservationToExpire=$inventoryEngine->reserve($contexts['restaurant'],(int)$mainWarehouses[0]['id'],'test_order',9004,'reservation-key-0004',[
     ['item_id'=>$itemId,'quantity'=>'1.000'],
 ],(new DateTimeImmutable('+1 hour'))->format('Y-m-d H:i:s'));
