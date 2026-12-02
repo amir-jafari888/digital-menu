@@ -733,6 +733,26 @@ $router->get('/tenant/products/{productId}/documents/{documentId}/download', sta
     } catch (DomainException $e) { Response::error($e->getMessage(),404); }
     catch (RuntimeException $e) { Response::error('سند خصوصی در دسترس نیست.',503); }
 });
+
+$router->post('/tenant/products/{productId}/documents/{documentId}/signed-link', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();$context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { Response::ok((new SecureDocumentService())->createSignedDownload($context,(int)$params['documentId'],Request::int('ttl_seconds',300)),201); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),404); }
+});
+$router->get('/public/documents/{token}', static function (array $params): void {
+    client_rate_limit('secure-document-signed-download',30,60,60);
+    try {
+        $document=(new SecureDocumentService())->resolveSignedDownload((string)$params['token']);
+        header('Content-Type: '.$document['mime']);header('Content-Length: '.(string)$document['size']);
+        header('Content-Disposition: attachment; filename="document"; filename*=UTF-8\\'\\''.rawurlencode($document['name']));
+        header('X-Content-Type-Options: nosniff');header('Cache-Control: private, no-store, max-age=0');
+        readfile($document['path']);exit;
+    } catch (DomainException $e) { Response::error($e->getMessage(),404); }
+    catch (RuntimeException $e) { Response::error('سند خصوصی در دسترس نیست.',503); }
+});
+
 $router->delete('/tenant/products/{productId}/documents/{documentId}', static function (array $params): void {
     if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
     Csrf::assert();
