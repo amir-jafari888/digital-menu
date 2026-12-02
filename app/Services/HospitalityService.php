@@ -158,7 +158,20 @@ final class HospitalityService
 
     private function authorize(TenantContext $context, string $permission): void
     {
-        (new ModuleAccessService())->requirePermission($context,'restaurant-operations',$permission);
+        $industry = (string) Database::scalar(
+            'SELECT i.slug FROM saas_products p JOIN industries i ON i.id=p.industry_id WHERE p.id=?',
+            [$context->productId]
+        );
+        if ($industry === 'restaurant') {
+            (new ModuleAccessService())->requirePermission($context,'restaurant-operations',$permission);
+            return;
+        }
+        if ($industry === 'cafe') {
+            $cafePermission = $permission === 'hospitality.kitchen.view' ? 'cafe.orders.view' : 'cafe.orders.manage';
+            (new ModuleAccessService())->requirePermission($context,'cafe-operations',$cafePermission);
+            return;
+        }
+        throw new \\DomainException('Hospitality operations are only available to restaurant and cafe products.');
     }
 
     private function assertHospitalityProduct(TenantContext $context): void
