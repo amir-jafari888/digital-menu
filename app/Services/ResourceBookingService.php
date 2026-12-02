@@ -45,6 +45,29 @@ final class ResourceBookingService
         return Database::insert('INSERT INTO resource_availability_rules(tenant_id,product_id,resource_id,weekday,opens_at,closes_at) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->productId,$resourceId,$weekday,$opens,$closes]);
     }
 
+    public function addBlackout(TenantContext $context,int $resourceId,string $startsAt,string $endsAt,string $reason=''): int
+    {
+        $this->authorize($context,'resources.manage');
+        [$start,$end]=$this->range($startsAt,$endsAt);
+        $reason=mb_substr(trim($reason),0,255);
+        $pdo=Database::pdo();$pdo->beginTransaction();
+        try {
+            $resource=$this->resource($context,$resourceId,true);
+            $conflict=(int)Database::scalar(
+                "SELECT COUNT(*) FROM booking_resources br JOIN bookings b ON b.id=br.booking_id AND b.tenant_id=br.tenant_id AND b.product_id=br.product_id
+                 WHERE br.resource_id=? AND br.tenant_id=? AND br.product_id=? AND b.status IN ('pending','confirmed') AND b.starts_at<? AND b.ends_at>?",
+                [$resourceId,$context->tenantId,$context->productId,$end,$start]
+            );
+            if($conflict>0)throw new \\DomainException('Blackout overlaps an active booking.');
+            $id=Database::insert('INSERT INTO resource_blackouts(tenant_id,product_id,branch_id,resource_id,starts_at,ends_at,reason,created_by) VALUES(?,?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,$resourceId,$start,$end,$reason,$context->userId]);
+            $this->audit($context,'resource.blackout.created',$id,['resource_id'=>$resourceId,'starts_at'=>$start,'ends_at'=>$end]);
+            $pdo->commit();return $id;
+        } catch(\\Throwable $e) {
+            if($pdo->inTransaction())$pdo->rollBack();
+            throw $e;
+        }
+    }
+
     public function availability(TenantContext $context,int $resourceId,string $startsAt,string $endsAt,int $units=1): array
     {
         $this->authorize($context,'resources.view');
@@ -79,11 +102,11 @@ final class ResourceBookingService
         try{
             $customerId=isset($input['customer_id'])?(int)$input['customer_id']:0;
             if($customerId>0&&!Database::scalar("SELECT id FROM customer_profiles WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status='active' FOR UPDATE",[$customerId,$context->tenantId,$context->productId,$context->branchId]))throw new \DomainException('Customer not found in current product and branch.');
-            $existing=Database::one('SELECT id,code,starts_at,ends_at,customer_id FROM bookings WHERE tenant_id=? AND product_id=? AND idempotency_key=? FOR UPDATE',[$context->tenantId,$context->productId,$key]);
+            $existing=Database::one('SELECT id,code,title,starts_at,ends_at,status,note,customer_id FROM bookings WHERE tenant_id=? AND product_id=? AND idempotency_key=? FOR UPDATE',[$context->tenantId,$context->productId,$key]);
             if($existing){
                 $saved=Database::all('SELECT resource_id,capacity_units FROM booking_resources WHERE booking_id=? ORDER BY resource_id',[(int)$existing['id']]);
                 $expected=[];foreach($normalized as $rid=>$units)$expected[]=['resource_id'=>(int)$rid,'capacity_units'=>(int)$units];
-                if($existing['code']!==$code||$existing['starts_at']!==$start||$existing['ends_at']!==$end||(int)($existing['customer_id']??0)!==$customerId||$saved!==$expected)throw new \DomainException('Idempotency key was already used for a different booking payload.');
+                if($existing['code']!==$code||$existing['title']!==$title||$existing['starts_at']!==$start||$existing['ends_at']!==$end||$existing['status']!==$status||$existing['note']!==mb_substr(trim((string)($input['note']??'')),0,500)||(int)($existing['customer_id']??0)!==$customerId||$saved!==$expected)throw new \DomainException('Idempotency key was already used for a different booking payload.');
                 $pdo->commit();return (int)$existing['id'];
             }
             $resources=[];
@@ -119,7 +142,7 @@ $pdo->commit();return $id;
             if(!$booking)throw new \DomainException('Booking not found in current scope.');
             $from=(string)$booking['status'];
             if(!in_array($next,$allowed[$from]??[],true))throw new \DomainException('Invalid booking state transition.');
-            Database::run('UPDATE bookings SET status=? WHERE id=?',[$next,$bookingId]);
+            Database::run('UPDATE bookings SET status=? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$next,$bookingId,$context->tenantId,$context->productId,$context->branchId]);
             Database::run('INSERT INTO booking_events(tenant_id,product_id,booking_id,from_status,to_status,reason,actor_user_id) VALUES(?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$bookingId,$from,$next,mb_substr(trim($reason),0,255),$context->userId]);
             $this->audit($context,'booking.'.$next,$bookingId,['from'=>$from,'to'=>$next]);
                         (new WorkflowReportingService())->recordTransition($context,'booking',$bookingId,'status.changed',$from,$next,$reason);
