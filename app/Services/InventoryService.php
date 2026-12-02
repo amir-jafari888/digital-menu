@@ -136,7 +136,7 @@ final class InventoryService
                 $amount = number_format((float)$amount * (float)$factor, 3, '.', '');
             }
             $delta = match ($type) {
-                'purchase', 'return' => $amount,
+                'purchase', 'return', 'production' => $amount,
                 'sale', 'consumption', 'waste', 'purchase_return' => '-' . ltrim($amount, '+'),
                 'adjustment' => $amount,
             };
