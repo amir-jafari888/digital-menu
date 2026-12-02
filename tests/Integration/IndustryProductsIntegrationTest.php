@@ -305,6 +305,9 @@ phase4Assert($customerEngine->canContact($contexts['salon'],$customerId,'sms','m
 phase4Expect(DomainException::class,static function()use($customerEngine,$otherContext,$customerId):void{
     $customerEngine->get($otherContext,$customerId);
 },'Customer identifiers must not cross tenant and product boundaries.');
+phase4Expect(DomainException::class,static function()use($customerEngine,$salonBranchContext,$customerId):void{
+    $customerEngine->get($salonBranchContext,$customerId);
+},'Branch-scoped customer profiles must not leak into another branch.');
 
 $staffEngine=new StaffWorkforceService();
 $staffId=$staffEngine->createProfile($contexts['salon'],['user_id'=>$ownerId,'display_name'=>'Workforce Stylist','job_title'=>'Stylist','employment_type'=>'employee']);
@@ -346,6 +349,11 @@ $notificationEngine->claimNext($contexts['salon']);
 $notificationEngine->markFailed($contexts['salon'],$deadNotificationId,'permanent provider failure',1);
 $deadRows=$notificationEngine->list($contexts['salon']);
 phase4Assert(($deadRows[0]['status']??'')==='dead','Notifications reaching their retry limit must enter the dead state.');
+$revokedNotificationId=$notificationEngine->enqueue($contexts['salon'],$customerId,'appointment.reminder',['customer_name'=>'CRM Test Customer'],'notification-key-0004');
+$customerEngine->setPreference($contexts['salon'],$customerId,'sms','marketing',false,'withdrawal_before_delivery');
+phase4Assert($notificationEngine->claimNext($contexts['salon'])===null,'A notification must not be claimed after customer consent is revoked.');
+$revokedNotification=(string)Database::scalar('SELECT status FROM notification_outbox WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=0',[$revokedNotificationId,$tenantIds['salon'],$productIds['salon']]);
+phase4Assert($revokedNotification==='dead','Revoked notification consent must move the outbox item to dead before delivery.');
 
 $resourceEngine=new ResourceBookingService();
 $resourceId=$resourceEngine->createResource($contexts['salon'],[
@@ -397,6 +405,18 @@ $summaryFrom=$bookingStart->modify('-1 hour')->format('Y-m-d H:i:s');
 $summaryTo=$bookingStart->modify('+4 days')->format('Y-m-d H:i:s');
 $operationalSummary=$workflowEngine->operationalSummary($contexts['salon'],$summaryFrom,$summaryTo);
 phase4Assert(array_sum($operationalSummary['bookings_by_status'])>=1&&$operationalSummary['financial_metrics']===null,'Operational reporting must be scoped and must not invent financial metrics.');
+$domainEventId=$workflowEngine->enqueueDomainEvent($contexts['salon'],'booking.created','booking',$bookingId,'booking-event-key-0001',['status'=>'pending']);
+phase4Assert($domainEventId===$workflowEngine->enqueueDomainEvent($contexts['salon'],'booking.created','booking',$bookingId,'booking-event-key-0001',['status'=>'pending']),'Domain event outbox must be idempotent for the same payload.');
+phase4Expect(DomainException::class,static function()use($workflowEngine,$contexts,$bookingId):void{
+    $workflowEngine->enqueueDomainEvent($contexts['salon'],'booking.created','booking',$bookingId,'booking-event-key-0001',['status'=>'confirmed']);
+},'Domain event idempotency must reject changed payloads.');
+phase4Expect(DomainException::class,static function()use($workflowEngine,$otherContext,$bookingId):void{
+    $workflowEngine->enqueueDomainEvent($otherContext,'booking.created','booking',$bookingId,'booking-event-key-0002',['status'=>'pending']);
+},'Domain events must not cross tenant and product boundaries.');
+$claimedDomainEvent=$workflowEngine->claimDomainEvent($contexts['salon']);
+phase4Assert((int)($claimedDomainEvent['id']??0)===$domainEventId,'Domain event publisher must claim the scoped pending event.');
+$workflowEngine->markDomainEventPublished($contexts['salon'],$domainEventId);
+phase4Assert((string)Database::scalar('SELECT status FROM domain_event_outbox WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=0',[$domainEventId,$tenantIds['salon'],$productIds['salon']])==='published','Published domain events must leave the pending queue exactly once.');
 
 $scheduledResourceId=$resourceEngine->createResource($contexts['salon'],[
     'resource_type'=>'staff-calendar','code'=>'STAFF-CALENDAR-01','name'=>'Scheduled staff calendar','capacity_units'=>1,'availability_mode'=>'scheduled'
