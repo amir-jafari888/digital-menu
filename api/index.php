@@ -43,6 +43,7 @@ use App\Services\SubscriptionService;
 use App\Services\TenantModuleSettingsService;
 use App\Services\InventoryService;
 use App\Services\InventoryEngineService;
+use App\Services\InventoryProductionService;
 use App\Services\ResourceBookingService;
 use App\Services\CustomerCRMService;
 use App\Services\StaffWorkforceService;
