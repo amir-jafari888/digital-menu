@@ -175,12 +175,12 @@
 
 ## وضعیت پذیرش
 
-CI کد جاری روی SHA `8460201c3fc4d8029bdc7ecd45ee34f12c6b95a2` در حال تکمیل است: PHP syntax Run #395 موفق، MariaDB 10.11 در Run #210 موفق و MySQL 8.0 هنوز در حال اجراست.
+CI نهایی روی HEAD کد `34dbd1c9bfac58b3f90b83986aec51b59ec3ccc9` سبز است: PHP syntax Run #403 موفق؛ Phase 4 Run #218 روی MySQL 8.0 و MariaDB 10.11 موفق؛ migration resumability و canonical schema double-import نیز موفق.
 
 | مورد | وضعیت |
 |---|---|
-| PHP syntax lint | موفق روی commit کد جاری `8460201c3fc4d8029bdc7ecd45ee34f12c6b95a2` — Run #395 |
-| MySQL 8 integration | MariaDB 10.11 موفق روی commit کد جاری `8460201c3fc4d8029bdc7ecd45ee34f12c6b95a2` — Run #210؛ MySQL 8.0 در حال اجرا |
+| PHP syntax lint | موفق روی commit کد `34dbd1c9bfac58b3f90b83986aec51b59ec3ccc9` — Run #403 |
+| MySQL 8 integration | موفق روی commit کد `34dbd1c9bfac58b3f90b83986aec51b59ec3ccc9` — Run #218؛ MySQL 8.0 و MariaDB 10.11 هر دو موفق |
 | MariaDB 10.11 integration | **Success** روی commit `546154ff7206fdd05ce6ca1aed18dde4aef00626`؛ همان ماتریس کامل تست موفق شد |
 | Browser E2E | اجرا نشده |
 | Concurrency stress tests | اجرا نشده |
