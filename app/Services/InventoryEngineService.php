@@ -153,6 +153,34 @@ final class InventoryEngineService
         }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
     }
 
+    public function setUnitConversion(TenantContext $context,int $itemId,string $fromUnit,string $toUnit,mixed $factor): void
+    {
+        $this->authorize($context,'inventory.manage');
+        $fromUnit=trim($fromUnit);$toUnit=trim($toUnit);
+        if(!preg_match('/^[A-Za-z][A-Za-z0-9._-]{0,23}$/',$fromUnit)||!preg_match('/^[A-Za-z][A-Za-z0-9._-]{0,23}$/',$toUnit)||$fromUnit===$toUnit||!is_scalar($factor)||!preg_match('/^\\d{1,10}(?:\\.\\d{1,8})?$/',(string)$factor)||(float)$factor<=0)throw new \InvalidArgumentException('Invalid unit conversion.');
+        $item=Database::one('SELECT id FROM inventory_items WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND is_active=1 FOR UPDATE',[$itemId,$context->tenantId,$context->productId,$context->branchId]);
+        if(!$item)throw new \DomainException('Inventory item not found in current scope.');
+        Database::run('INSERT INTO inventory_unit_conversions(tenant_id,product_id,item_id,from_unit,to_unit,factor) VALUES(?,?,?,?,?,?) ON DUPLICATE KEY UPDATE factor=VALUES(factor)',[$context->tenantId,$context->productId,$itemId,$fromUnit,$toUnit,(string)$factor]);
+        $this->audit($context,'inventory.unit_conversion.updated','inventory_item',$itemId,['from'=>$fromUnit,'to'=>$toUnit,'factor'=>(string)$factor]);
+    }
+
+    public function convertQuantity(TenantContext $context,int $itemId,string $fromUnit,string $toUnit,mixed $quantity): array
+    {
+        $this->authorize($context,'inventory.view');
+        if(!is_scalar($quantity)||!preg_match('/^\\d{1,11}(?:\\.\\d{1,6})?$/',(string)$quantity)||(float)$quantity<0)throw new \InvalidArgumentException('Invalid conversion quantity.');
+        $item=Database::one('SELECT id FROM inventory_items WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND is_active=1',[$itemId,$context->tenantId,$context->productId,$context->branchId]);
+        if(!$item)throw new \DomainException('Inventory item not found in current scope.');
+        if($fromUnit===$toUnit)return ['quantity'=>(string)$quantity,'from_unit'=>$fromUnit,'to_unit'=>$toUnit];
+        $conversion=Database::one('SELECT factor FROM inventory_unit_conversions WHERE item_id=? AND tenant_id=? AND product_id=? AND from_unit=? AND to_unit=?',[$itemId,$context->tenantId,$context->productId,$fromUnit,$toUnit]);
+        $factor=$conversion?(float)$conversion['factor']:0.0;
+        if($factor<=0){
+            $reverse=Database::one('SELECT factor FROM inventory_unit_conversions WHERE item_id=? AND tenant_id=? AND product_id=? AND from_unit=? AND to_unit=?',[$itemId,$context->tenantId,$context->productId,$toUnit,$fromUnit]);
+            if(!$reverse)throw new \DomainException('No conversion is defined for these units.');
+            $factor=1/(float)$reverse['factor'];
+        }
+        return ['quantity'=>number_format((float)$quantity*$factor,6,'.',''),'from_unit'=>$fromUnit,'to_unit'=>$toUnit,'factor'=>number_format($factor,8,'.','')];
+    }
+
     public function createSupplier(TenantContext $context,array $input): int
     {
         $this->authorize($context,'inventory.manage');
