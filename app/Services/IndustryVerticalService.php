@@ -169,6 +169,97 @@ final class IndustryVerticalService
         }
     }
 
+    public function operationalLinks(TenantContext $context,int $recordId): array
+    {
+        $definition=$this->definition($context);
+        $this->authorize($context,$definition,'view');
+        $this->assertScopedRecord($context,$definition,$recordId);
+        $row=Database::one(
+            'SELECT l.customer_profile_id,c.display_name AS customer_name,l.staff_profile_id,s.display_name AS staff_name,
+                    l.staff_assignment_id,l.booking_id,b.status AS booking_status,b.starts_at,b.ends_at
+             FROM industry_record_links l
+             LEFT JOIN customer_profiles c ON c.id=l.customer_profile_id AND c.tenant_id=l.tenant_id AND c.product_id=l.product_id
+             LEFT JOIN staff_profiles s ON s.id=l.staff_profile_id AND s.tenant_id=l.tenant_id AND s.product_id=l.product_id
+             LEFT JOIN bookings b ON b.id=l.booking_id AND b.tenant_id=l.tenant_id AND b.product_id=l.product_id
+             WHERE l.tenant_id=? AND l.product_id=? AND l.branch_id=? AND l.industry_slug=? AND l.record_id=?',
+            [$context->tenantId,$context->productId,$context->branchId,$definition['industry'],$recordId]
+        );
+        return $row??[
+            'customer_profile_id'=>null,'customer_name'=>null,'staff_profile_id'=>null,'staff_name'=>null,
+            'staff_assignment_id'=>null,'booking_id'=>null,'booking_status'=>null,'starts_at'=>null,'ends_at'=>null,
+        ];
+    }
+
+    /**
+     * Explicitly attach an existing CRM customer and/or assign an existing staff profile.
+     * Staff assignments require an explicit business-local time range; no dates are guessed
+     * from free-text vertical fields.
+     */
+    public function linkOperationalReferences(TenantContext $context,int $recordId,array $input): array
+    {
+        $definition=$this->definition($context);
+        $this->authorize($context,$definition,'manage');
+        $customerId=(int)($input['customer_id']??0);
+        $staffId=(int)($input['staff_id']??0);
+        if($customerId<1&&$staffId<1)throw new \InvalidArgumentException('At least one CRM customer or staff reference is required.');
+
+        $pdo=Database::pdo();$pdo->beginTransaction();
+        try {
+            $this->assertScopedRecord($context,$definition,$recordId);
+            $existing=Database::one(
+                'SELECT customer_profile_id,staff_profile_id,staff_assignment_id,booking_id
+                 FROM industry_record_links
+                 WHERE tenant_id=? AND product_id=? AND branch_id=? AND industry_slug=? AND record_id=? FOR UPDATE',
+                [$context->tenantId,$context->productId,$context->branchId,$definition['industry'],$recordId]
+            );
+            if($customerId>0&&!Database::scalar("SELECT id FROM customer_profiles WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status='active' FOR UPDATE",[$customerId,$context->tenantId,$context->productId,$context->branchId])) {
+                throw new \DomainException('CRM customer is not active in the current tenant, product and branch.');
+            }
+
+            $staffProfileId=$existing?(int)($existing['staff_profile_id']??0):0;
+            $assignmentId=$existing?(int)($existing['staff_assignment_id']??0):0;
+            $bookingId=$existing?(int)($existing['booking_id']??0):0;
+            if($staffId>0) {
+                if($staffProfileId>0&&$staffProfileId!==$staffId)throw new \DomainException('This record already has another staff assignment; cancel it before reassignment.');
+                $startsAt=trim((string)($input['starts_at']??''));$endsAt=trim((string)($input['ends_at']??''));
+                if($startsAt===''||$endsAt==='')throw new \InvalidArgumentException('Staff assignment requires explicit starts_at and ends_at.');
+                $assignmentId=(new StaffWorkforceService())->assign(
+                    $context,$staffId,'industry-'.$definition['industry'],$recordId,
+                    'IND-'.$definition['industry'].'-'.$recordId.'-'.$staffId,
+                    'industry-record:'.$context->productId.':'.$definition['industry'].':'.$recordId.':'.$staffId,
+                    'Industry work item '.$definition['industry'].' #'.$recordId,
+                    $startsAt,$endsAt
+                );
+                $assignment=Database::one('SELECT staff_id,booking_id FROM staff_assignments WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$assignmentId,$context->tenantId,$context->productId,$context->branchId]);
+                if(!$assignment||(int)$assignment['staff_id']!==$staffId)throw new \DomainException('Staff assignment could not be verified in the current scope.');
+                $staffProfileId=$staffId;$bookingId=(int)$assignment['booking_id'];
+            }
+
+            Database::run(
+                'INSERT INTO industry_record_links(tenant_id,product_id,branch_id,industry_slug,record_id,customer_profile_id,staff_profile_id,staff_assignment_id,booking_id,created_by)
+                 VALUES(?,?,?,?,?,?,?,?,?,?)
+                 ON DUPLICATE KEY UPDATE customer_profile_id=COALESCE(VALUES(customer_profile_id),customer_profile_id),
+                    staff_profile_id=COALESCE(VALUES(staff_profile_id),staff_profile_id),
+                    staff_assignment_id=COALESCE(VALUES(staff_assignment_id),staff_assignment_id),
+                    booking_id=COALESCE(VALUES(booking_id),booking_id),updated_at=NOW()',
+                [$context->tenantId,$context->productId,$context->branchId,$definition['industry'],$recordId,$customerId>0?$customerId:($existing['customer_profile_id']??null),$staffProfileId>0?$staffProfileId:null,$assignmentId>0?$assignmentId:null,$bookingId>0?$bookingId:null,$context->userId]
+            );
+            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'industry.record.references.linked',$definition['industry'],$recordId,json_encode(['customer_profile_id'=>$customerId?:null,'staff_profile_id'=>$staffProfileId?:null,'booking_id'=>$bookingId?:null],JSON_THROW_ON_ERROR)]);
+            $pdo->commit();
+            return $this->operationalLinks($context,$recordId);
+        } catch(\Throwable $error) {
+            if($pdo->inTransaction())$pdo->rollBack();
+            throw $error;
+        }
+    }
+
+    private function assertScopedRecord(TenantContext $context,array $definition,int $recordId): void
+    {
+        if($recordId<1||!Database::scalar('SELECT id FROM '.$definition['table'].' WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$recordId,$context->tenantId,$context->productId,$context->branchId])) {
+            throw new \DomainException('Industry workflow record not found in the current tenant, product and branch.');
+        }
+    }
+
     private function definition(TenantContext $context): array
     {
         if ($context->productId < 1) throw new \DomainException('Product context is required.');
