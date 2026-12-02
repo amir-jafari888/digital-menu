@@ -53,9 +53,12 @@ final class RegistryService
         $this->identity($slug, $name);
         $this->assertSemver($version);
         $manifest = $this->validateManifest($slug, $manifest);
-        $current = Database::one('SELECT version,status FROM modules WHERE slug=?', [$slug]);
+        $current = Database::one('SELECT id,version,status FROM modules WHERE slug=?', [$slug]);
         if ($current && version_compare($version, (string) $current['version'], '<')) {
             throw new \DomainException('Module version cannot move backwards.');
+        }
+        if ($current && $version !== (string) $current['version']) {
+            $this->assertModuleNotUsedByPublishedProducts((int) $current['id']);
         }
         $json = json_encode($manifest, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         $checksum = hash('sha256', $this->canonicalJson($manifest));
@@ -359,6 +362,9 @@ final class RegistryService
             throw new \DomainException('Registry entity not found.');
         }
 
+        if ($entity === 'modules' && $status !== 'published') {
+            $this->assertModuleNotUsedByPublishedProducts($id);
+        }
         if ($entity === 'products' && $status === 'published') {
             $composition = $this->validateProductComposition($id);
             if (!$composition['valid']) {
@@ -714,6 +720,20 @@ final class RegistryService
         $manifest['data'] = $data;
 
         return $manifest;
+    }
+
+    private function assertModuleNotUsedByPublishedProducts(int $moduleId): void
+    {
+        foreach (Database::all("SELECT id FROM saas_products WHERE status='published'") as $product) {
+            $composition = $this->validateProductComposition((int) $product['id']);
+            foreach ($composition['modules'] as $module) {
+                if ((int) $module['module_id'] === $moduleId) {
+                    throw new \\DomainException(
+                        'A module used by a published product cannot be changed or disabled before that product enters maintenance.'
+                    );
+                }
+            }
+        }
     }
 
     private function canonicalJson(array $value): string
