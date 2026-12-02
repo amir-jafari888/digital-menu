@@ -86,7 +86,8 @@ if (Auth::isSuperAdmin()) {
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#f7faf3">
     <meta name="color-scheme" content="light">
-    <meta name="robots" content="noindex, nofollow">\n    <meta name="csrf-token" content="<?= e(\\App\\Core\\Csrf::token()) ?>">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="csrf-token" content="<?= e(\App\Core\Csrf::token()) ?>">
 
     <title><?= e($pageTitle) ?> | <?= e(SITE_NAME) ?></title>
 
