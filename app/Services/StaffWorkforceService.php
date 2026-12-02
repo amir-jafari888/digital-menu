@@ -80,14 +80,14 @@ final class StaffWorkforceService
         if(!preg_match('/^[a-z][a-z0-9._-]{1,39}$/',$referenceType)||$referenceId<1)throw new \InvalidArgumentException('Invalid work reference.');
         $staff=$this->profile($context,$staffId);
         $code=strtoupper(trim($code));$title=trim($title);
-        try{$start=(new \\DateTimeImmutable($startsAt))->format('Y-m-d H:i:s');$end=(new \\DateTimeImmutable($endsAt))->format('Y-m-d H:i:s');}
-        catch(\\Throwable){throw new \\InvalidArgumentException('Invalid staff assignment time range.');}
-        if($end<=$start||$title===''||mb_strlen($title)>180)throw new \\InvalidArgumentException('Invalid staff assignment details.');
+        try{$start=(new \DateTimeImmutable($startsAt))->format('Y-m-d H:i:s');$end=(new \DateTimeImmutable($endsAt))->format('Y-m-d H:i:s');}
+        catch(\Throwable){throw new \InvalidArgumentException('Invalid staff assignment time range.');}
+        if($end<=$start||$title===''||mb_strlen($title)>180)throw new \InvalidArgumentException('Invalid staff assignment details.');
         $existing=Database::one('SELECT id,branch_id,booking_id FROM staff_assignments WHERE tenant_id=? AND product_id=? AND reference_type=? AND reference_id=? AND staff_id=?',[$context->tenantId,$context->productId,$referenceType,$referenceId,$staffId]);
         if($existing){
-            if((int)$existing['branch_id']!==$context->branchId)throw new \\DomainException('This staff assignment already exists in another branch scope.');
+            if((int)$existing['branch_id']!==$context->branchId)throw new \DomainException('This staff assignment already exists in another branch scope.');
             $booking=Database::one('SELECT code,title,starts_at,ends_at,status FROM bookings WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[(int)$existing['booking_id'],$context->tenantId,$context->productId,$context->branchId]);
-            if(!$booking||$booking['code']!==$code||$booking['title']!==$title||$booking['starts_at']!==$start||$booking['ends_at']!==$end||!in_array($booking['status'],['pending','confirmed'],true))throw new \\DomainException('Staff assignment reference was reused with different booking details.');
+            if(!$booking||$booking['code']!==$code||$booking['title']!==$title||$booking['starts_at']!==$start||$booking['ends_at']!==$end||!in_array($booking['status'],['pending','confirmed'],true))throw new \DomainException('Staff assignment reference was reused with different booking details.');
             return (int)$existing['id'];
         }
         $bookingId=(new ResourceBookingService())->createBooking($context,[
