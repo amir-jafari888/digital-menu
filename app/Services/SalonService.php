@@ -191,7 +191,7 @@ final class SalonService
         $pdo->beginTransaction();
         try{
             $appointment=Database::one(
-                'SELECT id,status,staff_id,price_snapshot,commission_percent_snapshot
+                'SELECT id,status,staff_id,booking_id,price_snapshot,commission_percent_snapshot
                  FROM salon_appointments WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? FOR UPDATE',
                 [$appointmentId,$context->tenantId,$context->productId,$context->branchId]
             );
@@ -203,6 +203,10 @@ final class SalonService
                 'UPDATE salon_appointments SET status=? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',
                 [$nextStatus,$appointmentId,$context->tenantId,$context->productId,$context->branchId]
             );
+            $bookingId=(int)($appointment['booking_id']??0);
+            if($bookingId>0) {
+                (new ResourceBookingService())->transitionBooking($context,$bookingId,$nextStatus,'Salon appointment '.$nextStatus);
+            }
             if($nextStatus==='completed'){
                 $gross=(int)$appointment['price_snapshot'];
                 $rate=(float)$appointment['commission_percent_snapshot'];
