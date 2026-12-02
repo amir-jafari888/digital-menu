@@ -378,13 +378,18 @@ final class RegistryService
         }
 
         $selected = [];
+        $disabledProductModules = [];
         foreach (Database::all(
-            'SELECT pm.module_id,pm.is_required,pm.version_constraint,m.slug,m.version,m.status,m.manifest_json
+            'SELECT pm.module_id,pm.is_required,pm.is_enabled,pm.version_constraint,m.slug,m.version,m.status,m.manifest_json
              FROM product_modules pm JOIN modules m ON m.id=pm.module_id
-             WHERE pm.product_id=? AND pm.is_enabled=1',
+             WHERE pm.product_id=?',
             [$productId]
         ) as $row) {
-            $selected[(int) $row['module_id']] = $row;
+            if ((int) $row['is_enabled'] === 1) {
+                $selected[(int) $row['module_id']] = $row;
+            } else {
+                $disabledProductModules[(int) $row['module_id']] = $row;
+            }
         }
 
         foreach (Database::all(
@@ -394,6 +399,12 @@ final class RegistryService
             [(int) $product['industry_id']]
         ) as $row) {
             $moduleId = (int) $row['module_id'];
+            if (isset($disabledProductModules[$moduleId]) && $row['requirement'] !== 'required') {
+                continue;
+            }
+            if (isset($disabledProductModules[$moduleId]) && $row['requirement'] === 'required') {
+                $errors[] = 'A required industry module is disabled by product configuration.';
+            }
             if (isset($selected[$moduleId])) {
                 $selected[$moduleId]['is_required'] = ((int) $selected[$moduleId]['is_required'] === 1 || $row['requirement'] === 'required') ? 1 : 0;
             } else {
@@ -533,6 +544,10 @@ final class RegistryService
                 if (!is_string($entry) || $entry === '' || strlen($entry) > 190) {
                     throw new \InvalidArgumentException('Invalid manifest entry in ' . $key);
                 }
+                if (in_array($key, ['routes', 'pages', 'widgets', 'events'], true)
+                    && !preg_match('/^[a-z][a-z0-9._:-]{1,189}$/', $entry)) {
+                    throw new \InvalidArgumentException('Invalid registry reference in ' . $key);
+                }
             }
             $manifest[$key] = array_values(array_unique($value));
         }
@@ -611,6 +626,16 @@ final class RegistryService
         }
         if (isset($data['tables']) && (!is_array($data['tables']) || !array_is_list($data['tables']))) {
             throw new \InvalidArgumentException('Module data tables must be a list.');
+        }
+        foreach (['tenant_scoped', 'branch_scoped', 'sensitive'] as $flag) {
+            if (isset($data[$flag]) && !is_bool($data[$flag])) {
+                throw new \InvalidArgumentException('Module data flags must be boolean.');
+            }
+        }
+        foreach (($data['tables'] ?? []) as $table) {
+            if (!is_string($table) || !preg_match('/^[a-z][a-z0-9_]{1,63}$/', $table)) {
+                throw new \InvalidArgumentException('Invalid module-owned table name.');
+            }
         }
         if (isset($manifest['settings_schema']) && (!is_array($manifest['settings_schema']) || ($manifest['settings_schema'] !== [] && array_is_list($manifest['settings_schema'])))) {
             throw new \InvalidArgumentException('Settings schema must be a JSON object.');
@@ -733,7 +758,7 @@ final class RegistryService
                 throw new \InvalidArgumentException('Module setting exceeds maximum length: ' . $key);
             }
         }
-        $json = json_encode($config, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+        $json = json_encode((object) $config, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
         if (strlen($json) > 16384) {
             throw new \InvalidArgumentException('Module config exceeds the 16 KB limit.');
         }
