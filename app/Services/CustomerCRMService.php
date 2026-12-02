@@ -118,7 +118,7 @@ final class CustomerCRMService
         $summary=trim((string)($input['summary']??''));
         $subjectType=trim((string)($input['subject_type']??''));$subjectId=isset($input['subject_id'])?(int)$input['subject_id']:0;
         $key=trim((string)($input['idempotency_key']??''));
-        $occurredAt=trim((string)($input['occurred_at']??''));
+        $occurredAt=trim((string)($input['occurred_at']??''));$hasExplicitOccurredAt=$occurredAt!=='';
         if(!in_array($type,$allowed,true)||$summary===''||mb_strlen($summary)>500)throw new \\InvalidArgumentException('Invalid interaction type or summary.');
         $subjectTypes=['booking','order','support_ticket','industry_record','manual'];
         if(($subjectType!==''&&!in_array($subjectType,$subjectTypes,true))||($subjectType===''&&$subjectId>0)||($subjectType!==''&&$subjectId<1))throw new \\InvalidArgumentException('Invalid interaction subject reference.');
@@ -135,7 +135,7 @@ final class CustomerCRMService
             if($key!==''){
                 $existing=Database::one('SELECT id,customer_id,interaction_type,subject_type,subject_id,summary,occurred_at FROM customer_interactions WHERE tenant_id=? AND product_id=? AND idempotency_key=? FOR UPDATE',[$context->tenantId,$context->productId,$key]);
                 if($existing){
-                    if((int)$existing['customer_id']!==$customerId||$existing['interaction_type']!==$type||$existing['subject_type']!==($subjectType?:null)||(int)($existing['subject_id']??0)!==$subjectId||$existing['summary']!==$summary||$existing['occurred_at']!==$occurredAt)throw new \\DomainException('Interaction idempotency key was reused with different content.');
+                    if((int)$existing['customer_id']!==$customerId||$existing['interaction_type']!==$type||$existing['subject_type']!==($subjectType?:null)||(int)($existing['subject_id']??0)!==$subjectId||$existing['summary']!==$summary||($hasExplicitOccurredAt&&$existing['occurred_at']!==$occurredAt))throw new \\DomainException('Interaction idempotency key was reused with different content.');
                     $pdo->commit();return (int)$existing['id'];
                 }
             }
