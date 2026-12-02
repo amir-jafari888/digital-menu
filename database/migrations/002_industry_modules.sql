@@ -91,6 +91,24 @@ CREATE TABLE module_capabilities (
     CONSTRAINT fk_module_capabilities_capability FOREIGN KEY (capability_id) REFERENCES industry_capabilities(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE tenant_module_settings (
+    tenant_id INT UNSIGNED NOT NULL,
+    product_id INT UNSIGNED NOT NULL,
+    module_id INT UNSIGNED NOT NULL,
+    branch_id INT UNSIGNED NOT NULL DEFAULT 0,
+    settings_json JSON NOT NULL,
+    version INT UNSIGNED NOT NULL DEFAULT 1,
+    updated_by INT UNSIGNED NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (tenant_id, product_id, module_id, branch_id),
+    KEY idx_tenant_module_settings_branch (tenant_id, branch_id),
+    CONSTRAINT fk_tenant_module_settings_tenant FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
+    CONSTRAINT fk_tenant_module_settings_product FOREIGN KEY (product_id) REFERENCES saas_products(id) ON DELETE CASCADE,
+    CONSTRAINT fk_tenant_module_settings_module FOREIGN KEY (module_id) REFERENCES modules(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_tenant_module_settings_updated_by FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- Preserve the existing registry as the first immutable version record.
 INSERT IGNORE INTO module_versions
     (module_id, version, core_constraint, manifest_json, manifest_checksum, status)
