@@ -43,6 +43,7 @@ use App\Services\SubscriptionService;
 use App\Services\TenantModuleSettingsService;
 use App\Services\InventoryService;
 use App\Services\InventoryEngineService;
+use App\Services\ResourceBookingService;
 use App\Services\HospitalityService;
 use App\Services\RestaurantService;
 use App\Services\SalonService;
@@ -257,6 +258,67 @@ $router->post('/tenant/products/{productId}/inventory/transfers/{transferId}/rec
     Csrf::assert();
     $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
     try { (new InventoryEngineService())->receiveTransfer($context,(int)$params['transferId']); Response::ok(['received'=>true]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+});
+
+// Shared Resource & Booking Engine.
+$router->get('/tenant/products/{productId}/resources', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try { Response::ok(['resources'=>(new ResourceBookingService())->resources($context)]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/resources', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { $id=(new ResourceBookingService())->createResource($context,Request::all()); Response::ok(['resource_id'=>$id],201); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+    catch (PDOException $e) { Response::error('کد منبع در این محدوده تکراری است.',409); }
+});
+$router->post('/tenant/products/{productId}/resources/{resourceId}/availability-rules', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try {
+        $id=(new ResourceBookingService())->addAvailabilityRule($context,(int)$params['resourceId'],Request::int('weekday'),Request::string('opens_at'),Request::string('closes_at'));
+        Response::ok(['rule_id'=>$id],201);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+    catch (PDOException $e) { Response::error('این بازه زمانی قبلاً ثبت شده است.',409); }
+});
+$router->get('/tenant/products/{productId}/resources/{resourceId}/availability', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try {
+        $result=(new ResourceBookingService())->availability($context,(int)$params['resourceId'],Request::query('starts_at',''),Request::query('ends_at',''),(int)Request::query('capacity_units','1'));
+        Response::ok($result);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->get('/tenant/products/{productId}/bookings', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try { Response::ok(['bookings'=>(new ResourceBookingService())->bookings($context,Request::query('from',''),Request::query('to',''),(int)Request::query('limit','50'))]); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/bookings', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { $id=(new ResourceBookingService())->createBooking($context,Request::all()); Response::ok(['booking_id'=>$id],201); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('کد رزرو یا کلید تکراری است.',409); }
+});
+$router->post('/tenant/products/{productId}/bookings/{bookingId}/transition', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { (new ResourceBookingService())->transitionBooking($context,(int)$params['bookingId'],Request::string('status'),Request::string('reason')); Response::ok(['updated'=>true]); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
     catch (DomainException $e) { Response::error($e->getMessage(),409); }
 });
 
