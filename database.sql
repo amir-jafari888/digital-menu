@@ -556,7 +556,7 @@ CREATE TABLE audit_events (id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,tenant_id 
 INSERT IGNORE INTO industries(slug,name,status,sort_order) VALUES ('cafe','کافه','development',10),('restaurant','رستوران','development',20),('bakery','نانوایی','development',30),('dessert','قنادی و دسر','development',40),('other','سایر','development',999);
 INSERT IGNORE INTO saas_products(industry_id,slug,name,status) SELECT id,'menuchi-core','هسته محصولات منوچی','development' FROM industries WHERE slug='other';
 UPDATE tenants t JOIN industries i ON i.slug = CASE t.category WHEN 'cafe' THEN 'cafe' WHEN 'restaurant' THEN 'restaurant' WHEN 'bakery' THEN 'bakery' WHEN 'dessert' THEN 'dessert' ELSE 'other' END SET t.industry_id = i.id WHERE t.industry_id IS NULL;
-UPDATE plans SET product_id = (SELECT id FROM products WHERE slug='menuchi-core' LIMIT 1) WHERE product_id IS NULL;
+UPDATE plans SET product_id = (SELECT id FROM saas_products WHERE slug='menuchi-core' LIMIT 1) WHERE product_id IS NULL;
 UPDATE subscriptions s JOIN plans p ON p.id=s.plan_id SET s.product_id=p.product_id WHERE s.product_id IS NULL;
 INSERT IGNORE INTO roles(tenant_id,slug,name,is_system) VALUES (NULL,'owner','مالک کسب‌وکار',1),(NULL,'manager','مدیر',1),(NULL,'staff','کارمند',1),(NULL,'platform_admin','مدیر پلتفرم',1);
 INSERT IGNORE INTO permissions(slug,name) VALUES ('tenant.view','مشاهده کسب‌وکار'),('tenant.manage','مدیریت کسب‌وکار'),('members.view','مشاهده اعضا'),('members.manage','مدیریت اعضا'),('branches.view','مشاهده شعب'),('branches.manage','مدیریت شعب'),('catalog.view','مشاهده کاتالوگ'),('catalog.manage','مدیریت کاتالوگ'),('subscription.view','مشاهده اشتراک'),('subscription.manage','مدیریت اشتراک'),('reports.view','مشاهده گزارش‌ها'),('settings.manage','مدیریت تنظیمات');
