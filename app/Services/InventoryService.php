@@ -65,10 +65,10 @@ final class InventoryService
         );
     }
 
-    public function moveStock(TenantContext $context, int $itemId, string $type, mixed $quantity, mixed $unitCost = null, string $note = '', ?string $referenceType = null, ?int $referenceId = null): array
+    public function moveStock(TenantContext $context, int $itemId, string $type, mixed $quantity, mixed $unitCost = null, string $note = '', ?string $referenceType = null, ?int $referenceId = null, ?string $idempotencyKey = null): array
     {
         $this->authorize($context, 'inventory.manage');
-        if (!in_array($type, ['purchase','sale','consumption','return','adjustment'], true)) {
+        if (!in_array($type, ['purchase','sale','consumption','return','adjustment','waste','purchase_return'], true)) {
             throw new \InvalidArgumentException('Unsupported inventory movement type.');
         }
         $amount = $this->decimal($quantity, 3, true);
@@ -80,7 +80,7 @@ final class InventoryService
         }
         $delta = match ($type) {
             'purchase', 'return' => $amount,
-            'sale', 'consumption' => '-' . ltrim($amount, '+'),
+            'sale', 'consumption', 'waste', 'purchase_return' => '-' . ltrim($amount, '+'),
             'adjustment' => $amount,
         };
         if (str_starts_with($delta, '--')) {
@@ -91,6 +91,9 @@ final class InventoryService
             throw new \InvalidArgumentException('Unit cost cannot be negative.');
         }
         $note = mb_substr(trim($note), 0, 255);
+        if ($idempotencyKey !== null && !preg_match('/^[A-Za-z0-9._:-]{8,100}$/', $idempotencyKey)) {
+            throw new \\InvalidArgumentException('Invalid stock movement idempotency key.');
+        }
         if ($referenceType !== null && !preg_match('/^[a-z][a-z0-9._-]{1,39}$/', $referenceType)) {
             throw new \InvalidArgumentException('Invalid inventory reference type.');
         }
@@ -110,12 +113,22 @@ final class InventoryService
             if (!$item) {
                 throw new \DomainException('Inventory item not found in the selected tenant, product and branch.');
             }
+            $payloadHash = hash('sha256', json_encode([$itemId,$type,$amount,$cost,$referenceType,$referenceId,$note], JSON_THROW_ON_ERROR));
+            if ($idempotencyKey !== null) {
+                $existing = Database::one('SELECT payload_hash,movement_id FROM inventory_operation_keys WHERE tenant_id=? AND product_id=? AND branch_id=? AND idempotency_key=? FOR UPDATE',[$context->tenantId,$context->productId,$context->branchId,$idempotencyKey]);
+                if ($existing) {
+                    if (!hash_equals((string)$existing['payload_hash'],$payloadHash)) throw new \\DomainException('Stock movement idempotency key was reused with different content.');
+                    $current = (string)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$itemId,$context->tenantId,$context->productId,$context->branchId]);
+                    $pdo->commit();
+                    return ['item_id'=>$itemId,'quantity_on_hand'=>$current,'movement_type'=>$type,'idempotent_replay'=>true];
+                }
+            }
             $next = round((float) $item['quantity_on_hand'] + (float) $delta, 3);
-            if ($next < 0) {
-                throw new \DomainException('Insufficient stock; negative inventory is not allowed.');
+            if ($next < (float)$item['reserved_quantity']) {
+                throw new \\DomainException('Movement would consume stock reserved by another operation.');
             }
             $effectiveCost = $cost ?? (string) $item['unit_cost'];
-            Database::run(
+            $movementId = Database::insert(
                 'INSERT INTO inventory_movements
                     (tenant_id,product_id,branch_id,item_id,movement_type,quantity_delta,unit_cost,reference_type,reference_id,note,actor_user_id)
                  VALUES(?,?,?,?,?,?,?,?,?,?,?)',
@@ -125,6 +138,9 @@ final class InventoryService
                 'UPDATE inventory_items SET quantity_on_hand=?,unit_cost=? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',
                 [number_format($next,3,'.',''),$effectiveCost,$itemId,$context->tenantId,$context->productId,$context->branchId]
             );
+            if ($idempotencyKey !== null) {
+                Database::run('INSERT INTO inventory_operation_keys(tenant_id,product_id,branch_id,idempotency_key,payload_hash,movement_id) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,$idempotencyKey,$payloadHash,$movementId]);
+            }
             Database::run(
                 "INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json)
                  VALUES(?,?,'inventory.stock.moved','inventory_item',?,?)",
@@ -132,7 +148,7 @@ final class InventoryService
             );
             $pdo->commit();
 
-            return ['item_id'=>$itemId,'quantity_on_hand'=>number_format($next,3,'.',''),'movement_type'=>$type];
+            return ['item_id'=>$itemId,'quantity_on_hand'=>number_format($next,3,'.',''),'movement_type'=>$type,'movement_id'=>$movementId,'idempotent_replay'=>false];
         } catch (\Throwable $error) {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
