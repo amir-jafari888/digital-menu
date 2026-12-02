@@ -79,10 +79,27 @@ jobs:
         run: |
           DB_CONTAINER="$(docker ps --filter "ancestor=${{ matrix.database }}" -q | head -n1)"
           query() { docker exec "$DB_CONTAINER" mysql -uroot -proot -N -e "$1" digital_menu; }
-          test "$(query "SELECT COUNT(*) FROM schema_migrations")" -eq 3
+          test "$(query "SELECT COUNT(*) FROM schema_migrations")" -eq 4
           test "$(query "SELECT COUNT(*) FROM inventory_items")" -eq 0
           test "$(query "SELECT COUNT(*) FROM salon_appointments")" -eq 0
           test "$(query "SELECT COUNT(*) FROM education_students")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM gym_memberships")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM apparel_variants")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM real_estate_listings")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM travel_bookings")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM hotel_reservations")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM auto_repair_work_orders")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM car_wash_queue")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM petshop_catalog_items")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM clinic_appointments")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM veterinary_appointments")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM bakery_custom_orders")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM florist_orders")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM laundry_orders")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM cleaning_requests")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM photography_projects")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM event_bookings")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM service_work_orders")" -eq 0
           test "$(query "SELECT COUNT(*) FROM modules WHERE slug IN ('inventory-ledger','restaurant-operations','cafe-operations','salon-operations','education-operations')")" -eq 5
           test "$(query "SELECT COUNT(*) FROM module_versions WHERE module_id IN (SELECT id FROM modules WHERE slug IN ('inventory-ledger','restaurant-operations','cafe-operations','salon-operations','education-operations'))")" -eq 5
           test "$(query "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='digital_menu' AND table_name='orders' AND column_name='branch_id'")" -eq 1
@@ -100,9 +117,9 @@ jobs:
           MIGRATIONS_BACKUP_CONFIRMED: "1"
         run: |
           DB_CONTAINER="$(docker ps --filter "ancestor=${{ matrix.database }}" -q | head -n1)"
-          docker exec "$DB_CONTAINER" mysql -uroot -proot -e "DELETE FROM schema_migrations WHERE migration='003_industry_products.sql'" digital_menu
+          docker exec "$DB_CONTAINER" mysql -uroot -proot -e "DELETE FROM schema_migrations WHERE migration IN ('003_industry_products.sql','004_industry_verticals.sql')" digital_menu
           php bin/migrate.php --apply
-          test "$(docker exec "$DB_CONTAINER" mysql -uroot -proot -N -e "SELECT COUNT(*) FROM schema_migrations" digital_menu)" -eq 3
+          test "$(docker exec "$DB_CONTAINER" mysql -uroot -proot -N -e "SELECT COUNT(*) FROM schema_migrations" digital_menu)" -eq 4
       - name: Run SaaS Core integration
         env:
           DB_HOST: 127.0.0.1
@@ -130,6 +147,15 @@ jobs:
           DB_PASS: root
           APP_ENV: testing
         run: php tests/Integration/IndustryProductsIntegrationTest.php
+      - name: Run remaining Industry Verticals integration
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: "3306"
+          DB_NAME: digital_menu
+          DB_USER: root
+          DB_PASS: root
+          APP_ENV: testing
+        run: php tests/Integration/IndustryVerticalsIntegrationTest.php
       - name: Validate canonical schema twice
         run: |
           DB_CONTAINER="$(docker ps --filter "ancestor=${{ matrix.database }}" -q | head -n1)"
@@ -140,10 +166,27 @@ jobs:
           test "$(query "SELECT COUNT(*) FROM industries")" -eq 22
           test "$(query "SELECT COUNT(*) FROM saas_products")" -eq 22
           test "$(query "SELECT COUNT(*) FROM industry_capabilities")" -eq 63
-          test "$(query "SELECT COUNT(*) FROM module_versions")" -eq 5
+          test "$(query "SELECT COUNT(*) FROM module_versions")" -eq 22
           test "$(query "SELECT COUNT(*) FROM inventory_items")" -eq 0
           test "$(query "SELECT COUNT(*) FROM salon_appointments")" -eq 0
           test "$(query "SELECT COUNT(*) FROM education_students")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM gym_memberships")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM apparel_variants")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM real_estate_listings")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM travel_bookings")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM hotel_reservations")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM auto_repair_work_orders")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM car_wash_queue")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM petshop_catalog_items")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM clinic_appointments")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM veterinary_appointments")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM bakery_custom_orders")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM florist_orders")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM laundry_orders")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM cleaning_requests")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM photography_projects")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM event_bookings")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM service_work_orders")" -eq 0
           test "$(query "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='digital_menu_canonical' AND table_name='orders' AND column_name='branch_id'")" -eq 1
           test "$(query "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='digital_menu_canonical' AND table_name='dining_tables' AND column_name='branch_id'")" -eq 1
           test "$(query "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='digital_menu_canonical' AND table_name='salon_commissions' AND column_name='branch_id'")" -eq 1
