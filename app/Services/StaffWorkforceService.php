@@ -126,9 +126,13 @@ final class StaffWorkforceService
 
     private function profile(TenantContext $context,int $id): array
     {
-        $row=Database::one("SELECT sp.id,sp.resource_id,sp.branch_id,sp.membership_id,tm.branch_scope_mode FROM staff_profiles sp LEFT JOIN tenant_memberships tm ON tm.id=sp.membership_id AND tm.tenant_id=sp.tenant_id WHERE sp.id=? AND sp.tenant_id=? AND sp.product_id=? AND sp.branch_id IN (0,?) AND sp.status='active' FOR UPDATE",[$id,$context->tenantId,$context->productId,$context->branchId]);
+        $row=Database::one("SELECT id,resource_id,branch_id,membership_id FROM staff_profiles WHERE id=? AND tenant_id=? AND product_id=? AND branch_id IN (0,?) AND status='active' FOR UPDATE",[$id,$context->tenantId,$context->productId,$context->branchId]);
         if(!$row)throw new \DomainException('Active staff profile not found in current scope.');
-        if((int)$row['branch_id']===0&&$row['branch_scope_mode']==='selected'&&($context->branchId===0||!Database::scalar('SELECT id FROM membership_branch_scopes WHERE membership_id=? AND branch_id=?',[(int)$row['membership_id'],$context->branchId])))throw new \DomainException('Staff membership is not authorized for this branch.');
+        if((int)$row['branch_id']===0&&(int)($row['membership_id']??0)>0) {
+            $membership=Database::one("SELECT branch_scope_mode FROM tenant_memberships WHERE id=? AND tenant_id=? AND status='active'",[(int)$row['membership_id'],$context->tenantId]);
+            if(!$membership)throw new \DomainException('Staff membership is no longer active.');
+            if($membership['branch_scope_mode']==='selected'&&($context->branchId===0||!Database::scalar('SELECT id FROM membership_branch_scopes WHERE membership_id=? AND branch_id=?',[(int)$row['membership_id'],$context->branchId])))throw new \DomainException('Staff membership is not authorized for this branch.');
+        }
         return $row;
     }
     private function range(string $from,string $to): array
