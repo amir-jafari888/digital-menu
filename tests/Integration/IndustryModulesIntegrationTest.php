@@ -238,4 +238,14 @@ $tenantSettings = $settingsService->get($context, 'salon-appointments');
 phase3Assert($branchSettings['scope'] === 'branch' && $branchSettings['settings']['reminder_minutes'] === 45, 'Branch settings must override tenant defaults.');
 phase3Assert($tenantSettings['scope'] === 'tenant' && $tenantSettings['settings']['reminder_minutes'] === 30, 'Tenant settings must remain isolated from branch overrides.');
 
+$secondTenantId = $tenantService->create($ownerId, 'Second Phase Three Salon', 'phase-three-salon-two', 'salon');
+$tenantService->setStatus($secondTenantId, 'active', $ownerId);
+$secondContext = TenantContext::resolve($ownerId, $secondTenantId, 0, $salonProductId);
+$subscriptionService->start($secondTenantId, $planId, 'monthly', $ownerId);
+$secondTenantSettings = $settingsService->get($secondContext, 'salon-appointments');
+phase3Assert(
+    $secondTenantSettings['scope'] === 'product' && $secondTenantSettings['settings']['reminder_minutes'] === 15,
+    'One tenant must never read another tenant module settings.'
+);
+
 echo "Industry Modules integration tests passed.\n";
