@@ -317,3 +317,33 @@ CI سبز به معنی تکمیل مرحله 4.2 نیست. این نتیجه ف
 
 - endpoint تاریخچه workflow اکنون cursor-based pagination با before_id، next_cursor و has_more دارد؛ cursor از id رویداد استفاده می‌کند و از تکرار رکورد بین صفحه‌ها جلوگیری می‌کند.
 - Integration test صفحه اول/دوم و عدم تکرار event را پوشش می‌دهد. Operational reporting read modelها و KPIهای محصولی همچنان باز هستند.
+
+
+### ادامه تکمیل مستقل Shared Engines — Migrations 017 تا 020
+
+**Migration 017 — Resource buffers و recurring booking**
+- جدول‌های resource_booking_policies و booking_recurrence_groups/instances اضافه شدند.
+- buffer_before/after برای هر Resource در محاسبه ظرفیت، blackout و availability اعمال می‌شود؛ policy ساخت Resource و listing اتمیک/قابل مشاهده است.
+- رزروهای daily/weekly با interval، ۲ تا ۵۲ occurrence، کلید سری و payload hash ساخته می‌شوند؛ همه occurrenceها در یک transaction ثبت می‌شوند یا کل سری rollback می‌شود. سری replay idempotent و payload تغییرکرده رد می‌شود.
+- تست Integration buffer adjacency، ساخت سری، replay و payload mismatch را پوشش می‌دهد.
+
+**Migration 018 — Generic Inventory Production Engine**
+- Recipe عمومی با یک خروجی Inventory Item و چند component ساخته می‌شود.
+- اجرای batch، component stock را با رعایت reserved quantity مصرف و خروجی را در همان transaction تولید می‌کند؛ movementهای consumption/production در Inventory Ledger ثبت می‌شوند.
+- batch idempotency و snapshot immutable خطوط ورودی/خروجی با مقدار و unit cost ثبت می‌شود؛ مانده هر دو سمت با reconciliation تست می‌شود.
+- اتصال این engine به workflowهای bakery/florist/laundry هنوز کار اتصال Verticalهاست؛ valuation و بهای تمام‌شده عمداً وارد نشده است.
+
+**Migration 019 — Secure Document signed downloads**
+- token فقط به‌صورت SHA-256 hash ذخیره می‌شود؛ لینک single-use و TTL محدود ۶۰ تا ۹۰۰ ثانیه دارد.
+- مصرف token، بررسی وضعیت سند، audit و checksum/size verification پیاده شده؛ endpoint عمومی rate-limited و فایل همیشه به‌صورت attachment با nosniff/no-store تحویل می‌شود.
+- Integration test موفقیت، checksum و رد استفاده مجدد token را پوشش می‌دهد.
+
+**Migration 020 — Notification Event Routes**
+- mapping tenant/product/branch-scoped از booking workflow action به template قابل تنظیم اضافه شد.
+- consumer رویداد را claim می‌کند، booking و customer را در scope جاری resolve می‌کند، consent channel/purpose را پیش از enqueue بررسی می‌کند و idempotency را با event id enforce می‌کند.
+- route config API و CLI worker اضافه شدند؛ ارسال provider همچنان از worker/adapter مستقل و credential محیط اجرا استفاده می‌کند.
+- Integration test مسیر booking.created → event consumer → Notification Outbox را پوشش می‌دهد.
+
+**Staff hardening:** ثبت shiftهای هم‌پوشان برای یک Staff Profile در هر Branch رد می‌شود و تست منفی اضافه شده است.
+
+**CI:** آخرین backend commit `89088836aa5f361856e15837388859df1e95e5a6` روی PHP 8.1، MySQL 8.0 و MariaDB 10.11 سبز است؛ migration replay و canonical schema نیز در workflowها از ۲۰ migration پشتیبانی می‌کنند.
