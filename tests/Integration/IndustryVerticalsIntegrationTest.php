@@ -60,8 +60,8 @@ foreach($products as $industry=>$definition){
     $moduleId=(int)Database::scalar('SELECT id FROM modules WHERE slug=?',[$industry.'-operations']);
     verticalAssert($industryId>0&&$productId>0&&$moduleId>0,'Missing registry/module records for '.$industry);
     $registry->setStatus('industries',$industryId,'published');
-    $registry->setStatus('products',$productId,'published');
     $registry->setStatus('modules',$moduleId,'published');
+    $registry->setStatus('products',$productId,'published');
 
     $tenantSlug='phase4-vertical-'.str_replace('-','',$industry);
     $tenantId=$tenantService->create($ownerId,'Phase 4 '.ucfirst($industry),$tenantSlug,$industry);
