@@ -15,6 +15,8 @@ use App\Services\ResourceBookingService;
 use App\Services\CustomerCRMService;
 use App\Services\StaffWorkforceService;
 use App\Services\NotificationService;
+use App\Services\NotificationWorker;
+use App\Services\NotificationTransportAdapter;
 use App\Services\WorkflowReportingService;
 use App\Services\SecureDocumentService;
 use App\Services\PlanService;
@@ -387,6 +389,17 @@ $customerEngine->setPreference($contexts['salon'],$customerId,'sms','marketing',
 phase4Assert($notificationEngine->claimNext($contexts['salon'])===null,'A notification must not be claimed after customer consent is revoked.');
 $revokedNotification=(string)Database::scalar('SELECT status FROM notification_outbox WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=0',[$revokedNotificationId,$tenantIds['salon'],$productIds['salon']]);
 phase4Assert($revokedNotification==='dead','Revoked notification consent must move the outbox item to dead before delivery.');
+
+$customerEngine->setPreference($contexts['salon'],$customerId,'sms','marketing',true,'worker_test_opt_in');
+$workerNotificationId=$notificationEngine->enqueue($contexts['salon'],$customerId,'appointment.reminder',['customer_name'=>'CRM Test Customer'],'notification-key-0005');
+$testAdapter=new class implements NotificationTransportAdapter {
+    public array $messages=[];
+    public function send(array $message): void {$this->messages[]=$message;}
+};
+$workerResult=(new NotificationWorker())->process($contexts['salon'],$notificationEngine,$testAdapter,5);
+$workerStatus=(string)Database::scalar('SELECT status FROM notification_outbox WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=0',[$workerNotificationId,$tenantIds['salon'],$productIds['salon']]);
+phase4Assert($workerResult['sent']===1&&$workerResult['failed']===0&&$workerStatus==='sent'&&(int)$testAdapter->messages[0]['id']===$workerNotificationId,'Notification worker must deliver through an adapter and persist the result.');
+
 
 $resourceEngine=new ResourceBookingService();
 $resourceId=$resourceEngine->createResource($contexts['salon'],[
