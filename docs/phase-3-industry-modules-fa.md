@@ -151,6 +151,7 @@ return [
 - نسخه Core فعلی برای ارزیابی constraint برابر `1.0.0` است؛ هنگام انتشار breaking change در Core باید این مقدار و قرارداد compatibility با ADR جدید به‌روزرسانی شود.
 - dependencyهای required به‌صورت transitive resolve می‌شوند؛ optional خودکار فعال نمی‌شود؛ conflicts باعث invalid شدن ترکیب می‌شود.
 - چرخه وابستگی، نسخه ناسازگار، ماژول disabled و ماژول صنفی ناسازگار با Product رد می‌شوند.
+- انتشار یک Module فقط وقتی مجاز است که dependency graph اجباری آن بدون cycle باشد، Core constraint و version constraintها معتبر باشند و تمام dependencyهای required قبلاً published شده باشند.
 
 ## ۷. مدل داده افزوده‌شده
 
@@ -236,6 +237,7 @@ Integration test فاز سه این موارد را پوشش می‌دهد:
 - رد constraint نسخه ناسازگار.
 - شناسایی conflict با dependency transitive.
 - شناسایی چرخه وابستگی.
+- جلوگیری از انتشار ماژول با dependency اجباری منتشرنشده یا dependency cycle.
 - رد سازگاری Core نامعتبر.
 - انتشار ترتیب‌دار Module/Industry/Product.
 - enforce شدن entitlement ماژول، dependency اجباری و capability در backend.
