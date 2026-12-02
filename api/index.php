@@ -47,6 +47,7 @@ use App\Services\ResourceBookingService;
 use App\Services\CustomerCRMService;
 use App\Services\StaffWorkforceService;
 use App\Services\NotificationService;
+use App\Services\WorkflowReportingService;
 use App\Services\HospitalityService;
 use App\Services\RestaurantService;
 use App\Services\SalonService;
@@ -497,6 +498,22 @@ $router->post('/tenant/products/{productId}/notifications', static function (arr
     } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
     catch (DomainException $e) { Response::error($e->getMessage(),409); }
     catch (PDOException $e) { Response::error('کلید اعلان تکراری یا داده نامعتبر است.',409); }
+});
+
+// Shared workflow history and scoped operational reporting (financial metrics intentionally excluded).
+$router->get('/tenant/products/{productId}/workflow/{subjectType}/{subjectId}/history', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try { Response::ok(['events'=>(new WorkflowReportingService())->history($context,(string)$params['subjectType'],(int)$params['subjectId'],(int)Request::query('limit','50'))]); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->get('/tenant/products/{productId}/reports/operational-summary', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try { Response::ok(['summary'=>(new WorkflowReportingService())->operationalSummary($context,Request::query('from',''),Request::query('to',''))]); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
 });
 
 // Restaurant dining tables (branch-aware)
