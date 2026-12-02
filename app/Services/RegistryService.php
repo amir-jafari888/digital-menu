@@ -184,15 +184,6 @@ final class RegistryService
         ?array $config = null
     ): void {
         $this->assertConstraint($versionConstraint);
-        if ($config !== null) {
-            if ($config !== [] && array_is_list($config)) {
-                throw new \\InvalidArgumentException('Module config must be a JSON object.');
-            }
-            $configJson = json_encode($config, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
-            if (strlen($configJson) > 16384) {
-                throw new \\InvalidArgumentException('Module config exceeds the 16 KB limit.');
-            }
-        }
         $product = Database::one('SELECT industry_id FROM saas_products WHERE id=?', [$productId]);
         $module = Database::one('SELECT slug,manifest_json,status FROM modules WHERE id=?', [$moduleId]);
         if (!$product || !$module) {
@@ -202,6 +193,14 @@ final class RegistryService
             throw new \DomainException('Disabled modules cannot be attached.');
         }
         $manifest = json_decode((string) $module['manifest_json'], true, 512, JSON_THROW_ON_ERROR);
+        $industrySchemaJson = Database::scalar(
+            'SELECT config_schema_json FROM industry_modules WHERE industry_id=? AND module_id=?',
+            [(int) $product['industry_id'], $moduleId]
+        );
+        $settingsSchema = $industrySchemaJson
+            ? json_decode((string) $industrySchemaJson, true, 512, JSON_THROW_ON_ERROR)
+            : ($manifest['settings_schema'] ?? []);
+        $configJson = $this->encodeModuleConfig($config, $settingsSchema);
         if (($manifest['type'] ?? 'shared') === 'industry') {
             $industrySlug = (string) Database::scalar('SELECT slug FROM industries WHERE id=?', [(int) $product['industry_id']]);
             if (!in_array($industrySlug, $manifest['industries'] ?? [], true)) {
@@ -219,7 +218,7 @@ final class RegistryService
                 $required ? 1 : 0,
                 $versionConstraint,
                 $enabled ? 1 : 0,
-                $config === null ? null : json_encode($config, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+                $configJson,
             ]
         );
     }
@@ -233,6 +232,9 @@ final class RegistryService
     ): void {
         if (!in_array($requirement, ['required', 'recommended', 'optional'], true)) {
             throw new \InvalidArgumentException('Invalid industry module requirement.');
+        }
+        if ($configSchema !== null) {
+            $this->validateSettingsSchema($configSchema);
         }
         $module = Database::one('SELECT status,manifest_json FROM modules WHERE id=?', [$moduleId]);
         if (!$module || !Database::scalar('SELECT id FROM industries WHERE id=?', [$industryId])) {
@@ -609,6 +611,9 @@ final class RegistryService
             throw new \InvalidArgumentException('Settings schema must be a JSON object.');
         }
 
+        if (isset($manifest['settings_schema'])) {
+            $this->validateSettingsSchema($manifest['settings_schema']);
+        }
         if ($type === 'industry' && $manifest['industries'] === []) {
             throw new \\InvalidArgumentException('Industry modules must declare at least one supported industry.');
         }
@@ -628,6 +633,107 @@ final class RegistryService
         $manifest['data'] = $data;
 
         return $manifest;
+    }
+
+    private function validateSettingsSchema(array $schema): void
+    {
+        if ($schema === []) {
+            return;
+        }
+        $allowedSchemaKeys = ['type', 'properties', 'required', 'additionalProperties'];
+        if (array_is_list($schema) || array_diff(array_keys($schema), $allowedSchemaKeys)
+            || ($schema['type'] ?? 'object') !== 'object') {
+            throw new \\InvalidArgumentException('Settings schema must be a supported object schema.');
+        }
+        $properties = $schema['properties'] ?? [];
+        if (!is_array($properties) || ($properties !== [] && array_is_list($properties))) {
+            throw new \\InvalidArgumentException('Settings schema properties must be an object.');
+        }
+        $required = $schema['required'] ?? [];
+        if (!is_array($required) || !array_is_list($required)) {
+            throw new \\InvalidArgumentException('Settings schema required must be a list.');
+        }
+        foreach ($required as $key) {
+            if (!is_string($key) || !array_key_exists($key, $properties)) {
+                throw new \\InvalidArgumentException('Required setting must be declared in properties.');
+            }
+        }
+        foreach ($properties as $key => $definition) {
+            if (!is_string($key) || !preg_match('/^[a-z][a-z0-9_]{0,63}$/', $key)
+                || !is_array($definition) || array_is_list($definition)) {
+                throw new \\InvalidArgumentException('Invalid setting property definition.');
+            }
+            $allowedDefinitionKeys = ['type', 'enum', 'minimum', 'maximum', 'minLength', 'maxLength'];
+            if (array_diff(array_keys($definition), $allowedDefinitionKeys)
+                || !in_array($definition['type'] ?? null, ['string', 'integer', 'number', 'boolean', 'array', 'object'], true)) {
+                throw new \\InvalidArgumentException('Unsupported setting property schema.');
+            }
+            if (isset($definition['enum']) && (!is_array($definition['enum']) || !array_is_list($definition['enum']))) {
+                throw new \\InvalidArgumentException('Setting enum must be a list.');
+            }
+        }
+        if (isset($schema['additionalProperties']) && !is_bool($schema['additionalProperties'])) {
+            throw new \\InvalidArgumentException('additionalProperties must be boolean.');
+        }
+    }
+
+    private function encodeModuleConfig(?array $config, array $schema): ?string
+    {
+        if ($config === null) {
+            return null;
+        }
+        if ($config !== [] && array_is_list($config)) {
+            throw new \\InvalidArgumentException('Module config must be a JSON object.');
+        }
+        $this->validateSettingsSchema($schema);
+        $properties = $schema['properties'] ?? [];
+        foreach (($schema['required'] ?? []) as $key) {
+            if (!array_key_exists($key, $config)) {
+                throw new \\InvalidArgumentException('Missing required module setting: ' . $key);
+            }
+        }
+        foreach ($config as $key => $value) {
+            if (!isset($properties[$key])) {
+                if (($schema['additionalProperties'] ?? false) !== true) {
+                    throw new \\InvalidArgumentException('Unknown module setting: ' . $key);
+                }
+                continue;
+            }
+            $definition = $properties[$key];
+            $valid = match ($definition['type']) {
+                'string' => is_string($value),
+                'integer' => is_int($value),
+                'number' => is_int($value) || is_float($value),
+                'boolean' => is_bool($value),
+                'array' => is_array($value) && array_is_list($value),
+                'object' => is_array($value) && ($value === [] || !array_is_list($value)),
+                default => false,
+            };
+            if (!$valid) {
+                throw new \\InvalidArgumentException('Invalid type for module setting: ' . $key);
+            }
+            if (isset($definition['enum']) && !in_array($value, $definition['enum'], true)) {
+                throw new \\InvalidArgumentException('Invalid enum value for module setting: ' . $key);
+            }
+            if ((is_int($value) || is_float($value)) && isset($definition['minimum']) && $value < $definition['minimum']) {
+                throw new \\InvalidArgumentException('Module setting is below minimum: ' . $key);
+            }
+            if ((is_int($value) || is_float($value)) && isset($definition['maximum']) && $value > $definition['maximum']) {
+                throw new \\InvalidArgumentException('Module setting exceeds maximum: ' . $key);
+            }
+            if (is_string($value) && isset($definition['minLength']) && mb_strlen($value) < $definition['minLength']) {
+                throw new \\InvalidArgumentException('Module setting is shorter than minimum: ' . $key);
+            }
+            if (is_string($value) && isset($definition['maxLength']) && mb_strlen($value) > $definition['maxLength']) {
+                throw new \\InvalidArgumentException('Module setting exceeds maximum length: ' . $key);
+            }
+        }
+        $json = json_encode($config, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+        if (strlen($json) > 16384) {
+            throw new \\InvalidArgumentException('Module config exceeds the 16 KB limit.');
+        }
+
+        return $json;
     }
 
     private function identity(string $slug, string $name): void
