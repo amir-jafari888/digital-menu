@@ -1,5 +1,32 @@
 -- Phase 4: first operational industry modules and shared inventory ledger.
 -- Additive and tenant/product scoped. No destructive DDL or live-data rewrite.
+-- Existing hospitality records gain an explicit branch scope; legacy rows stay at branch_id=0.
+SET @menuchi_ddl = IF(
+    (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='dining_tables' AND column_name='branch_id')=0,
+    'ALTER TABLE dining_tables ADD COLUMN branch_id INT UNSIGNED NOT NULL DEFAULT 0 AFTER tenant_id',
+    'DO 0'
+);
+PREPARE menuchi_stmt FROM @menuchi_ddl;
+EXECUTE menuchi_stmt;
+DEALLOCATE PREPARE menuchi_stmt;
+
+SET @menuchi_ddl = IF(
+    (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='orders' AND column_name='branch_id')=0,
+    'ALTER TABLE orders ADD COLUMN branch_id INT UNSIGNED NOT NULL DEFAULT 0 AFTER tenant_id',
+    'DO 0'
+);
+PREPARE menuchi_stmt FROM @menuchi_ddl;
+EXECUTE menuchi_stmt;
+DEALLOCATE PREPARE menuchi_stmt;
+
+SET @menuchi_ddl = IF(
+    (SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name='orders' AND index_name='idx_orders_tenant_branch_status')=0,
+    'CREATE INDEX idx_orders_tenant_branch_status ON orders(tenant_id,branch_id,status,placed_at)',
+    'DO 0'
+);
+PREPARE menuchi_stmt FROM @menuchi_ddl;
+EXECUTE menuchi_stmt;
+DEALLOCATE PREPARE menuchi_stmt;
 
 CREATE TABLE IF NOT EXISTS inventory_items (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
