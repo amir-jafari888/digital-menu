@@ -52,9 +52,12 @@ final class StaffWorkforceService
 if($weekday<1||$weekday>7||!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/',$opens)||!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/',$closes))throw new \InvalidArgumentException('Invalid staff shift.');
         $openTime=strlen($opens)===5?$opens.':00':$opens;$closeTime=strlen($closes)===5?$closes.':00':$closes;
         if($openTime>=$closeTime)throw new \InvalidArgumentException('Overnight staff shifts are not supported; closing time must be after opening time.');
+        $opens=$openTime;$closes=$closeTime;
         $staff=$this->profile($context,$staffId);
         $pdo=Database::pdo();$pdo->beginTransaction();
         try{
+            $overlap=(int)Database::scalar('SELECT COUNT(*) FROM staff_shifts WHERE tenant_id=? AND product_id=? AND staff_id=? AND weekday=? AND is_active=1 AND opens_at<? AND closes_at>? ',[$context->tenantId,$context->productId,$staffId,$weekday,$closeTime,$openTime]);
+            if($overlap>0)throw new \\DomainException('Staff shifts cannot overlap across branches.');
             $id=Database::insert('INSERT INTO staff_shifts(tenant_id,product_id,branch_id,staff_id,weekday,opens_at,closes_at) VALUES(?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,$staffId,$weekday,$opens,$closes]);
             Database::run('INSERT INTO resource_availability_rules(tenant_id,product_id,resource_id,weekday,opens_at,closes_at) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->productId,(int)$staff['resource_id'],$weekday,$opens,$closes]);
             $pdo->commit();return $id;
