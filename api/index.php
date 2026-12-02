@@ -1561,6 +1561,26 @@ $router->post('/tenant/products/{productId}/industry-workflow/{recordId}/transit
     catch (DomainException $e) { Response::error($e->getMessage(),403); }
 });
 
+$router->get('/tenant/products/{productId}/industry-workflow/{recordId}/links', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+        Response::ok(['links'=>(new IndustryVerticalService())->operationalLinks($context,(int)$params['recordId'])]);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/industry-workflow/{recordId}/links', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+        $links=(new IndustryVerticalService())->linkOperationalReferences($context,(int)$params['recordId'],Request::all());
+        Response::ok(['links'=>$links]);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('ارتباط عملیاتی با محدودیت داده مواجه شد.',409); }
+});
+
 $router->fallback(static function (): void {
     Response::error('مسیر API پیدا نشد.', 404);
 });
