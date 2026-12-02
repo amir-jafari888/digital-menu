@@ -258,7 +258,7 @@ final class RegistryService
 
     public function detachModule(int $productId, int $moduleId): void
     {
-        $product = Database::one('SELECT status FROM saas_products WHERE id=?', [$productId]);
+        $product = Database::one('SELECT status,industry_id FROM saas_products WHERE id=?', [$productId]);
         $module = Database::one('SELECT id FROM modules WHERE id=?', [$moduleId]);
         if (!$product || !$module) {
             throw new \DomainException('Product or module not found.');
@@ -273,11 +273,25 @@ final class RegistryService
         if ((int) $assignment['is_required'] === 1) {
             throw new \DomainException('Required product modules cannot be detached.');
         }
+        $industryAssignment = Database::one(
+            'SELECT requirement,enabled_by_default FROM industry_modules WHERE industry_id=? AND module_id=?',
+            [(int) $product['industry_id'], $moduleId]
+        );
+        if ($industryAssignment && $industryAssignment['requirement'] === 'required') {
+            throw new \DomainException('Required industry modules cannot be detached.');
+        }
 
         $pdo = Database::pdo();
         $pdo->beginTransaction();
         try {
-            Database::run('DELETE FROM product_modules WHERE product_id=? AND module_id=?', [$productId, $moduleId]);
+            if ($industryAssignment && (int) $industryAssignment['enabled_by_default'] === 1) {
+                Database::run(
+                    'UPDATE product_modules SET is_enabled=0 WHERE product_id=? AND module_id=?',
+                    [$productId, $moduleId]
+                );
+            } else {
+                Database::run('DELETE FROM product_modules WHERE product_id=? AND module_id=?', [$productId, $moduleId]);
+            }
             if ($product['status'] === 'published') {
                 $composition = $this->validateProductComposition($productId);
                 if (!$composition['valid']) {
