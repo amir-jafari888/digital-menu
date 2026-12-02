@@ -43,11 +43,14 @@ final class HospitalityService
             throw new \InvalidArgumentException('Invalid kitchen ticket details.');
         }
         $order = Database::one(
-            'SELECT id FROM orders WHERE id=? AND tenant_id=? AND branch_id=? LIMIT 1',
+            'SELECT id,status FROM orders WHERE id=? AND tenant_id=? AND branch_id=? LIMIT 1',
             [$orderId,$context->tenantId,$context->branchId]
         );
         if (!$order) {
-            throw new \DomainException('Order not found in the selected tenant.');
+            throw new \DomainException('Order not found in the selected tenant and branch.');
+        }
+        if (in_array($order['status'],['completed','canceled'],true)) {
+            throw new \DomainException('Completed or canceled orders cannot enter the kitchen queue.');
         }
 
         $existing = Database::scalar(
