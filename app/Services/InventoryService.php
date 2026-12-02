@@ -45,16 +45,22 @@ final class InventoryService
             throw new \InvalidArgumentException('Inventory thresholds and costs cannot be negative.');
         }
 
-        $warehouseId = Database::scalar(
-            "SELECT id FROM inventory_warehouses WHERE tenant_id=? AND product_id=? AND branch_id=? AND code='default' AND is_active=1",
-            [$context->tenantId,$context->productId,$context->branchId]
-        );
-        if (!$warehouseId) {
-            $warehouseId = Database::insert(
-                "INSERT INTO inventory_warehouses(tenant_id,product_id,branch_id,code,name,is_default,created_by)
-                 VALUES(?,?,?,'default','انبار اصلی',1,?)",
-                [$context->tenantId,$context->productId,$context->branchId,$context->userId]
+        $requestedWarehouseId=(int)($input['warehouse_id']??0);
+        if($requestedWarehouseId>0){
+            $warehouseId=Database::scalar('SELECT id FROM inventory_warehouses WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND is_active=1',[$requestedWarehouseId,$context->tenantId,$context->productId,$context->branchId]);
+            if(!$warehouseId)throw new \\DomainException('Warehouse not found in current scope.');
+        }else{
+            $warehouseId = Database::scalar(
+                "SELECT id FROM inventory_warehouses WHERE tenant_id=? AND product_id=? AND branch_id=? AND code='default' AND is_active=1",
+                [$context->tenantId,$context->productId,$context->branchId]
             );
+            if (!$warehouseId) {
+                $warehouseId = Database::insert(
+                    "INSERT INTO inventory_warehouses(tenant_id,product_id,branch_id,code,name,is_default,created_by)
+                     VALUES(?,?,?,'default','انبار اصلی',1,?)",
+                    [$context->tenantId,$context->productId,$context->branchId,$context->userId]
+                );
+            }
         }
 
         return Database::insert(
