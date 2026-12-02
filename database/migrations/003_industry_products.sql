@@ -28,15 +28,6 @@ PREPARE menuchi_stmt FROM @menuchi_ddl;
 EXECUTE menuchi_stmt;
 DEALLOCATE PREPARE menuchi_stmt;
 
-SET @menuchi_ddl = IF(
-    (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='salon_commissions' AND column_name='branch_id')=0,
-    'ALTER TABLE salon_commissions ADD COLUMN branch_id INT UNSIGNED NOT NULL DEFAULT 0 AFTER product_id',
-    'DO 0'
-);
-PREPARE menuchi_stmt FROM @menuchi_ddl;
-EXECUTE menuchi_stmt;
-DEALLOCATE PREPARE menuchi_stmt;
-
 CREATE TABLE IF NOT EXISTS inventory_items (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     tenant_id INT UNSIGNED NOT NULL,
@@ -211,7 +202,16 @@ CREATE TABLE IF NOT EXISTS salon_commissions (
     CONSTRAINT fk_salon_commissions_product FOREIGN KEY (product_id) REFERENCES saas_products(id) ON DELETE CASCADE,
     CONSTRAINT fk_salon_commissions_appointment FOREIGN KEY (appointment_id) REFERENCES salon_appointments(id) ON DELETE CASCADE,
     CONSTRAINT fk_salon_commissions_staff FOREIGN KEY (staff_id) REFERENCES salon_staff(id) ON DELETE RESTRICT
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+ ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+SET @menuchi_ddl = IF(
+    (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='salon_commissions' AND column_name='branch_id')=0,
+    'ALTER TABLE salon_commissions ADD COLUMN branch_id INT UNSIGNED NOT NULL DEFAULT 0 AFTER product_id',
+    'DO 0'
+);
+PREPARE menuchi_stmt FROM @menuchi_ddl;
+EXECUTE menuchi_stmt;
+DEALLOCATE PREPARE menuchi_stmt;
 
 CREATE TABLE IF NOT EXISTS education_students (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
