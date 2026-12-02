@@ -9,6 +9,7 @@ use App\Services\BranchService;
 use App\Services\IndustryVerticalService;
 use App\Services\CustomerCRMService;
 use App\Services\StaffWorkforceService;
+use App\Services\ResourceBookingService;
 use App\Services\PlanService;
 use App\Services\RegistryService;
 use App\Services\SubscriptionService;
@@ -118,6 +119,16 @@ verticalExpect(DomainException::class,static function()use($service,$travelConte
 
 // The same physical hotel room cannot have overlapping active reservations.
 $hotelContext=$contexts['hotel'];
+$resourceBookingEngine=new ResourceBookingService();
+$hotelRoomResourceId=$resourceBookingEngine->createResource($hotelContext,['resource_type'=>'hotel-room','code'=>'ROOM-101','name'=>'Hotel Room 101','capacity_units'=>1]);
+$hotelCustomerId=(new CustomerCRMService())->create($hotelContext,['display_name'=>'Hotel CRM Guest','phone'=>'09129990003']);
+$hotelBookingLinks=$service->linkBooking($hotelContext,$recordIds['hotel'],[
+    'code'=>'HOTEL-RES-001','title'=>'Hotel Room 101 Stay',
+    'starts_at'=>'2027-01-15 14:00:00','ends_at'=>'2027-01-17 12:00:00',
+    'idempotency_key'=>'hotel-link-booking-001','customer_id'=>$hotelCustomerId,
+    'resources'=>[['resource_id'=>$hotelRoomResourceId,'capacity_units'=>1]],
+]);
+verticalAssert((int)($hotelBookingLinks['booking_id']??0)>0&&(int)($hotelBookingLinks['customer_profile_id']??0)===$hotelCustomerId&&($hotelBookingLinks['booking_status']??'')==='confirmed','Hotel reservation records must link to a real room Resource, shared Booking and CRM guest.');
 $hotelOverlap=$products['hotel']['input'];
 $hotelOverlap['code']='VERT-HOTEL-OVERLAP';
 $hotelOverlap['starts_at']='2027-01-16 10:00:00';
