@@ -26,7 +26,10 @@
         }
 
         var headers = new Headers(options.headers || {});
-        headers.set('Accept', 'application/json');\n        var csrfMeta = document.querySelector('meta[name="csrf-token"]');\n        var csrfToken = options.csrfToken || (csrfMeta ? csrfMeta.getAttribute('content') : '');\n        if (method !== 'GET' && csrfToken) headers.set('X-CSRF-Token', csrfToken);
+        headers.set('Accept', 'application/json');
+        var csrfMeta = document.querySelector('meta[name="csrf-token"]');
+        var csrfToken = options.csrfToken || (csrfMeta ? csrfMeta.getAttribute('content') : '');
+        if (method !== 'GET' && csrfToken) headers.set('X-CSRF-Token', csrfToken);
         var init = {
             method: method,
             headers: headers,
