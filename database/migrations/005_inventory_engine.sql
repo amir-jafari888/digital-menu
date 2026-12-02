@@ -46,6 +46,26 @@ JOIN inventory_warehouses w
 SET i.warehouse_id=w.id
 WHERE i.warehouse_id IS NULL;
 
+-- One SKU may exist in multiple warehouses inside the same branch.
+SET @menuchi_ddl = IF(
+  (SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name='inventory_items' AND index_name='uq_inventory_item_sku')>0,
+  'ALTER TABLE inventory_items DROP INDEX uq_inventory_item_sku',
+  'DO 0'
+);
+PREPARE menuchi_stmt FROM @menuchi_ddl;
+EXECUTE menuchi_stmt;
+DEALLOCATE PREPARE menuchi_stmt;
+
+SET @menuchi_ddl = IF(
+  (SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name='inventory_items' AND index_name='uq_inventory_item_warehouse_sku')=0,
+  'CREATE UNIQUE INDEX uq_inventory_item_warehouse_sku ON inventory_items(tenant_id,product_id,branch_id,warehouse_id,sku)',
+  'DO 0'
+);
+PREPARE menuchi_stmt FROM @menuchi_ddl;
+EXECUTE menuchi_stmt;
+DEALLOCATE PREPARE menuchi_stmt;
+
+
 SET @menuchi_ddl = IF(
   (SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name='inventory_items' AND index_name='idx_inventory_items_warehouse')=0,
   'CREATE INDEX idx_inventory_items_warehouse ON inventory_items(tenant_id,product_id,branch_id,warehouse_id,is_active)',
