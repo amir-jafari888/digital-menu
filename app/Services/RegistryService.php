@@ -351,26 +351,44 @@ final class RegistryService
         if (($manifest['type'] ?? 'shared') === 'industry' && !in_array($industrySlug, $manifest['industries'] ?? [], true)) {
             throw new \DomainException('Module manifest does not support this industry.');
         }
-        Database::run(
-            'INSERT INTO industry_modules(industry_id,module_id,requirement,enabled_by_default,config_schema_json)
-             VALUES(?,?,?,?,?)
-             ON DUPLICATE KEY UPDATE requirement=VALUES(requirement),enabled_by_default=VALUES(enabled_by_default),
-                config_schema_json=VALUES(config_schema_json)',
-            [
-                $industryId,
-                $moduleId,
-                $requirement,
-                $enabledByDefault ? 1 : 0,
-                $configSchema === null ? null : json_encode($configSchema, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
-            ]
-        );
+
+        $pdo = Database::pdo();
+        $pdo->beginTransaction();
+        try {
+            Database::run(
+                'INSERT INTO industry_modules(industry_id,module_id,requirement,enabled_by_default,config_schema_json)
+                 VALUES(?,?,?,?,?)
+                 ON DUPLICATE KEY UPDATE requirement=VALUES(requirement),enabled_by_default=VALUES(enabled_by_default),
+                    config_schema_json=VALUES(config_schema_json)',
+                [
+                    $industryId,
+                    $moduleId,
+                    $requirement,
+                    $enabledByDefault ? 1 : 0,
+                    $configSchema === null ? null : json_encode((object) $configSchema, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+                ]
+            );
+
+            foreach (Database::all("SELECT id FROM saas_products WHERE industry_id=? AND status='published'", [$industryId]) as $product) {
+                $composition = $this->validateProductComposition((int) $product['id']);
+                if (!$composition['valid']) {
+                    throw new \DomainException('Industry module change would invalidate a published product: ' . implode('; ', $composition['errors']));
+                }
+                foreach ($composition['modules'] as $resolvedModule) {
+                    if ($resolvedModule['status'] !== 'published') {
+                        throw new \DomainException('Published products can only use published modules.');
+                    }
+                }
+            }
+            $pdo->commit();
+        } catch (\Throwable $error) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $error;
+        }
     }
 
-    /**
-     * Replace the capability map for one industry. Values are planned, available or deprecated.
-     *
-     * @param array<string,string> $capabilities
-     */
     public function syncIndustryCapabilities(int $industryId, array $capabilities): void
     {
         if (!Database::scalar('SELECT id FROM industries WHERE id=?', [$industryId])) {
