@@ -56,11 +56,18 @@ final class SalonService
         $userId=isset($input['user_id'])?(int)$input['user_id']:0;
         $commission=$this->percentage($input['commission_percent']??0);
         if($name===''||mb_strlen($name)>120)throw new \InvalidArgumentException('Staff display name is required.');
-        if($userId>0&&!Database::scalar(
-            "SELECT tm.id FROM tenant_memberships tm JOIN users u ON u.id=tm.user_id
-             WHERE tm.tenant_id=? AND tm.user_id=? AND tm.status='active' AND u.status='active'",
-            [$context->tenantId,$userId]
-        ))throw new \DomainException('Staff login must belong to an active tenant member.');
+        if($userId>0){
+            $membership=Database::one(
+                "SELECT tm.id,tm.branch_scope_mode FROM tenant_memberships tm JOIN users u ON u.id=tm.user_id
+                 WHERE tm.tenant_id=? AND tm.user_id=? AND tm.status='active' AND u.status='active'",
+                [$context->tenantId,$userId]
+            );
+            if(!$membership)throw new \DomainException('Staff login must belong to an active tenant member.');
+            if($context->branchId>0&&$membership['branch_scope_mode']==='selected'&&!Database::scalar(
+                'SELECT id FROM membership_branch_scopes WHERE membership_id=? AND branch_id=?',
+                [(int)$membership['id'],$context->branchId]
+            ))throw new \DomainException('Staff login is not authorized for this branch.');
+        }
         return Database::insert(
             'INSERT INTO salon_staff(tenant_id,product_id,branch_id,user_id,display_name,commission_percent)
              VALUES(?,?,?,?,?,?)',
