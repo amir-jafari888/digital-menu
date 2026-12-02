@@ -152,7 +152,7 @@ return [
 
 ## ۷. مدل داده افزوده‌شده
 
-Migration افزایشی `002_industry_modules.sql` این بخش‌ها را اضافه می‌کند:
+Migration افزایشی `002_industry_modules.sql` این بخش‌ها را اضافه می‌کند. ایجاد جدول‌ها با `IF NOT EXISTS` و افزودن ستون‌ها با بررسی `information_schema` انجام می‌شود تا در صورت توقف بین statementها، اجرای مجدد روی دیتابیس disposable یا Staging قابل ادامه باشد:
 
 | جدول | مسئولیت |
 |---|---|
