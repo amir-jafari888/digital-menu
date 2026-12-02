@@ -441,7 +441,9 @@ final class RegistryService
         }
         $normalizedCapabilities = [];
         foreach ($capabilities as $capability) {
-            if (!is_array($capability) || !isset($capability['industry'], $capability['key'])) {
+            if (!is_array($capability) || !isset($capability['industry'], $capability['key'])
+                || !preg_match('/^[a-z][a-z0-9-]{1,78}[a-z0-9]$/', (string) $capability['industry'])
+                || !preg_match('/^[a-z][a-z0-9._-]{2,119}$/', (string) $capability['key'])) {
                 throw new \InvalidArgumentException('Invalid module capability declaration.');
             }
             $mode = (string) ($capability['mode'] ?? 'provides');
@@ -456,7 +458,7 @@ final class RegistryService
         }
 
         $data = $manifest['data'] ?? [];
-        if (!is_array($data) || array_is_list($data)) {
+        if (!is_array($data) || ($data !== [] && array_is_list($data))) {
             throw new \InvalidArgumentException('Manifest data metadata must be an object.');
         }
         $dataKeys = array_diff(array_keys($data), ['tables', 'tenant_scoped', 'branch_scoped', 'sensitive']);
@@ -466,10 +468,21 @@ final class RegistryService
         if (isset($data['tables']) && (!is_array($data['tables']) || !array_is_list($data['tables']))) {
             throw new \InvalidArgumentException('Module data tables must be a list.');
         }
-        if (isset($manifest['settings_schema']) && (!is_array($manifest['settings_schema']) || array_is_list($manifest['settings_schema']))) {
+        if (isset($manifest['settings_schema']) && (!is_array($manifest['settings_schema']) || ($manifest['settings_schema'] !== [] && array_is_list($manifest['settings_schema'])))) {
             throw new \InvalidArgumentException('Settings schema must be a JSON object.');
         }
 
+        if ($type === 'industry' && $manifest['industries'] === []) {
+            throw new \\InvalidArgumentException('Industry modules must declare at least one supported industry.');
+        }
+        foreach ($normalizedCapabilities as $capability) {
+            if (!in_array($capability['industry'], $manifest['industries'], true)) {
+                throw new \\InvalidArgumentException('Module capability industry must be listed in industries.');
+            }
+        }
+        if ($data === []) {
+            $data = ['tables' => []];
+        }
         $manifest['schema_version'] = 1;
         $manifest['type'] = $type;
         $manifest['core_constraint'] = $coreConstraint;
