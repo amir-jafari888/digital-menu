@@ -55,11 +55,11 @@ final class CatalogService
         $where = $publishedOnly ? " AND ic.delivery_status='available' AND i.status='published'" : '';
 
         return Database::all(
-            'SELECT ic.capability_key,ic.name,ic.description,ic.capability_group,ic.delivery_status,
+            "SELECT ic.capability_key,ic.name,ic.description,ic.capability_group,ic.delivery_status,
                     ic.entitlement_key,ic.metadata_json
              FROM industry_capabilities ic JOIN industries i ON i.id=ic.industry_id
-             WHERE i.slug=? AND i.status<>'disabled' ' . $where . '
-             ORDER BY ic.sort_order,ic.id',
+             WHERE i.slug=? AND i.status<>'disabled' " . $where . "
+             ORDER BY ic.sort_order,ic.id",
             [$industrySlug]
         );
     }
@@ -69,12 +69,12 @@ final class CatalogService
         $where = $publishedOnly ? " AND m.status='published' AND i.status='published'" : " AND m.status<>'disabled'";
 
         return Database::all(
-            'SELECT m.id,m.slug,m.name,m.version,m.status,im.requirement,im.enabled_by_default,
+            "SELECT m.id,m.slug,m.name,m.version,m.status,im.requirement,im.enabled_by_default,
                     im.config_schema_json
              FROM industry_modules im JOIN industries i ON i.id=im.industry_id
              JOIN modules m ON m.id=im.module_id
-             WHERE i.slug=? AND i.status<>'disabled' ' . $where . '
-             ORDER BY im.sort_order,m.slug',
+             WHERE i.slug=? AND i.status<>'disabled' " . $where . "
+             ORDER BY im.sort_order,m.slug",
             [$industrySlug]
         );
     }
