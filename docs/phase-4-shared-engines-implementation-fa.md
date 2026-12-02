@@ -155,6 +155,20 @@
 
 مسیرهای write در API با Auth و CSRF محافظت شده‌اند و سرویس‌ها ModuleAccess/Permission و Tenant/Product/Branch scope را enforce می‌کنند. این موضوع جایگزین تست امنیتی مستقل و E2E نیست.
 
+## Hardening تکمیلی در آخرین بازبینی
+
+پس از بازبینی کد و تست‌ها، موارد زیر نیز روی همین شاخه اعمال شدند:
+
+- Stock movement می‌تواند مقدار را از واحد ورودی به واحد پایه همان کالا تبدیل کند؛ API movement فیلد `unit` را می‌پذیرد.
+- موجودی رزروشده در برابر sale/consumption/waste/purchase_return مستقیم محافظت می‌شود.
+- idempotency رزرو، انتقال، Purchase Receipt و Booking payload را مقایسه می‌کند؛ استفاده مجدد از کلید با payload متفاوت رد می‌شود.
+- رزروهای منقضی‌شده با sweep اتمیک آزاد می‌شوند؛ API آن `POST /tenant/products/{productId}/inventory/reservations/expire` است و reserve جدید نیز sweep محدود انجام می‌دهد.
+- Resource blackout با رد تعارض رزرو فعال قابل ثبت است؛ API آن `POST /tenant/products/{productId}/resources/{resourceId}/blackouts` است.
+- Secure Document فقط subject typeهای ثابت و رکورد موجود در همان Tenant/Product/Branch را می‌پذیرد؛ نام جدول از ورودی کاربر ساخته نمی‌شود.
+- تست‌های Integration برای تبدیل واحد، reconciliation، محافظت stock رزروشده، replayهای نامعتبر idempotency، انقضای رزرو، Booking payload و blackout اضافه شده‌اند.
+
+این تست‌ها هنوز جایگزین تست رقابتی چند connection نیستند. Upload/download واقعی سند نیز به تنظیم `PRIVATE_STORAGE_PATH` خارج از web root در محیط اجرا نیاز دارد.
+
 ## وضعیت پذیرش
 
 CI نهایی کد این برش روی SHA `65c6efef0d31209dccfbbed5f68ee519dc7bc259` موفق است؛ هر دو ماتریس MySQL 8.0 و MariaDB 10.11 و PHP syntax سبز شده‌اند. پس از آن فقط اسناد به‌روزرسانی شده‌اند.
