@@ -11,7 +11,7 @@
 - **Widget Engine:** ثبت Provider فقط در کد سمت سرور؛ JSON فقط نوع Widget و metadata را مشخص می‌کند. Permission و Entitlement هر Widget پیش از اجرای Provider بررسی می‌شوند. خطای Provider جزئیات داخلی را افشا نمی‌کند.
 - **Theme:** تبدیل توکن‌های رنگ Hex مجاز به CSS variables؛ CSS یا URL دلخواه قابل تزریق نیست.
 - **API Integration:** Endpoint احراز هویت‌شده `GET /api/index.php/tenant/products/{productId}/dashboard` که محصول، Tenant، اشتراک فعال و مجوزها را سمت سرور بررسی می‌کند. کلاینت JS درخواست GET را deduplicate می‌کند و خطاهای 401/403/419 را تفکیک می‌کند؛ برای Mutation توکن CSRF را از meta می‌خواند.
-- **نمونه محصول:** دو Manifest مستقل برای `restaurant` و `salon` با Schema مشترک.
+- **نمونه محصول:** دو Manifest مستقل برای `restaurant-management` و `salon-management` با Schema مشترک.
 - **Shell Assets:** فایل‌های CSS/JS موتور در Layout فعلی پنل بارگذاری می‌شوند.
 
 ## فایل‌های اصلی
