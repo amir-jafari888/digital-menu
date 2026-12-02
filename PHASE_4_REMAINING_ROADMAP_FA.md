@@ -103,7 +103,7 @@
 
 ### 4.2.3 Booking & Scheduling Engine
 
-- [x] lifecycle رزرو با وضعیت‌های pending/confirmed/canceled/no_show/completed پیاده شده؛ reschedule workflow هنوز باقی است.
+- [x] lifecycle رزرو با وضعیت‌های pending/confirmed/canceled/no_show/completed پیاده شده؛ reschedule اتمیک با کنترل ظرفیت Resource و ثبت audit/history اضافه شده است؛ buffer و recurring booking باقی است.
 - [x] Booking به Customer و چند Resource و به‌صورت ضمنی Staff resource متصل است؛ Branch/Product در رکورد و scope enforce می‌شوند.
 - [x] بازه زمانی، ظرفیت و تخصیص چندمنبعی پایه پیاده شده؛ buffer و recurring booking باقی است.
 - [ ] سیاست لغو، مهلت، جریمه و پیش‌پرداخت را به‌صورت قابل پیکربندی و مستقل از Payment پیاده کن.
@@ -116,7 +116,7 @@
 
 - [x] Customer profile با مرز Tenant/Product/Branch مستقل ایجاد شده؛ هویت cross-product عمداً فعال نیست.
 - [ ] سیاست تشخیص تکراری بودن مشتری و ادغام امن رکوردها را تعیین کن.
-- [x] اطلاعات تماس و consent با history پیاده شده؛ tags و interaction timeline باقی است.
+- [x] اطلاعات تماس و consent با history پیاده شده؛ CRM Tags و Interaction Timeline با Migration 015، API و تست isolation/idempotency اضافه شده‌اند؛ deduplication/merge همچنان باز است.
 - [x] دسترسی شعبه‌ای در service enforce شده؛ granular field-level visibility نیازمند تکمیل است.
 - [x] CRM customer موجود به Salon Appointment و Vertical Reservation/Workflow record متصل می‌شود؛ اتصال به Order/Invoice/Support و سیاست هویت cross-product باز است.
 - [x] sidecar `industry_record_links` و API اتصال صریح CRM customer برای ۱۷ vertical اضافه شد؛ تبدیل خودکار نام/تلفن و dedupe عمداً تا تأیید policy انجام نمی‌شود.
