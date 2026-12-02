@@ -171,6 +171,15 @@ $otherTenant=$tenantService->create($ownerId,'Phase 4 Gym Isolation','phase4-gym
 $tenantService->setStatus($otherTenant,'active',$ownerId);
 $subscriptionService->start($otherTenant,$planIds['gym'],'monthly',$ownerId);
 $otherContext=TenantContext::resolve($ownerId,$otherTenant,0,(int)Database::scalar("SELECT id FROM saas_products WHERE slug='gym-management'"));
+$otherTenantResource=$resourceBookingEngine->createResource($otherContext,['resource_type'=>'test-room','code'=>'OTHER-ROOM-01','name'=>'Other tenant room','capacity_units'=>1]);
+verticalExpect(DomainException::class,static function()use($service,$hotelContext,$recordIds,$otherTenantResource):void{
+    $service->linkBooking($hotelContext,$recordIds['hotel'],[
+        'code'=>'HOTEL-CROSS-TENANT','title'=>'Invalid cross tenant room',
+        'starts_at'=>'2027-01-15 14:00:00','ends_at'=>'2027-01-17 12:00:00',
+        'idempotency_key'=>'hotel-cross-tenant-01',
+        'resources'=>[['resource_id'=>$otherTenantResource,'capacity_units'=>1]],
+    ]);
+},'Reservation verticals must not link Resources from another tenant or product.');
 verticalExpect(DomainException::class,static function()use($service,$otherContext,$recordIds):void{
     $service->transition($otherContext,$recordIds['gym'],'active');
 },'A workflow record must not cross tenant boundaries.');
