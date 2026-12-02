@@ -239,3 +239,44 @@
 8. تست امنیتی و پذیرش مستقل هر مصرف‌کننده Engine.
 
 **نتیجه:** مرحله 4.2 به‌صورت کامل پذیرفته نشده است. زیرساخت‌های Inventory، Resource/Booking، Customer، Staff، Notification، Workflow/Reporting و Document ایجاد شده‌اند؛ اما تکمیل مصرف‌کننده‌های واقعی و تست‌های رقابتی/عملیاتی هنوز باقی است.
+
+
+## اجرای تکمیلی مستقل از تصمیم مالک محصول — 2026-12-02
+
+این بخش وضعیت تغییرات انجام‌شده پس از گزارش قبلی را ثبت می‌کند؛ موارد تصمیم‌محور مالی/حقوقی یا وابسته به تنظیمات محیط اجرا عمداً حدس زده نشده‌اند.
+
+### تغییرات اجرایی
+
+- Workflow CI قدیمی `.github/workflows/php-lint.yml` با تعداد واقعی ۱۴ migration هماهنگ شد. دو assertion قدیمی که پس از اضافه‌شدن Migrationهای 012 تا 014 هنوز ۱۱ را انتظار می‌کشیدند اصلاح شدند؛ مرحله replay پس از حذف و اجرای مجدد دو migration نیز مقدار نهایی ۱۴ را بررسی می‌کند.
+- تست رقابت موجودی و Booking از دو به چهار process مستقل با connection جداگانه DB افزایش یافت. برای هر race دقیقاً یک عملیات موفق و سه conflict مورد انتظار لازم است.
+- تست CRM منفی برای جلوگیری از خواندن Customer متعلق به Branch دیگر اضافه شد؛ تست Tenant/Product isolation قبلی حفظ شده است.
+- تست Notification اضافه شد که اگر consent بعد از enqueue و قبل از claim لغو شود، پیام به worker تحویل نمی‌شود و Outbox به dead می‌رود.
+- `WorkflowReportingService::recordTransition` اکنون علاوه بر history، رویداد `workflow.transitioned` را در همان transaction در `domain_event_outbox` ثبت می‌کند؛ کلید idempotency بر پایه شناسه history ساخته می‌شود تا rollback transition، event یتیم باقی نگذارد.
+- برای Domain Eventها بازیابی claimهای processing منقضی‌شده و مسیر `markDomainEventFailed` با retry/backoff و dead-letter اضافه شد.
+- تست Integration، تولید خودکار event در transition، idempotency، رد payload متفاوت، جداسازی Tenant/Product، claim/publish و dead-letter را بررسی می‌کند.
+
+### شواهد CI روی کد
+
+<text>HEAD تأییدشده در زمان این گزارش: `a7b0975c3b05d8858e71dc3b08ddc201c4b4a7d5`</text>
+
+- PHP syntax و SaaS Core smoke tests: موفق — [Run #46984246425](https://github.com/amir-jafari888/digital-menu/actions/runs/46984246425)
+- Phase 4 integration: موفق — [Run #46984246418](https://github.com/amir-jafari888/digital-menu/actions/runs/46984246418)
+- ماتریس MySQL 8.0 و MariaDB 10.11، migration/replay، SaaS Core، Industry Modules، Industry Products، Industry Verticals و canonical fresh-install در Workflow فاز چهار اجرا شده‌اند.
+- تست‌های چهار process مستقل Inventory و Booking و تست‌های جدید Outbox/CRM/Notification در همان اجرای موفق Integration قرار دارند.
+
+### محدودیت‌های باقیمانده — همچنان باز
+
+1. Variantهای تخصصی پوشاک و اتصال SKUهای عمودی به Inventory Ledger؛ همچنین production/consumption قنادی، گل‌فروشی و خشکشویی.
+2. raceهای چند process برای transfer و purchase receipt و تست stress طولانی‌تر.
+3. مهاجرت end-to-end رزروهای Travel، Clinic/Veterinary، Event، Education و Photography به Resource/Booking؛ اتصال API عمومی به‌تنهایی مصرف‌کننده کامل محسوب نمی‌شود.
+4. CRM tags و interaction timeline، deduplication/merge، و اتصال مستقیم به Order/Invoice/Support. تشخیص/ادغام خودکار هویت بدون سیاست مصوب انجام نمی‌شود.
+5. اتصال کامل Staff به workflowهای تعمیر/مأموریت/سفارش و commission engine؛ محاسبه commission به قواعد مالی نیاز دارد.
+6. Notification provider adapter/worker و delivery receipt واقعی؛ هیچ پیام واقعی با credential سرویس خارجی ارسال نشده است.
+7. اجرای upload/download واقعی Document در محیط دارای `PRIVATE_STORAGE_PATH` خارج از web root؛ malware scanning، signed URL و retention/purge باز هستند.
+8. اتصال downstream consumerها به Domain Event Outbox و تکمیل Reporting read modelها، pagination/filter و KPIهای اختصاصی.
+9. Financial Engine همچنان Blocked تا تصمیم درباره currency، tax، rounding، refund، ledger و commission.
+10. timezone/DST، overnight، buffer و recurring booking تا تعیین ADR-004-005 باز هستند.
+
+### مرز پذیرش
+
+CI سبز به معنی تکمیل مرحله 4.2 نیست. این نتیجه فقط صحت مجموعه تست‌های فعلی روی MySQL 8.0 و MariaDB 10.11 را ثابت می‌کند. مهاجرت تمام مصرف‌کننده‌ها، تست محیط واقعی فایل/Provider، سیاست‌های مسدودشده و معیارهای خروج هر Engine همچنان باید تکمیل شوند. PR #4 همچنان Draft/Open است و Merge یا Production migration/deploy انجام نشده است.
