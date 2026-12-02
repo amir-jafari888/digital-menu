@@ -38,6 +38,43 @@ final class InventoryEngineService
         );
     }
 
+    public function expireDueReservations(TenantContext $context,int $limit=100): int
+    {
+        $this->authorize($context,'inventory.manage');
+        $pdo=Database::pdo();$pdo->beginTransaction();
+        try {
+            $expired=$this->expireDueReservationsInTransaction($context,$limit);
+            $pdo->commit();
+            return $expired;
+        } catch (\\Throwable $e) {
+            if($pdo->inTransaction())$pdo->rollBack();
+            throw $e;
+        }
+    }
+
+    private function expireDueReservationsInTransaction(TenantContext $context,int $limit=100): int
+    {
+        $limit=max(1,min(500,$limit));
+        $rows=Database::all("SELECT id FROM inventory_reservations
+            WHERE tenant_id=? AND product_id=? AND branch_id=? AND status='reserved'
+              AND expires_at IS NOT NULL AND expires_at<=NOW()
+            ORDER BY id LIMIT ".$limit." FOR UPDATE",[$context->tenantId,$context->productId,$context->branchId]);
+        $expired=0;
+        foreach($rows as $row) {
+            $reservationId=(int)$row['id'];
+            $lines=Database::all('SELECT item_id,quantity FROM inventory_reservation_lines WHERE reservation_id=? ORDER BY item_id',[$reservationId]);
+            foreach($lines as $line) {
+                $item=Database::one('SELECT id,reserved_quantity FROM inventory_items WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? FOR UPDATE',[(int)$line['item_id'],$context->tenantId,$context->productId,$context->branchId]);
+                if(!$item||(float)$item['reserved_quantity']+0.000001<(float)$line['quantity'])throw new \\DomainException('Expired reservation stock projection is inconsistent.');
+                Database::run('UPDATE inventory_items SET reserved_quantity=reserved_quantity-? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$line['quantity'],(int)$line['item_id'],$context->tenantId,$context->productId,$context->branchId]);
+            }
+            Database::run("UPDATE inventory_reservations SET status='expired' WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status='reserved'",[$reservationId,$context->tenantId,$context->productId,$context->branchId]);
+            $this->audit($context,'inventory.reservation.expired','inventory_reservation',$reservationId,[]);
+            $expired++;
+        }
+        return $expired;
+    }
+
     /** @param array<int,array{item_id:int,quantity:mixed}> $lines */
     public function reserve(TenantContext $context,int $warehouseId,string $referenceType,int $referenceId,string $key,array $lines,?string $expiresAt=null,string $note=''): int
     {
@@ -49,6 +86,7 @@ final class InventoryEngineService
         $pdo=Database::pdo();$pdo->beginTransaction();
         try {
             $warehouse=$this->warehouse($context,$warehouseId);
+            $this->expireDueReservationsInTransaction($context,100);
             $existing=Database::one('SELECT id,branch_id,warehouse_id,reference_type,reference_id,status,expires_at,note FROM inventory_reservations WHERE tenant_id=? AND product_id=? AND idempotency_key=? FOR UPDATE',[$context->tenantId,$context->productId,$key]);
             if($existing){
                 $saved=[];
