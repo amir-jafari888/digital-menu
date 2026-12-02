@@ -32,13 +32,19 @@ final class ResourceBookingService
         if(!preg_match('/^[a-z][a-z0-9_-]{1,38}$/',$type)||!preg_match('/^[A-Z0-9][A-Z0-9._-]{1,59}$/',$code)||$name===''||mb_strlen($name)>160||$capacity<1||$capacity>10000||$bufferBefore<0||$bufferBefore>1440||$bufferAfter<0||$bufferAfter>1440||!in_array($mode,['always','scheduled'],true)) {
             throw new \InvalidArgumentException('Invalid resource type, code, name, capacity or availability mode.');
         }
-        $id=Database::insert(
-            'INSERT INTO resources(tenant_id,product_id,branch_id,resource_type,code,name,capacity_units,availability_mode,created_by)
-             VALUES(?,?,?,?,?,?,?,?,?)',
-            [$context->tenantId,$context->productId,$context->branchId,$type,$code,$name,$capacity,$mode,$context->userId]
-        );
-        Database::run('INSERT INTO resource_booking_policies(tenant_id,product_id,resource_id,buffer_before_minutes,buffer_after_minutes) VALUES(?,?,?,?,?)',[$context->tenantId,$context->productId,$id,$bufferBefore,$bufferAfter]);
-        return $id;
+        $pdo=Database::pdo();$pdo->beginTransaction();
+        try {
+            $id=Database::insert(
+                'INSERT INTO resources(tenant_id,product_id,branch_id,resource_type,code,name,capacity_units,availability_mode,created_by)
+                 VALUES(?,?,?,?,?,?,?,?,?)',
+                [$context->tenantId,$context->productId,$context->branchId,$type,$code,$name,$capacity,$mode,$context->userId]
+            );
+            Database::run('INSERT INTO resource_booking_policies(tenant_id,product_id,resource_id,buffer_before_minutes,buffer_after_minutes) VALUES(?,?,?,?,?)',[$context->tenantId,$context->productId,$id,$bufferBefore,$bufferAfter]);
+            $pdo->commit();return $id;
+        } catch (\\Throwable $error) {
+            if($pdo->inTransaction())$pdo->rollBack();
+            throw $error;
+        }
     }
 
     public function addAvailabilityRule(TenantContext $context,int $resourceId,int $weekday,string $opens,string $closes): int
