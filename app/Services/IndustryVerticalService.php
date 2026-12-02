@@ -257,37 +257,36 @@ final class IndustryVerticalService
     {
         $definition=$this->definition($context);
         $this->authorize($context,$definition,'manage');
-        $this->assertScopedRecord($context,$definition,$recordId);
-        $existing=Database::one('SELECT staff_assignment_id FROM industry_record_links WHERE tenant_id=? AND product_id=? AND branch_id=? AND industry_slug=? AND record_id=?',[$context->tenantId,$context->productId,$context->branchId,$definition['industry'],$recordId]);
-        if((int)($existing['staff_assignment_id']??0)>0)throw new \DomainException('This record already uses a staff-assignment booking; attach additional resources to that assignment instead of creating a second booking.');
         $resources=$input['resources']??[];
         if(!is_array($resources)||$resources===[])throw new \InvalidArgumentException('At least one shared Resource allocation is required.');
-        $customerId=(int)($input['customer_id']??0);
-        if($customerId>0&&!Database::scalar("SELECT id FROM customer_profiles WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status='active'",[$customerId,$context->tenantId,$context->productId,$context->branchId])) {
-            throw new \DomainException('CRM customer is not active in the current tenant, product and branch.');
-        }
-        $bookingInput=[
-            'code'=>(string)($input['code']??''),
-            'title'=>(string)($input['title']??''),
-            'starts_at'=>(string)($input['starts_at']??''),
-            'ends_at'=>(string)($input['ends_at']??''),
-            'idempotency_key'=>(string)($input['idempotency_key']??''),
-            'resources'=>$resources,
-            'note'=>(string)($input['note']??''),
-        ];
-        if($customerId>0)$bookingInput['customer_id']=$customerId;
+        $requestedCustomerId=(int)($input['customer_id']??0);
 
         $pdo=Database::pdo();$pdo->beginTransaction();
         try {
             $this->assertScopedRecord($context,$definition,$recordId);
-            $existing=Database::one('SELECT booking_id,customer_profile_id FROM industry_record_links WHERE tenant_id=? AND product_id=? AND branch_id=? AND industry_slug=? AND record_id=? FOR UPDATE',[$context->tenantId,$context->productId,$context->branchId,$definition['industry'],$recordId]);
+            $existing=Database::one('SELECT booking_id,customer_profile_id,staff_assignment_id FROM industry_record_links WHERE tenant_id=? AND product_id=? AND branch_id=? AND industry_slug=? AND record_id=? FOR UPDATE',[$context->tenantId,$context->productId,$context->branchId,$definition['industry'],$recordId]);
+            if((int)($existing['staff_assignment_id']??0)>0)throw new \DomainException('This record already uses a staff-assignment booking; attach additional resources to that assignment instead of creating a second booking.');
+            $customerId=$requestedCustomerId>0?$requestedCustomerId:(int)($existing['customer_profile_id']??0);
+            if($customerId>0&&!Database::scalar("SELECT id FROM customer_profiles WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status='active' FOR UPDATE',[$customerId,$context->tenantId,$context->productId,$context->branchId])) {
+                throw new \DomainException('CRM customer is not active in the current tenant, product and branch.');
+            }
+            $bookingInput=[
+                'code'=>(string)($input['code']??''),
+                'title'=>(string)($input['title']??''),
+                'starts_at'=>(string)($input['starts_at']??''),
+                'ends_at'=>(string)($input['ends_at']??''),
+                'idempotency_key'=>(string)($input['idempotency_key']??''),
+                'resources'=>$resources,
+                'note'=>(string)($input['note']??''),
+            ];
+            if($customerId>0)$bookingInput['customer_id']=$customerId;
             $bookingId=(new ResourceBookingService())->createBooking($context,$bookingInput);
             if((int)($existing['booking_id']??0)>0&&(int)$existing['booking_id']!==$bookingId)throw new \DomainException('Industry record already references another shared booking.');
             Database::run(
                 'INSERT INTO industry_record_links(tenant_id,product_id,branch_id,industry_slug,record_id,customer_profile_id,booking_id,created_by)
                  VALUES(?,?,?,?,?,?,?,?)
                  ON DUPLICATE KEY UPDATE customer_profile_id=COALESCE(VALUES(customer_profile_id),customer_profile_id),booking_id=COALESCE(VALUES(booking_id),booking_id),updated_at=NOW()',
-                [$context->tenantId,$context->productId,$context->branchId,$definition['industry'],$recordId,$customerId>0?$customerId:($existing['customer_profile_id']??null),$bookingId,$context->userId]
+                [$context->tenantId,$context->productId,$context->branchId,$definition['industry'],$recordId,$customerId>0?$customerId:null,$bookingId,$context->userId]
             );
             Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'industry.record.booking.linked',$definition['industry'],$recordId,json_encode(['booking_id'=>$bookingId,'customer_profile_id'=>$customerId?:null],JSON_THROW_ON_ERROR)]);
             $pdo->commit();
