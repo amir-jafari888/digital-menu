@@ -117,7 +117,8 @@ $branchTableId=$restaurant->createTable($branchContext,'Table 01');
 phase4Assert(count($restaurant->tables($contexts['restaurant']))===1,'Branch-specific dining tables must not leak into the main branch.');
 phase4Assert(count($restaurant->tables($branchContext))===1,'A branch may reuse a table label from another branch.');
 $restaurant->setTableActive($branchContext,$branchTableId,false);
-phase4Assert(count($restaurant->tables($branchContext))===0,'Inactive dining tables must not remain in the active table list.');
+$branchTables=$restaurant->tables($branchContext);
+phase4Assert(count($branchTables)===1&&(int)$branchTables[0]['is_active']===0,'Inactive dining tables must remain visible to managers with their state.');
 
 $orderId=Database::insert(
     "INSERT INTO orders(tenant_id,code,type,status,subtotal,total,note,placed_at)
