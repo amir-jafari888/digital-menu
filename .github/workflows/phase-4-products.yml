@@ -94,7 +94,6 @@ jobs:
           test "$(query "SELECT COUNT(*) FROM inventory_recipe_consumption_lines")" -eq 0
           test "$(query "SELECT COUNT(*) FROM industry_record_links")" -eq 0
           test "$(query "SELECT COUNT(*) FROM industry_inventory_links")" -eq 0
-          test "$(query "SELECT COUNT(*) FROM industry_inventory_links")" -eq 0
           test "$(query "SELECT COUNT(*) FROM salon_appointments")" -eq 0
           test "$(query "SELECT COUNT(*) FROM education_students")" -eq 0
           test "$(query "SELECT COUNT(*) FROM gym_memberships")" -eq 0
