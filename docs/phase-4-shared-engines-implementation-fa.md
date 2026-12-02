@@ -284,3 +284,11 @@ HEAD کد تأییدشده در زمان این گزارش: `d715dcbc64abdfd06cd
 ### مرز پذیرش
 
 CI سبز به معنی تکمیل مرحله 4.2 نیست. این نتیجه فقط صحت مجموعه تست‌های فعلی روی MySQL 8.0 و MariaDB 10.11 را ثابت می‌کند. مهاجرت تمام مصرف‌کننده‌ها، تست محیط واقعی فایل/Provider، سیاست‌های مسدودشده و معیارهای خروج هر Engine همچنان باید تکمیل شوند. PR #4 همچنان Draft/Open است و Merge یا Production migration/deploy انجام نشده است.
+
+
+### تکمیل‌های مستقل جدید در ادامه کار
+
+- Migration افزایشی `015_customer_crm_tags_timeline.sql`، جدول‌های `customer_tags`، `customer_tag_assignments` و `customer_interactions` را اضافه می‌کند. API و Service برای ساخت/فهرست Tag، اختصاص/حذف Tag و ثبت/خواندن Interaction Timeline اضافه شده‌اند. Timeline فقط خلاصه تعامل را نگه می‌دارد؛ پیام خام یا داده درمانی ذخیره نمی‌شود. Idempotency در سطح Tenant/Product/Branch enforce می‌شود.
+- `ResourceBookingService::rescheduleBooking` و endpoint مربوط اضافه شده‌اند. رزرو در transaction قفل می‌شود، همه Resourceهای تخصیص‌یافته دوباره availability-check می‌شوند (با exclude کردن همان Booking از محاسبه ظرفیت)، سپس زمان جدید و audit/domain history در همان transaction ثبت می‌شود.
+- Integration test برای tag assignment idempotency، branch/tenant isolation، interaction replay و reschedule موفق/متعارض اضافه شده است.
+- Migration replay count و canonical schema checks از ۱۴ به ۱۵ تغییر کرده‌اند. CI روی commit فعلی در حال اجراست؛ تا پایان اجرای هر دو دیتابیس، این برش‌ها هنوز Accepted اعلام نمی‌شوند.
