@@ -728,7 +728,7 @@ final class RegistryService
             $composition = $this->validateProductComposition((int) $product['id']);
             foreach ($composition['modules'] as $module) {
                 if ((int) $module['module_id'] === $moduleId) {
-                    throw new \\DomainException(
+                    throw new \DomainException(
                         'A module used by a published product cannot be changed or disabled before that product enters maintenance.'
                     );
                 }
