@@ -11,6 +11,7 @@ use App\Services\HospitalityService;
 use App\Services\InventoryService;
 use App\Services\PlanService;
 use App\Services\RegistryService;
+use App\Services\RestaurantService;
 use App\Services\SalonService;
 use App\Services\SubscriptionService;
 use App\Services\TenantService;
@@ -109,6 +110,14 @@ $branchContext=TenantContext::resolve($ownerId,$tenantIds['restaurant'],$branchI
 $branchItem=$inventory->createItem($branchContext,['sku'=>'BRANCH-ITEM','name'=>'Branch item','unit'=>'unit']);
 phase4Assert(count($inventory->items($contexts['restaurant']))===1,'Branch-specific inventory must not leak into tenant-wide inventory scope.');
 phase4Assert(count($inventory->items($branchContext))===1,'Branch-specific inventory must be visible in its own branch.');
+
+$restaurant=new RestaurantService();
+$mainTableId=$restaurant->createTable($contexts['restaurant'],'Table 01');
+$branchTableId=$restaurant->createTable($branchContext,'Table 01');
+phase4Assert(count($restaurant->tables($contexts['restaurant']))===1,'Branch-specific dining tables must not leak into the main branch.');
+phase4Assert(count($restaurant->tables($branchContext))===1,'A branch may reuse a table label from another branch.');
+$restaurant->setTableActive($branchContext,$branchTableId,false);
+phase4Assert(count($restaurant->tables($branchContext))===0,'Inactive dining tables must not remain in the active table list.');
 
 $orderId=Database::insert(
     "INSERT INTO orders(tenant_id,code,type,status,subtotal,total,note,placed_at)
