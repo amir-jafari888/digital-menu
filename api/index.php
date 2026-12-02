@@ -396,6 +396,12 @@ $router->get('/platform/products/{id}/modules/validate', static function (array 
         Response::error($e->getMessage(),404);
     }
 });
+$router->get('/platform/industries/{id}/modules', static function (array $params): void {
+    if (!Auth::check() || !Auth::isSuperAdmin()) Response::error('دسترسی مدیر پلتفرم لازم است.',403);
+    $industrySlug = (string) Database::scalar('SELECT slug FROM industries WHERE id=?', [(int) $params['id']]);
+    if ($industrySlug === '') Response::error('صنف پیدا نشد.',404);
+    Response::ok(['modules'=>(new CatalogService())->industryModules($industrySlug,false)]);
+});
 $router->get('/platform/industries/{id}/capabilities', static function (array $params): void {
     if (!Auth::check() || !Auth::isSuperAdmin()) Response::error('دسترسی مدیر پلتفرم لازم است.',403);
     $industrySlug = (string) Database::scalar('SELECT slug FROM industries WHERE id=?', [(int) $params['id']]);
