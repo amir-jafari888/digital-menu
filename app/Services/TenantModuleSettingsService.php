@@ -35,12 +35,27 @@ final class TenantModuleSettingsService
                 [$context->tenantId, $context->productId, (int) $module['id']]
             );
         }
+        if ($row) {
+            return [
+                'module' => $moduleSlug,
+                'scope' => (int) $row['branch_id'] > 0 ? 'branch' : 'tenant',
+                'settings' => json_decode((string) $row['settings_json'], true, 512, JSON_THROW_ON_ERROR),
+                'version' => (int) $row['version'],
+            ];
+        }
+
+        $productDefaults = Database::scalar(
+            'SELECT config_json FROM product_modules WHERE product_id=? AND module_id=? AND is_enabled=1',
+            [$context->productId, (int) $module['id']]
+        );
 
         return [
             'module' => $moduleSlug,
-            'scope' => $row && (int) $row['branch_id'] > 0 ? 'branch' : 'tenant',
-            'settings' => $row ? json_decode((string) $row['settings_json'], true, 512, JSON_THROW_ON_ERROR) : [],
-            'version' => $row ? (int) $row['version'] : 0,
+            'scope' => 'product',
+            'settings' => $productDefaults
+                ? json_decode((string) $productDefaults, true, 512, JSON_THROW_ON_ERROR)
+                : [],
+            'version' => 0,
         ];
     }
 
