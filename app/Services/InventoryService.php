@@ -102,7 +102,7 @@ final class InventoryService
         $pdo->beginTransaction();
         try {
             $item = Database::one(
-                'SELECT id,quantity_on_hand,unit_cost FROM inventory_items
+                'SELECT id,quantity_on_hand,reserved_quantity,unit_cost FROM inventory_items
                  WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND is_active=1
                  FOR UPDATE',
                 [$itemId,$context->tenantId,$context->productId,$context->branchId]
