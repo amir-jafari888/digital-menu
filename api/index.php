@@ -209,6 +209,13 @@ $router->post('/tenant/products/{productId}/inventory/warehouses', static functi
     catch (DomainException $e) { Response::error($e->getMessage(),403); }
     catch (PDOException $e) { Response::error('کد انبار در این شعبه تکراری است.',409); }
 });
+$router->post('/tenant/products/{productId}/inventory/reservations/expire-due', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { $count=(new InventoryEngineService())->expireDueReservations($context,(int)Request::input('limit',100)); Response::ok(['expired_count'=>$count]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
 $router->post('/tenant/products/{productId}/inventory/reservations', static function (array $params): void {
     if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
     Csrf::assert();
