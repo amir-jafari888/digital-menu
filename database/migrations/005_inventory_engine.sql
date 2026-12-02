@@ -2,6 +2,8 @@
 -- Additive and safe to retry. Existing stock balances are preserved and assigned
 -- to a default warehouse for their exact tenant/product/branch scope.
 
+ALTER TABLE inventory_movements MODIFY movement_type ENUM('purchase','sale','consumption','return','adjustment','transfer_out','transfer_in','waste','purchase_return') NOT NULL;
+
 CREATE TABLE IF NOT EXISTS inventory_warehouses (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   tenant_id INT UNSIGNED NOT NULL,
