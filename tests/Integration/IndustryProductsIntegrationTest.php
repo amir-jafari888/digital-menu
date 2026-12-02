@@ -305,9 +305,7 @@ phase4Assert($customerEngine->canContact($contexts['salon'],$customerId,'sms','m
 phase4Expect(DomainException::class,static function()use($customerEngine,$otherContext,$customerId):void{
     $customerEngine->get($otherContext,$customerId);
 },'Customer identifiers must not cross tenant and product boundaries.');
-phase4Expect(DomainException::class,static function()use($customerEngine,$salonBranchContext,$customerId):void{
-    $customerEngine->get($salonBranchContext,$customerId);
-},'Branch-scoped customer profiles must not leak into another branch.');
+
 
 $staffEngine=new StaffWorkforceService();
 $staffId=$staffEngine->createProfile($contexts['salon'],['user_id'=>$ownerId,'display_name'=>'Workforce Stylist','job_title'=>'Stylist','employment_type'=>'employee']);
@@ -529,6 +527,9 @@ $salon->transitionAppointment($contexts['salon'],$appointmentId,'completed');
 phase4Assert(count($salon->commissions($contexts['salon']))===1,'Completing an appointment twice must not duplicate commission.');
 $salonBranchId=(new BranchService())->create($tenantIds['salon'],'Salon Branch','salon-branch');
 $salonBranchContext=TenantContext::resolve($ownerId,$tenantIds['salon'],$salonBranchId,$productIds['salon']);
+phase4Expect(DomainException::class,static function()use($customerEngine,$salonBranchContext,$customerId):void{
+    $customerEngine->get($salonBranchContext,$customerId);
+},'Branch-scoped customer profiles must not leak into another branch.');
 $branchServiceId=$salon->createService($salonBranchContext,['code'=>'branch-service','name'=>'Branch Service','duration_minutes'=>30,'price'=>100000]);
 $branchStaffId=$salon->createStaff($salonBranchContext,['display_name'=>'Branch Stylist','commission_percent'=>'10.00']);
 $crossBranchStart=$staffStart->modify('+7 days');
