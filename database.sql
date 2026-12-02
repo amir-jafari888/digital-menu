@@ -2771,3 +2771,31 @@ SET @menuchi_ddl = IF(
 PREPARE menuchi_stmt FROM @menuchi_ddl;
 EXECUTE menuchi_stmt;
 DEALLOCATE PREPARE menuchi_stmt;
+
+
+-- Phase 4.2.1: enforce exact-scope warehouse foreign key for inventory items.
+SET @menuchi_ddl = IF(
+  (SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name='inventory_warehouses' AND index_name='uq_inventory_warehouse_scope_id')=0,
+  'CREATE UNIQUE INDEX uq_inventory_warehouse_scope_id ON inventory_warehouses(id,tenant_id,product_id,branch_id)',
+  'DO 0'
+);
+PREPARE menuchi_stmt FROM @menuchi_ddl;
+EXECUTE menuchi_stmt;
+DEALLOCATE PREPARE menuchi_stmt;
+ALTER TABLE inventory_items MODIFY warehouse_id BIGINT UNSIGNED NOT NULL;
+SET @menuchi_ddl = IF(
+  (SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name='inventory_items' AND index_name='idx_inventory_items_warehouse_scope_fk')=0,
+  'CREATE INDEX idx_inventory_items_warehouse_scope_fk ON inventory_items(warehouse_id,tenant_id,product_id,branch_id)',
+  'DO 0'
+);
+PREPARE menuchi_stmt FROM @menuchi_ddl;
+EXECUTE menuchi_stmt;
+DEALLOCATE PREPARE menuchi_stmt;
+SET @menuchi_ddl = IF(
+  (SELECT COUNT(*) FROM information_schema.table_constraints WHERE constraint_schema=DATABASE() AND table_name='inventory_items' AND constraint_name='fk_inventory_items_warehouse')=0,
+  'ALTER TABLE inventory_items ADD CONSTRAINT fk_inventory_items_warehouse FOREIGN KEY (warehouse_id,tenant_id,product_id,branch_id) REFERENCES inventory_warehouses(id,tenant_id,product_id,branch_id) ON DELETE RESTRICT',
+  'DO 0'
+);
+PREPARE menuchi_stmt FROM @menuchi_ddl;
+EXECUTE menuchi_stmt;
+DEALLOCATE PREPARE menuchi_stmt;
