@@ -11,6 +11,7 @@ use App\Services\HospitalityService;
 use App\Services\InventoryService;
 use App\Services\InventoryEngineService;
 use App\Services\ResourceBookingService;
+use App\Services\CustomerCRMService;
 use App\Services\PlanService;
 use App\Services\RegistryService;
 use App\Services\RestaurantService;
@@ -46,6 +47,9 @@ foreach(['inventory-ledger','restaurant-operations','cafe-operations','salon-ope
     phase4Assert($moduleIds[$slug]>0,'Missing phase-four module: '.$slug);
 }
 $registry->setStatus('modules',$moduleIds['inventory-ledger'],'published');
+$customerModuleId=(int)Database::scalar("SELECT id FROM modules WHERE slug='customer-crm-engine'");
+phase4Assert($customerModuleId>0,'Shared customer CRM module seed is missing.');
+$registry->setStatus('modules',$customerModuleId,'published');
 $resourceModuleId=(int)Database::scalar("SELECT id FROM modules WHERE slug='resource-booking-engine'");
 phase4Assert($resourceModuleId>0,'Shared resource-booking module seed is missing.');
 $registry->setStatus('modules',$resourceModuleId,'published');
@@ -162,6 +166,18 @@ phase4Expect(DomainException::class,static function()use($inventoryEngine,$conte
     $inventoryEngine->receivePurchaseReceipt($contexts['restaurant'],$purchaseId);
 },'A purchase receipt cannot be received twice.');
 
+$customerEngine=new CustomerCRMService();
+$customerId=$customerEngine->create($contexts['salon'],['display_name'=>'CRM Test Customer','phone'=>'09120000001','email'=>'crm@example.test']);
+phase4Assert($customerId>0,'Product-scoped customer profile must be created.');
+phase4Assert($customerEngine->canContact($contexts['salon'],$customerId,'sms','marketing')===false,'Marketing contact must be denied by default.');
+$customerEngine->setPreference($contexts['salon'],$customerId,'sms','marketing',true,'signed_form');
+phase4Assert($customerEngine->canContact($contexts['salon'],$customerId,'sms','marketing')===true,'Explicitly granted marketing consent must be recorded.');
+$customerEngine->setPreference($contexts['salon'],$customerId,'sms','marketing',false,'withdrawal');
+phase4Assert($customerEngine->canContact($contexts['salon'],$customerId,'sms','marketing')===false,'Revoked marketing consent must block contact.');
+phase4Expect(DomainException::class,static function()use($customerEngine,$otherContext,$customerId):void{
+    $customerEngine->get($otherContext,$customerId);
+},'Customer identifiers must not cross tenant and product boundaries.');
+
 $resourceEngine=new ResourceBookingService();
 $resourceId=$resourceEngine->createResource($contexts['salon'],[
     'resource_type'=>'treatment-room','code'=>'ROOM-01','name'=>'Treatment Room 01','capacity_units'=>1
@@ -173,7 +189,7 @@ phase4Assert($availability['available']===true,'An unallocated active resource m
 $bookingInput=[
     'code'=>'P4-BOOKING-001','title'=>'Resource booking',
     'starts_at'=>$bookingStart->format('Y-m-d H:i:s'),'ends_at'=>$bookingEnd->format('Y-m-d H:i:s'),
-    'idempotency_key'=>'booking-key-0001','resources'=>[['resource_id'=>$resourceId,'capacity_units'=>1]],
+    'idempotency_key'=>'booking-key-0001','customer_id'=>$customerId,'resources'=>[['resource_id'=>$resourceId,'capacity_units'=>1]],
 ];
 $bookingId=$resourceEngine->createBooking($contexts['salon'],$bookingInput);
 phase4Assert($bookingId===$resourceEngine->createBooking($contexts['salon'],$bookingInput),'Booking creation must be idempotent for the same payload.');
