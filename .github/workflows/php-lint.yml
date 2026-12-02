@@ -6,12 +6,14 @@ on:
       - main
       - "phase-0/**"
       - "phase-1/**"
+      - "phase-2/**"
       - "phase-3/**"
       - "phase-4/**"
   pull_request:
     branches:
       - main
       - "phase-1/**"
+      - "phase-2/**"
       - "phase-3/**"
       - "phase-4/**"
   workflow_dispatch:
@@ -44,6 +46,8 @@ jobs:
           done
       - name: Run SaaS Core smoke tests
         run: php tests/Unit/SaaSCorePolicyTest.php
+      - name: Run Dashboard Engine unit tests
+        run: php tests/Unit/DashboardEngineTest.php
 
   migration-integration:
     name: Platform and industry migrations (${{ matrix.database }})
