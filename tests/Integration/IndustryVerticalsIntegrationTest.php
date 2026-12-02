@@ -7,6 +7,8 @@ use App\Core\Database;
 use App\Core\TenantContext;
 use App\Services\BranchService;
 use App\Services\IndustryVerticalService;
+use App\Services\CustomerCRMService;
+use App\Services\StaffWorkforceService;
 use App\Services\PlanService;
 use App\Services\RegistryService;
 use App\Services\SubscriptionService;
@@ -46,6 +48,11 @@ $products=[
 ];
 
 $registry=new RegistryService();
+foreach(['customer-crm-engine','staff-workforce-engine','resource-booking-engine'] as $sharedSlug) {
+    $sharedId=(int)Database::scalar('SELECT id FROM modules WHERE slug=?',[$sharedSlug]);
+    verticalAssert($sharedId>0,'Missing shared operational module: '.$sharedSlug);
+    $registry->setStatus('modules',$sharedId,'published');
+}
 $tenantService=new TenantService();
 $planService=new PlanService();
 $subscriptionService=new SubscriptionService();
@@ -162,6 +169,25 @@ $branchContext=TenantContext::resolve($ownerId,$gymContext->tenantId,$branchId,$
 verticalExpect(DomainException::class,static function()use($service,$branchContext,$recordIds):void{
     $service->transition($branchContext,$recordIds['gym'],'active');
 },'A branch-scoped context must not access a branch-zero workflow record.');
+
+$crmEngine=new CustomerCRMService();
+$workforceEngine=new StaffWorkforceService();
+$cleaningContext=$contexts['cleaning'];
+$cleaningCustomerId=$crmEngine->create($cleaningContext,['display_name'=>'Cleaning CRM Contact','phone'=>'09129990001']);
+$cleaningStaffId=$workforceEngine->createProfile($cleaningContext,['user_id'=>$ownerId,'display_name'=>'Cleaning Field Staff','job_title'=>'Field technician','employment_type'=>'employee']);
+$links=$service->linkOperationalReferences($cleaningContext,$recordIds['cleaning'],[
+    'customer_id'=>$cleaningCustomerId,'staff_id'=>$cleaningStaffId,
+    'starts_at'=>'2027-01-15 12:00:00','ends_at'=>'2027-01-15 13:00:00',
+]);
+verticalAssert((int)($links['customer_profile_id']??0)===$cleaningCustomerId&&(int)($links['staff_profile_id']??0)===$cleaningStaffId&&(int)($links['booking_id']??0)>0,'Vertical workflow records must link to CRM customers and availability-backed staff assignments.');
+verticalAssert(($links['booking_status']??'')==='confirmed','A vertical staff assignment must be represented by a confirmed shared booking.');
+$otherCustomerId=$crmEngine->create($otherContext,['display_name'=>'Other tenant customer','phone'=>'09129990002']);
+verticalExpect(DomainException::class,static function()use($service,$cleaningContext,$recordIds,$otherCustomerId):void{
+    $service->linkOperationalReferences($cleaningContext,$recordIds['cleaning'],['customer_id'=>$otherCustomerId]);
+},'Vertical CRM links must reject customers from another tenant.');
+verticalExpect(DomainException::class,static function()use($service,$branchContext,$recordIds):void{
+    $service->operationalLinks($branchContext,$recordIds['gym']);
+},'Vertical CRM/workforce links must respect branch scope.');
 
 // Prove backend permission enforcement, not only the happy-path owner permission.
 $ownerRoleId=(int)Database::scalar("SELECT id FROM roles WHERE tenant_id IS NULL AND slug='owner' LIMIT 1");
