@@ -323,6 +323,17 @@ phase4Expect(DomainException::class,static function()use($staffEngine,$contexts,
     $staffEngine->assign($contexts['salon'],$staffId,'salon_appointment',88002,'P4-STAFF-ASSIGN-002','staff-assign-key-0002','Conflicting stylist appointment',$staffStart->format('Y-m-d H:i:s'),$staffEnd->format('Y-m-d H:i:s'));
 },'One staff resource cannot receive overlapping assignments.');
 $staffEngine->transitionAssignment($contexts['salon'],$assignmentId,'completed','work done');
+$staffTimeOffStart=$staffStart->modify('+7 days')->setTime(10,0,0);$staffTimeOffEnd=$staffTimeOffStart->modify('+60 minutes');
+$staffTimeOffId=$staffEngine->addTimeOff($contexts['salon'],$staffId,$staffTimeOffStart->format('Y-m-d H:i:s'),$staffTimeOffEnd->format('Y-m-d H:i:s'),'Approved leave');
+$staffResourceId=(int)Database::scalar('SELECT resource_id FROM staff_profiles WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=0',[$staffId,$tenantIds['salon'],$productIds['salon']]);
+$staffTimeOffAvailability=(new ResourceBookingService())->availability($contexts['salon'],$staffResourceId,$staffTimeOffStart->format('Y-m-d H:i:s'),$staffTimeOffEnd->format('Y-m-d H:i:s'));
+phase4Assert($staffTimeOffId>0&&$staffTimeOffAvailability['available']===false,'Staff time-off must create a Resource blackout and block availability.');
+$busyStaffStart=$staffTimeOffStart->modify('+7 days');$busyStaffEnd=$busyStaffStart->modify('+60 minutes');
+$busyAssignmentId=$staffEngine->assign($contexts['salon'],$staffId,'salon_appointment',88003,'P4-STAFF-BUSY-001','staff-busy-key-0001','Busy staff appointment',$busyStaffStart->format('Y-m-d H:i:s'),$busyStaffEnd->format('Y-m-d H:i:s'));
+phase4Expect(DomainException::class,static function()use($staffEngine,$contexts,$staffId,$busyStaffStart,$busyStaffEnd):void{
+    $staffEngine->addTimeOff($contexts['salon'],$staffId,$busyStaffStart->format('Y-m-d H:i:s'),$busyStaffEnd->format('Y-m-d H:i:s'),'Conflicting leave');
+},'Staff time-off must be rejected when it overlaps an active assignment.');
+$staffEngine->transitionAssignment($contexts['salon'],$busyAssignmentId,'canceled','release test booking');
 $customerEngine->setPreference($contexts['salon'],$customerId,'sms','marketing',true,'notification_test');
 $notificationEngine=new NotificationService();
 $templateId=$notificationEngine->createTemplate($contexts['salon'],[
