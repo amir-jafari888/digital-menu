@@ -102,6 +102,15 @@ final class RegistryService
                     [$feature, $feature]
                 );
             }
+            Database::run('DELETE FROM module_permissions WHERE module_id=?', [$moduleId]);
+            foreach ($manifest['permissions'] as $permission) {
+                $permissionId = (int) Database::scalar('SELECT id FROM permissions WHERE slug=?', [$permission]);
+                Database::run('INSERT INTO module_permissions(module_id,permission_id) VALUES(?,?)', [$moduleId, $permissionId]);
+            }
+            Database::run('DELETE FROM module_entitlements WHERE module_id=?', [$moduleId]);
+            foreach ($manifest['entitlements'] as $feature) {
+                Database::run('INSERT INTO module_entitlements(module_id,feature_key,is_required) VALUES(?,?,1)', [$moduleId, $feature]);
+            }
 
             Database::run('DELETE FROM module_capabilities WHERE module_id=?', [$moduleId]);
             foreach ($manifest['capabilities'] as $capability) {
