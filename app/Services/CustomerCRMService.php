@@ -133,7 +133,7 @@ final class CustomerCRMService
             $customer=Database::one('SELECT id FROM customer_profiles WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? FOR UPDATE',[$customerId,$context->tenantId,$context->productId,$context->branchId]);
             if(!$customer)throw new \\DomainException('Customer not found in current product and branch.');
             if($key!==''){
-                $existing=Database::one('SELECT id,customer_id,interaction_type,subject_type,subject_id,summary,occurred_at FROM customer_interactions WHERE tenant_id=? AND product_id=? AND idempotency_key=? FOR UPDATE',[$context->tenantId,$context->productId,$key]);
+                $existing=Database::one('SELECT id,customer_id,interaction_type,subject_type,subject_id,summary,occurred_at FROM customer_interactions WHERE tenant_id=? AND product_id=? AND branch_id=? AND idempotency_key=? FOR UPDATE',[$context->tenantId,$context->productId,$context->branchId,$key]);
                 if($existing){
                     if((int)$existing['customer_id']!==$customerId||$existing['interaction_type']!==$type||$existing['subject_type']!==($subjectType?:null)||(int)($existing['subject_id']??0)!==$subjectId||$existing['summary']!==$summary||($hasExplicitOccurredAt&&$existing['occurred_at']!==$occurredAt))throw new \\DomainException('Interaction idempotency key was reused with different content.');
                     $pdo->commit();return (int)$existing['id'];
