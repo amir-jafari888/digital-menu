@@ -17,6 +17,7 @@ final class ModuleAccessService
         if ($context->productId < 1) {
             throw new \DomainException('Product context is required for module access.');
         }
+        TenantContext::resolve($context->userId, $context->tenantId, $context->branchId, $context->productId);
         if (!preg_match('/^[a-z][a-z0-9-]{1,98}[a-z0-9]$/', $moduleSlug)) {
             throw new \InvalidArgumentException('Invalid module identifier.');
         }
