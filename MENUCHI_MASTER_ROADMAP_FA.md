@@ -588,6 +588,16 @@ Phase 2: Dashboard  Phase 3: Industry Registry
 - فاز سه تا زمان موفقیت CI، بازبینی کد/SQL و تأیید مالک محصول Accepted تلقی نمی‌شود.
 
 
+### خروجی مرحله 4.1 فاز چهار — ۱۴۰۵/۰۹/۱۱
+
+Baseline فنی مرحله اول در شاخه `phase-4/industry-products` مستند شده است:
+- `docs/phase-4-capability-matrix-fa.md` — ماتریس Product × Shared Capability برای ۲۱ محصول.
+- `docs/phase-4-acceptance-scenarios-fa.md` — سناریوهای هدف، Actor، scope، invariants، side effects و تست منفی هر محصول.
+- `docs/phase-4-api-domain-contract-fa.md` — قرارداد مشترک API، authorization، scope، error mapping، idempotency و concurrency؛ قرارداد هدف از رفتار پیاده‌شده تفکیک شده است.
+- `docs/phase-4-adr-register-fa.md` — دروازه‌های تصمیم Clinic/Veterinary، Financial، Customer identity، Document retention، timezone و API consistency.
+
+مرحله 4.1 در وضعیت **In Review** است، نه Accepted: انتخاب محصولات پایلوت و تأیید policyهای حساس/مالی هنوز نیازمند تصمیم مالک محصول است. جزئیات و چک‌لیست در `PHASE_4_REMAINING_ROADMAP_FA.md` ثبت شده‌اند.
+
 ### وضعیت اجرایی فاز چهار
 
 - شاخه اجرایی: `phase-4/industry-products`
