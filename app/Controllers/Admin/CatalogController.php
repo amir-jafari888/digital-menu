@@ -470,7 +470,7 @@ final class CatalogController extends BaseAdminController
 
         // Remove the previous private upload now that it has been replaced.
         if ($current !== null && preg_match('#^uploads/(\d+)\.#', $current, $m)) {
-            (new UploadedFile())->deleteWithFile((int) $m[1]);
+            (new UploadedFile())->deleteWithFile((int) $m[1], $tenantId);
         }
 
         return (string) $result['path'];
