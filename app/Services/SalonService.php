@@ -122,13 +122,25 @@ final class SalonService
             );
             if(!$service)throw new \DomainException('Active salon service not found in this product and branch.');
             $ends=$starts->modify('+' . (int)$service['duration_minutes'] . ' minutes');
-            $overlap=(int)Database::scalar(
-                "SELECT COUNT(*) FROM salon_appointments
-                 WHERE tenant_id=? AND product_id=? AND branch_id=? AND staff_id=?
+            // Tenant-wide staff (branch_id=0) can be booked from any branch.
+            // Their calendar must therefore be checked across every branch;
+            // branch-assigned staff remain isolated to their own branch.
+            $branchFilter = (int)$staff['branch_id'] === 0 ? '' : ' AND branch_id=?';
+            $overlapSql = "SELECT COUNT(*) FROM salon_appointments
+                 WHERE tenant_id=? AND product_id=? AND staff_id=?
                    AND status NOT IN ('canceled','no_show')
-                   AND starts_at<? AND ends_at>?",
-                [$context->tenantId,$context->productId,$context->branchId,$staffId,$ends->format('Y-m-d H:i:s'),$starts->format('Y-m-d H:i:s')]
-            );
+                   AND starts_at<? AND ends_at>?" . $branchFilter;
+            $overlapParams = [
+                $context->tenantId,
+                $context->productId,
+                $staffId,
+                $ends->format('Y-m-d H:i:s'),
+                $starts->format('Y-m-d H:i:s'),
+            ];
+            if ((int)$staff['branch_id'] !== 0) {
+                $overlapParams[] = (int)$staff['branch_id'];
+            }
+            $overlap = (int)Database::scalar($overlapSql, $overlapParams);
             if($overlap>0)throw new \DomainException('The selected staff member already has an overlapping appointment.');
             $id=Database::insert(
                 "INSERT INTO salon_appointments
