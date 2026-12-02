@@ -150,7 +150,72 @@ Notification از event دامنه تولید می‌شود؛ consent و channel
 ### Workflow / Reporting
 transition history از وضعیت فعلی جدا و append-only است؛ reporting read model با grain و فرمول مستند از داده scope‌شده ساخته می‌شود.
 
-## 10. موارد نیازمند تصمیم مالک محصول
+## 10. APIهای اتصال Shared Engine به محصولات
+
+### Inventory Recipe / Kitchen Consumption
+
+- `GET /tenant/products/{productId}/inventory/recipes`
+- `POST /tenant/products/{productId}/inventory/recipes/{catalogProductId}`
+
+نمونه body برای ثبت Recipe:
+
+```json
+{
+  "code": "ESPRESSO",
+  "name": "Espresso",
+  "lines": [
+    { "inventory_item_id": 42, "quantity_per_unit": "18.000" }
+  ]
+}
+```
+
+مقدار `quantity_per_unit` همیشه در واحد پایه Inventory Item ثبت می‌شود. هنگام transition اولین Kitchen Ticket از `queued` به `preparing`، مواد Recipe در همان transaction مصرف می‌شوند. نبود موجودی آزاد کافی باید کل transition را rollback کند. تکرار transition یا retry نباید movement جدید ایجاد کند.
+
+### CRM / Workforce link برای vertical record
+
+- `GET /tenant/products/{productId}/industry-workflow/{recordId}/links`
+- `POST /tenant/products/{productId}/industry-workflow/{recordId}/links`
+
+نمونه body:
+
+```json
+{
+  "customer_id": 81,
+  "staff_id": 27,
+  "starts_at": "2027-01-15 12:00:00",
+  "ends_at": "2027-01-15 13:00:00"
+}
+```
+
+Customer ID باید از CRM همان Tenant/Product/Branch باشد. Staff ID باید Staff Profile فعال و مجاز باشد. در صورت ارسال `staff_id`، زمان شروع و پایان صریح لازم است؛ API زمان را از متن آزاد یا SLA حدس نمی‌زند. تخصیص به Resource و Booking مشترک متصل و audit می‌شود.
+
+### Booking link برای vertical reservation
+
+- `POST /tenant/products/{productId}/industry-workflow/{recordId}/links/booking`
+
+نمونه body:
+
+```json
+{
+  "code": "HOTEL-RES-001",
+  "title": "Hotel room 101",
+  "starts_at": "2027-01-15 14:00:00",
+  "ends_at": "2027-01-17 12:00:00",
+  "idempotency_key": "hotel-booking-0001",
+  "customer_id": 81,
+  "resources": [
+    { "resource_id": 55, "capacity_units": 1 }
+  ]
+}
+```
+
+Resourceها باید قبلاً در همان scope ساخته شده باشند. ظرفیت، overlap، branch scope و idempotency توسط ResourceBookingService enforce می‌شوند. هر رکورد vertical حداکثر یک Booking link مستقل دارد؛ رکوردی که از قبل Booking ناشی از Staff Assignment دارد، نمی‌تواند بدون جریان reassignment یک Booking دوم بگیرد.
+
+### Salon Appointment
+
+مسیر قبلی Salon حفظ شده است؛ `customer_id` و `idempotency_key` اختیاری به body افزوده شده‌اند. Staff به Resource و Appointment به Booking مشترک وصل می‌شود. وضعیت Booking و Appointment در یک transaction تغییر می‌کند.
+
+## 11. موارد نیازمند تصمیم مالک محصول
 
 - استاندارد timezone کسب‌وکار و نمایش/ذخیره زمان.
 - واحد پول و precision/rounding، مالیات و سیاست‌های refund/commission.
