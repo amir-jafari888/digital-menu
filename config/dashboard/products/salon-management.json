@@ -30,7 +30,7 @@
       "id": "appointments",
       "label": "نوبت‌ها",
       "route": "/appointments",
-      "permission": "appointments.view"
+      "permission": "salon.appointments.view"
     },
     {
       "id": "customers",
@@ -42,7 +42,7 @@
       "id": "staff",
       "label": "پرسنل",
       "route": "/staff",
-      "permission": "staff.view"
+      "permission": "salon.staff.view"
     },
     {
       "id": "resources",
@@ -89,7 +89,7 @@
       "id": "appointments",
       "route": "/appointments",
       "title": "نوبت‌ها",
-      "permission": "appointments.view",
+      "permission": "salon.appointments.view",
       "widgets": [
         {
           "id": "appointments-table",
