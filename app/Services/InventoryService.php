@@ -92,7 +92,7 @@ final class InventoryService
         }
         $note = mb_substr(trim($note), 0, 255);
         if ($idempotencyKey !== null && !preg_match('/^[A-Za-z0-9._:-]{8,100}$/', $idempotencyKey)) {
-            throw new \\InvalidArgumentException('Invalid stock movement idempotency key.');
+            throw new \InvalidArgumentException('Invalid stock movement idempotency key.');
         }
         if ($referenceType !== null && !preg_match('/^[a-z][a-z0-9._-]{1,39}$/', $referenceType)) {
             throw new \InvalidArgumentException('Invalid inventory reference type.');
@@ -125,7 +125,7 @@ final class InventoryService
             }
             $next = round((float) $item['quantity_on_hand'] + (float) $delta, 3);
             if ($next < (float)$item['reserved_quantity']) {
-                throw new \\DomainException('Movement would consume stock reserved by another operation.');
+                throw new \DomainException('Movement would consume stock reserved by another operation.');
             }
             $effectiveCost = $cost ?? (string) $item['unit_cost'];
             $movementId = Database::insert(
@@ -161,7 +161,7 @@ final class InventoryService
     {
         $this->authorize($context,'inventory.view');
         $item=Database::one('SELECT id,quantity_on_hand,reserved_quantity FROM inventory_items WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$itemId,$context->tenantId,$context->productId,$context->branchId]);
-        if(!$item)throw new \\DomainException('Inventory item not found in the selected scope.');
+        if(!$item)throw new \DomainException('Inventory item not found in the selected scope.');
         $ledger=(float)Database::scalar('SELECT COALESCE(SUM(quantity_delta),0) FROM inventory_movements WHERE item_id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$itemId,$context->tenantId,$context->productId,$context->branchId]);
         $balance=(float)$item['quantity_on_hand'];
         return ['item_id'=>$itemId,'ledger_balance'=>number_format($ledger,3,'.',''),'cached_balance'=>number_format($balance,3,'.',''),'difference'=>number_format($balance-$ledger,3,'.',''),'reserved_quantity'=>(string)$item['reserved_quantity'],'balanced'=>abs($balance-$ledger)<0.001];
