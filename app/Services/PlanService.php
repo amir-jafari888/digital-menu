@@ -14,6 +14,7 @@ final class PlanService {
         if(!Database::scalar('SELECT id FROM plans WHERE id=?',[$planId]))throw new \DomainException('Plan not found.');
         $pdo=Database::pdo();$pdo->beginTransaction();
         try{
+            Database::run('DELETE FROM plan_entitlements WHERE plan_id=?',[$planId]);
             foreach($entitlements as $key=>$value){
                 if(!is_string($key)||!preg_match('/^[a-z][a-z0-9_.-]{1,118}$/',$key))throw new \InvalidArgumentException('Invalid feature key.');
                 if(!Database::scalar('SELECT feature_key FROM features WHERE feature_key=?',[$key]))throw new \DomainException('Feature not registered: '.$key);

@@ -559,10 +559,14 @@ INSERT INTO `plans` (`id`, `slug`, `name`, `description`, `monthly_price`, `year
 (3, 'business', 'کسب‌وکار', 'برای چند شعبه و رشد جدی از طریق تبلیغات.', 590000, 5900000,
  JSON_ARRAY('همه‌ی امکانات حرفه‌ای', 'تبلیغات در اپ سراغ', 'چند شعبه و چند منو', 'گزارش پیشرفته و خروجی', 'پشتیبانی اولویت‌دار'), 3);
 
+UPDATE `plans` SET `product_id` = (SELECT `id` FROM `products` WHERE `slug` = 'menuchi-core' LIMIT 1);
+
 INSERT INTO `tenants` (`id`, `name`, `slug`, `category`, `description`, `phone`, `address`, `status`, `plan_id`, `trial_ends_at`) VALUES
 (1, 'کافه منوچی', 'cafe-monochi', 'cafe',
  'کافه‌ای کوچک با قهوه‌ی تازه، دسر خانگی و منوی دیجیتال منوچی.',
  '021-88776655', 'تهران، خیابان ولیعصر، پلاک ۱۲۰', 'active', 2, NULL);
+
+UPDATE `tenants` t JOIN `industries` i ON i.slug = t.category SET t.industry_id = i.id WHERE t.industry_id IS NULL;
 
 -- Demo passwords (change them after the first login):
 --   admin@monochi.ir  Admin@1404   (super admin)
@@ -640,6 +644,8 @@ INSERT INTO `contact_messages` (`name`, `contact`, `subject`, `message`, `ip_has
 
 INSERT INTO `subscriptions` (`id`, `tenant_id`, `plan_id`, `billing`, `price`, `starts_at`, `ends_at`, `status`) VALUES
 (1, 1, 2, 'monthly', 290000, CURDATE() - INTERVAL 10 DAY, CURDATE() + INTERVAL 20 DAY, 'active');
+
+UPDATE `subscriptions` s JOIN `plans` p ON p.id = s.plan_id SET s.product_id = p.product_id WHERE s.product_id IS NULL;
 
 INSERT INTO `payments` (`tenant_id`, `subscription_id`, `amount`, `gateway`, `reference`, `status`, `paid_at`, `meta`) VALUES
 (1, 1, 290000, 'manual', 'DEMO-1001', 'paid', NOW() - INTERVAL 10 DAY, JSON_OBJECT('note', 'پرداخت آزمایشی'));

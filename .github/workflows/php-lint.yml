@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - "phase-0/**"
+      - "phase-1/**"
   pull_request:
     branches:
       - main
@@ -36,3 +37,5 @@ jobs:
           for file in "${files[@]}"; do
             php -l "$file"
           done
+      - name: Run SaaS Core smoke tests
+        run: php tests/Unit/SaaSCorePolicyTest.php
