@@ -159,6 +159,32 @@ $router->put('/tenant/products/{productId}/modules/{slug}/settings', static func
 // ---------------------------------------------------------------------------
 
 // Inventory ledger
+
+$router->get('/tenant/products/{productId}/inventory/production-recipes', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { Response::ok(['recipes'=>(new InventoryProductionService())->recipes($context,(int)Request::query('limit','100'))]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/inventory/production-recipes', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();$context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { Response::ok(['recipe_id'=>(new InventoryProductionService())->saveRecipe($context,Request::all())],201); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('Production recipe conflicts with an existing inventory record.',409); }
+});
+$router->post('/tenant/products/{productId}/inventory/production-recipes/{recipeId}/produce', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();$context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try {
+        $result=(new InventoryProductionService())->produce($context,(int)$params['recipeId'],Request::input('batch_quantity','1'),Request::string('batch_code'),Request::string('idempotency_key'));
+        Response::ok($result,201);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('Production batch conflicts with existing stock operations.',409); }
+});
+
 $router->get('/tenant/products/{productId}/inventory/items', static function (array $params): void {
     if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
     $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
