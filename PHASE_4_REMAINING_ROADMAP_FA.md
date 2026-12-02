@@ -68,9 +68,9 @@
 
 ### 4.2.1 Inventory & Stock Engine
 
-**وضعیت:** In Progress — Recipe/BOM به سفارش رستوران/کافه و شروع Kitchen Ticket متصل است؛ تست رقابت چهار process مستقل برای مصرف موجودی و رزرو اضافه و در CI جاری موفق شده؛ Variant و production سایر صنف‌ها و raceهای transfer/receipt باقی است.
+**وضعیت:** In Progress — Recipe/BOM رستوران/کافه فعال است و اتصال صریح Variant پوشاک و پت‌شاپ به Inventory Ledger با Migration 016 و projection مانده پیاده شده؛ backfill خودکار داده‌های قدیمی و production صنف‌های دیگر و stress طولانی‌مدت باز است.
 
-- [ ] مدل Variant تخصصی و اتصال آن به Inventory کامل نشده؛ SKU آیتم، واحد پایه و تبدیل واحد اختصاصی هر کالا پیاده‌سازی شده‌اند.
+- [x] Variant پوشاک و آیتم پت‌شاپ با SKU یکسان به Inventory Item لینک می‌شوند؛ stock_qty فقط projection دفتر موجودی است و بعد از هر movement در همان transaction همگام می‌شود. لینک‌سازی opt-in است و stock قدیمی بدون رسید/adjustment صریح خودکار وارد Ledger نمی‌شود.
 - [x] انبارها و محل‌های نگهداری را با Tenant/Branch scope مدل کن.
 - [x] رزرو موجودی، آزادسازی رزرو و جلوگیری از فروش بیش از موجودی را اضافه کن.
 - [x] انتقال بین انبار/شعبه با مبدأ، مقصد، وضعیت و audit پیاده کن.
