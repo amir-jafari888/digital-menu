@@ -108,6 +108,26 @@ final class EducationService
         );
     }
 
+    public function setCourseStatus(TenantContext $context,int $courseId,string $status): void
+    {
+        $this->authorize($context,'education.courses.manage');
+        if(!in_array($status,['draft','published','archived'],true))throw new \\InvalidArgumentException('Invalid course status.');
+        $course=Database::one(
+            'SELECT id,status FROM education_courses WHERE id=? AND tenant_id=? AND product_id=?',
+            [$courseId,$context->tenantId,$context->productId]
+        );
+        if(!$course)throw new \\DomainException('Course not found in selected product.');
+        if($course['status']==='archived'&&$status!=='archived')throw new \\DomainException('Archived courses cannot be reopened.');
+        if($status==='archived'&&(int)Database::scalar(
+            "SELECT COUNT(*) FROM education_classes WHERE course_id=? AND status IN ('open','in_progress')",
+            [$courseId]
+        )>0)throw new \\DomainException('A course with active classes cannot be archived.');
+        Database::run(
+            'UPDATE education_courses SET status=? WHERE id=? AND tenant_id=? AND product_id=?',
+            [$status,$courseId,$context->tenantId,$context->productId]
+        );
+    }
+
     public function enroll(TenantContext $context,int $classId,int $studentId): int
     {
         $this->authorize($context,'education.classes.manage');
