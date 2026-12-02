@@ -82,3 +82,25 @@
 - پذیرش محصولی و سیاست داده حساس از پیاده‌سازی فنی جدا نگه داشته شوند.
 
 هیچ Migration روی دیتابیس واقعی، انتشار Product، Deploy یا Merge این PR در این برش انجام نشده است.
+
+
+---
+
+## به‌روزرسانی ممیزی پس از پیاده‌سازی مرحله 4.2
+
+جدول وضعیت اولیه بالا snapshot پیش از اجرای Shared Engineها است و دیگر توصیف‌کننده وضعیت فعلی کد نیست. از تاریخ 2026-12-02، Migrationهای 005 تا 011 و سرویس‌های زیر اضافه شده‌اند:
+- Inventory: warehouse/reservation/transfer/purchase/unit conversion/idempotency/reconciliation primitives.
+- Resource/Booking: resources/availability/capacity/multi-resource bookings.
+- Customer: product/branch scoped profiles and explicit contact consent.
+- Staff: membership-linked profiles, skills, shifts, time off and booking-backed assignments.
+- Notification: consent-gated outbox, templates, retries and delivery state.
+- Workflow/Reporting: shared history, domain event outbox and operational summary.
+- Document: private storage contract, access authorization, version chain and soft delete.
+
+برای جزئیات واقعی، مسیر API، محدودیت‌ها و موارد باقی‌مانده به [گزارش پیاده‌سازی مرحله 4.2](phase-4-shared-engines-implementation-fa.md) مراجعه شود. این Engineها هنوز همه مصرف‌کننده‌های vertical را migrate نکرده‌اند؛ بنابراین وضعیت «موجود» نباید با «تکمیل عملیاتی تمام محصولات» اشتباه شود.
+
+CI روی commit کد `65c6efef0d31209dccfbbed5f68ee519dc7bc259` موفق بوده است:
+- PHP syntax: Run #353 — success
+- Phase 4 industry products: Run #168 — MySQL 8.0 و MariaDB 10.11 هر دو success
+
+پس از این commit، فقط اسناد roadmap/گزارش به‌روزرسانی شده‌اند و تغییر اجرایی جدیدی به کد اضافه نشده است.
