@@ -15,7 +15,7 @@ final class SecureDocumentService
     {
         $this->authorize($context,'documents.manage');
         if(!preg_match('/^[a-z][a-z0-9._-]{1,79}$/',$subjectType)||$subjectId<1)throw new \InvalidArgumentException('Invalid document subject.');
-        $industry=(string)Database::scalar('SELECT i.slug FROM saas_products p JOIN industries i ON i.id=p.industry_id WHERE p.id=? AND p.status<>'disabled'',[$context->productId]);
+        $industry=(string)Database::scalar("SELECT i.slug FROM saas_products p JOIN industries i ON i.id=p.industry_id WHERE p.id=? AND p.status<>'disabled'",[$context->productId]);
         if(in_array($industry,['clinic','veterinary'],true))throw new \DomainException('Clinical and veterinary documents are disabled until the sensitive-data policy is approved.');
         if(!isset($file['error'],$file['tmp_name'],$file['size'],$file['name'])||(int)$file['error']!==UPLOAD_ERR_OK||!is_uploaded_file((string)$file['tmp_name']))throw new \InvalidArgumentException('A valid uploaded document is required.');
         $size=(int)$file['size'];if($size<1||$size>self::MAX_BYTES)throw new \InvalidArgumentException('Document size must be between 1 byte and 20 MB.');
