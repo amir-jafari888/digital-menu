@@ -259,6 +259,17 @@ $router->post('/tenant/members/{id}/branch-scopes', static function (array $para
     catch(InvalidArgumentException|DomainException $e){Response::error($e->getMessage(),422);}
     Response::ok(['updated'=>true]);
 });
+$router->post('/tenant/roles/{id}/permissions', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.', 401);
+    Csrf::assert();
+    $context=current_tenant_context();
+    (new AuthorizationService())->require($context,'members.manage');
+    $permissions=Request::input('permissions',[]);
+    if(!is_array($permissions))Response::error('مجوزهای نقش معتبر نیستند.',422);
+    try{(new RoleService())->sync((int)$params['id'],$context->tenantId,$permissions);}
+    catch(InvalidArgumentException|DomainException $e){Response::error($e->getMessage(),422);}
+    Response::ok(['updated'=>true]);
+});
 $router->post('/tenant/roles', static function (): void {
     if (!Auth::check()) Response::error('وارد نشده‌ای.', 401);
     Csrf::assert();
@@ -316,6 +327,13 @@ $router->post('/platform/products', static function (): void {
     catch(InvalidArgumentException|DomainException $e){Response::error($e->getMessage(),422);}
     Response::ok(['product_id'=>$id],201);
 });
+$router->post('/platform/products/{id}/modules', static function (array $params): void {
+    if (!Auth::check() || !Auth::isSuperAdmin()) Response::error('دسترسی مدیر پلتفرم لازم است.',403);
+    Csrf::assert();
+    try{(new RegistryService())->attachModule((int)$params['id'],(int)Request::input('module_id',0),Request::input('required',false)===true);}
+    catch(InvalidArgumentException|DomainException|PDOException $e){Response::error('اتصال ماژول معتبر نیست.',422);}
+    Response::ok(['attached'=>true],201);
+});
 $router->post('/platform/modules', static function (): void {
     if (!Auth::check() || !Auth::isSuperAdmin()) Response::error('دسترسی مدیر پلتفرم لازم است.',403);
     Csrf::assert();
@@ -324,6 +342,13 @@ $router->post('/platform/modules', static function (): void {
     try{$id=(new RegistryService())->registerModule(Request::string('slug'),Request::string('name'),Request::string('version','1.0.0'),$manifest);}
     catch(InvalidArgumentException $e){Response::error($e->getMessage(),422);}
     Response::ok(['module_id'=>$id],201);
+});
+$router->post('/platform/plans/{id}', static function (array $params): void {
+    if (!Auth::check() || !Auth::isSuperAdmin()) Response::error('دسترسی مدیر پلتفرم لازم است.',403);
+    Csrf::assert();
+    try{$id=(new PlanService())->save((int)$params['id'],(int)Request::input('product_id',0),Request::string('slug'),Request::string('name'),Request::string('description'),(int)Request::input('monthly_price',0),(int)Request::input('yearly_price',0),(int)Request::input('sort_order',0));}
+    catch(InvalidArgumentException|DomainException $e){Response::error($e->getMessage(),422);}
+    Response::ok(['plan_id'=>$id]);
 });
 $router->post('/platform/plans', static function (): void {
     if (!Auth::check() || !Auth::isSuperAdmin()) Response::error('دسترسی مدیر پلتفرم لازم است.',403);
