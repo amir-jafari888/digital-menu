@@ -68,11 +68,30 @@ $registry->registerModule('salon-appointments', 'Salon Appointments', '1.2.0', [
     'pages' => ['salon.appointments.index'],
     'widgets' => ['salon.appointments.today'],
     'events' => ['salon.appointment.booked.v1'],
+    'settings_schema' => [
+        'type' => 'object',
+        'properties' => [
+            'reminder_minutes' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 1440],
+        ],
+        'required' => ['reminder_minutes'],
+        'additionalProperties' => false,
+    ],
     'capabilities' => [
         ['industry' => 'salon', 'key' => 'salon.appointments', 'mode' => 'provides'],
     ],
     'data' => ['tables' => ['salon_appointments'], 'tenant_scoped' => true, 'branch_scoped' => true],
 ]);
+
+phase3Expect(DomainException::class, static function () use ($registry): void {
+    $registry->registerModule('salon-appointments', 'Salon Appointments', '1.2.0', [
+        'type' => 'industry',
+        'industries' => ['salon'],
+        'pages' => ['salon.appointments.changed'],
+    ]);
+}, 'A module manifest must not change without a version increment.');
+phase3Expect(DomainException::class, static function () use ($registry): void {
+    $registry->registerModule('shared-calendar', 'Shared Calendar', '0.9.0', ['type' => 'shared']);
+}, 'Module version must not move backwards.');
 
 $salonModuleId = (int) Database::scalar("SELECT id FROM modules WHERE slug='salon-appointments'");
 $calendarModuleId = (int) Database::scalar("SELECT id FROM modules WHERE slug='shared-calendar'");
@@ -92,7 +111,10 @@ phase3Assert((int) Database::scalar(
 ) === 1, 'Manifest entitlements must be normalized.');
 
 $registry->registerIndustryModule($salonIndustryId, $salonModuleId, 'required', true);
-$registry->attachModule($salonProductId, $salonModuleId, true, '^1.0.0');
+$registry->attachModule($salonProductId, $salonModuleId, true, '^1.0.0', true, ['reminder_minutes' => 30]);
+phase3Expect(InvalidArgumentException::class, static function () use ($registry, $salonProductId, $salonModuleId): void {
+    $registry->attachModule($salonProductId, $salonModuleId, true, '^1.0.0', true, ['untrusted_key' => 'ignored']);
+}, 'Unknown module settings must be rejected by the manifest schema.');
 $composition = $registry->validateProductComposition($salonProductId);
 phase3Assert($composition['valid'] === true, 'Valid product composition must resolve.');
 $resolvedSlugs = array_column($composition['modules'], 'slug');
@@ -152,8 +174,17 @@ $coreMismatch = $registry->validateProductComposition($salonProductId);
 phase3Assert($coreMismatch['valid'] === false, 'Module incompatible with Core must be rejected.');
 Database::run('DELETE FROM product_modules WHERE product_id=? AND module_id=?', [$salonProductId, $coreModuleId]);
 
+phase3Expect(DomainException::class, static function () use ($registry, $salonIndustryId): void {
+    $registry->syncIndustryCapabilities($salonIndustryId, ['salon.appointments' => 'available']);
+}, 'A capability cannot be marked available before its provider module is published.');
 $registry->setStatus('modules', $calendarModuleId, 'published');
 $registry->setStatus('modules', $salonModuleId, 'published');
+$registry->bindCapabilityEntitlement($salonIndustryId, 'salon.appointments', 'salon.appointments.enabled');
+$registry->syncIndustryCapabilities($salonIndustryId, ['salon.appointments' => 'available']);
+phase3Assert((string) Database::scalar(
+    "SELECT delivery_status FROM industry_capabilities WHERE industry_id=? AND capability_key='salon.appointments'",
+    [$salonIndustryId]
+) === 'available', 'Capability can only become available with a published provider.');
 $registry->setStatus('industries', $salonIndustryId, 'published');
 $registry->setStatus('products', $salonProductId, 'published');
 
@@ -181,6 +212,9 @@ $subscriptionService->cancel($tenantId, $subscriptionId, $ownerId);
 $subscriptionService->start($tenantId, $planId, 'monthly', $ownerId);
 $access->assertEnabled($context, 'salon-appointments');
 
+phase3Expect(DomainException::class, static function () use ($access, $context): void {
+    $access->requirePermission($context, 'salon-appointments', 'salon.appointments.manage');
+}, 'A module permission must be granted to the current role before access.');
 $ownerRoleId = (int) Database::scalar("SELECT id FROM roles WHERE tenant_id IS NULL AND slug='owner'");
 $permissionId = (int) Database::scalar("SELECT id FROM permissions WHERE slug='salon.appointments.manage'");
 Database::run('INSERT IGNORE INTO role_permissions(role_id,permission_id) VALUES(?,?)', [$ownerRoleId, $permissionId]);
