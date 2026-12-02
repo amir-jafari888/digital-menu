@@ -207,6 +207,7 @@ Product فقط وقتی قابل انتشار است که:
 
 تنظیمات Tenant/Branch از طریق `TenantModuleSettingsService` در لایه سرویس انجام می‌شود؛ endpoint عمومی مستقلی برای آن تا زمان اتصال به Dashboard Engine اضافه نشده است.
 - `GET /platform/industries/{id}/capabilities`: مشاهده capabilityهای صنف.
+- `GET /platform/industries/{id}/modules`: مشاهده ماژول‌های صنف و requirement/default activation.
 - `GET /platform/products/{id}/modules/validate`: اعتبارسنجی composition محصول.
 - `POST /platform/registry/{entity}/{id}/status`: تغییر وضعیت Industry/Product/Module با gate انتشار محصول.
 
