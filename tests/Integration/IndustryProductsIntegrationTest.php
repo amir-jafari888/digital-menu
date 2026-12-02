@@ -446,6 +446,7 @@ $hospitality->transition($contexts['restaurant'],$ticketId,'preparing');
 $recipeBalance=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$recipeItemId,$tenantIds['restaurant'],$productIds['restaurant'],0]);
 $recipeConsumptionCount=(int)Database::scalar('SELECT COUNT(*) FROM inventory_recipe_consumptions WHERE tenant_id=? AND product_id=? AND branch_id=0 AND kitchen_ticket_id=?',[$tenantIds['restaurant'],$productIds['restaurant'],$ticketId]);
 phase4Assert(abs($recipeBalance-964.0)<0.001&&$recipeConsumptionCount===1,'Starting kitchen preparation must consume recipe ingredients exactly once.');
+phase4Assert($inventory->reconcileItem($contexts['restaurant'],$recipeItemId)['balanced']===true,'Recipe consumption must remain balanced against the inventory movement ledger.');
 $hospitality->transition($contexts['restaurant'],$ticketId,'ready');
 $hospitality->transition($contexts['restaurant'],$ticketId,'served');
 phase4Assert(count($hospitality->events($contexts['restaurant'],$ticketId))===3,'Kitchen transitions must be audited.');
@@ -468,6 +469,7 @@ phase4Assert($failedTicketStatus==='queued'&&abs($beforeFailedConsume-$afterFail
 $inventory->moveStock($contexts['restaurant'],$recipeItemId,'purchase','2000','0.50','Restock for retry',null,null,'recipe-stock-0002');
 $hospitality->transition($contexts['restaurant'],$insufficientTicketId,'preparing');
 phase4Assert((int)Database::scalar('SELECT COUNT(*) FROM inventory_recipe_consumptions WHERE kitchen_ticket_id=?',[$insufficientTicketId])===1,'A retried kitchen preparation must post one recipe consumption.');
+phase4Assert($inventory->reconcileItem($contexts['restaurant'],$recipeItemId)['balanced']===true,'Recipe shortage rollback and retry must preserve ledger reconciliation.');
 
 $cafeOrderId=Database::insert(
     "INSERT INTO orders(tenant_id,code,type,status,subtotal,total,note,placed_at)
