@@ -24,21 +24,36 @@ final class UploadedFile extends Model
         );
     }
 
-    public function deleteWithFile(int $id): bool
+    public function deleteWithFile(int $id, ?int $tenantId): bool
     {
-        $row = $this->find($id);
+        $row = $this->findForTenant($id, $tenantId);
         if ($row === null) {
             return false;
         }
 
+        if ($tenantId === null) {
+            $deleted = Database::run('DELETE FROM uploaded_files WHERE id = ? LIMIT 1', [$id])->rowCount();
+        } else {
+            $deleted = Database::run(
+                'DELETE FROM uploaded_files
+                 WHERE id = ? AND (tenant_id = ? OR tenant_id IS NULL)
+                 LIMIT 1',
+                [$id, $tenantId]
+            )->rowCount();
+        }
+
+        if ($deleted !== 1) {
+            return false;
+        }
+
         $path = (string) ($row['path'] ?? '');
-        if (preg_match('#^uploads/[a-f0-9]+\.[a-z0-9]{2,5}$#i', $path)) {
+        if (preg_match('#^uploads/[a-f0-9]+\\.[a-z0-9]{2,5}$#i', $path)) {
             $absolute = storage_path($path);
             if (is_file($absolute)) {
                 @unlink($absolute);
             }
         }
 
-        return $this->delete($id);
+        return true;
     }
 }
