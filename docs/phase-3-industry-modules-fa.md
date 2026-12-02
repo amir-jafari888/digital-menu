@@ -161,6 +161,7 @@ Migration افزایشی `002_industry_modules.sql` این بخش‌ها را ا
 | `industry_modules` | ماژول‌های required/recommended/optional هر صنف و default activation |
 | `industry_capabilities` | قابلیت‌های دامنه‌ای هر صنف و وضعیت planned/available/deprecated |
 | `module_capabilities` | اتصال ماژول به capability با نقش provides/extends/requires |
+| `tenant_module_settings` | تنظیمات هر ماژول در سطح Tenant و override اختیاری در سطح Branch، همراه version و audit |
 | `module_permissions` | مجوزهای متعلق/موردنیاز ماژول |
 | `module_entitlements` | entitlementهای لازم برای فعال‌سازی ماژول |
 
@@ -183,7 +184,7 @@ Product فقط وقتی قابل انتشار است که:
 - تمام ماژول‌های resolved منتشر شده باشند.
 - ماژول required خاموش یا ناسازگار وجود نداشته باشد.
 
-خاموش کردن ماژول فقط دسترسی به قابلیت را می‌بندد؛ حذف داده یا migration معکوس خودکار انجام نمی‌شود.
+خاموش کردن ماژول فقط دسترسی به قابلیت را می‌بندد؛ حذف داده یا migration معکوس خودکار انجام نمی‌شود. تنظیمات Tenant در `tenant_module_settings` ذخیره می‌شوند؛ تنظیمات شعبه فقط برای ماژول‌هایی که `branch_scoped=true` دارند قابل override است و در نبود override از مقدار Tenant استفاده می‌شود. ذخیره تنظیمات باید پس از authorization مجوز مدیریتی ماژول انجام شود.
 
 ## ۹. Permission و Entitlement
 
@@ -203,6 +204,8 @@ Product فقط وقتی قابل انتشار است که:
 - `POST /platform/industries/{id}/modules`: تعریف requirement صنفی و default activation.
 - `POST /platform/industries/{id}/capabilities`: تغییر وضعیت capabilityهای ثبت‌شده؛ تبدیل به available فقط با provider منتشرشده مجاز است.
 - `POST /platform/industries/{id}/capability-entitlement`: اتصال capability صنفی به Feature/Entitlement.
+
+تنظیمات Tenant/Branch از طریق `TenantModuleSettingsService` در لایه سرویس انجام می‌شود؛ endpoint عمومی مستقلی برای آن تا زمان اتصال به Dashboard Engine اضافه نشده است.
 - `GET /platform/industries/{id}/capabilities`: مشاهده capabilityهای صنف.
 - `GET /platform/products/{id}/modules/validate`: اعتبارسنجی composition محصول.
 - `POST /platform/registry/{entity}/{id}/status`: تغییر وضعیت Industry/Product/Module با gate انتشار محصول.
