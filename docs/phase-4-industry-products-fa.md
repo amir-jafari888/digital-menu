@@ -167,6 +167,8 @@ Workflow اختصاصی \`.github/workflows/phase-4-products.yml\` برای PHP 
 
 ## ۹. برش عملیاتی ۱۷ صنف باقی‌مانده
 
+قرارداد کامل فیلدهای الزامی/اختیاری، State Machine و خطاهای این API در `docs/phase-4-vertical-api-contract-fa.md` ثبت شده است.
+
 Migration افزایشی 004_industry_verticals.sql، سرویس IndustryVerticalService و APIهای زیر اضافه شده‌اند:
 
 - GET /tenant/products/{productId}/industry-workflow
