@@ -55,6 +55,12 @@ $registry->registerModule('shared-calendar', 'Shared Calendar', '1.0.0', [
     'data' => ['tables' => ['calendar_events'], 'tenant_scoped' => true, 'branch_scoped' => true],
 ]);
 
+$registry->registerModule('salon-reports', 'Salon Reports', '1.0.0', [
+    'type' => 'industry',
+    'industries' => ['salon'],
+    'entitlements' => ['salon.reports.enabled'],
+]);
+
 $registry->registerModule('salon-appointments', 'Salon Appointments', '1.2.0', [
     'schema_version' => 1,
     'type' => 'industry',
@@ -96,7 +102,8 @@ phase3Expect(DomainException::class, static function () use ($registry): void {
 
 $salonModuleId = (int) Database::scalar("SELECT id FROM modules WHERE slug='salon-appointments'");
 $calendarModuleId = (int) Database::scalar("SELECT id FROM modules WHERE slug='shared-calendar'");
-phase3Assert($salonModuleId > 0 && $calendarModuleId > 0, 'Modules must be registered.');
+$reportsModuleId = (int) Database::scalar("SELECT id FROM modules WHERE slug='salon-reports'");
+phase3Assert($salonModuleId > 0 && $calendarModuleId > 0 && $reportsModuleId > 0, 'Modules must be registered.');
 phase3Assert((int) Database::scalar(
     "SELECT COUNT(*) FROM module_dependencies md JOIN module_versions mv ON mv.id=md.module_version_id
      WHERE mv.module_id=? AND md.dependency_module_id=? AND md.dependency_type='required'",
@@ -113,6 +120,7 @@ phase3Assert((int) Database::scalar(
 
 $registry->registerIndustryModule($salonIndustryId, $salonModuleId, 'required', true);
 $registry->attachModule($salonProductId, $salonModuleId, true, '^1.0.0', true, ['reminder_minutes' => 30]);
+$registry->attachModule($salonProductId, $reportsModuleId, false);
 phase3Expect(InvalidArgumentException::class, static function () use ($registry, $salonProductId, $salonModuleId): void {
     $registry->attachModule($salonProductId, $salonModuleId, true, '^1.0.0', true, ['untrusted_key' => 'ignored']);
 }, 'Unknown module settings must be rejected by the manifest schema.');
@@ -180,7 +188,8 @@ phase3Expect(DomainException::class, static function () use ($registry, $salonIn
 }, 'A capability cannot be marked available before its provider module is published.');
 $registry->setStatus('modules', $calendarModuleId, 'published');
 $registry->setStatus('modules', $salonModuleId, 'published');
-$registry->bindCapabilityEntitlement($salonIndustryId, 'salon.appointments', 'salon.appointments.enabled');
+$registry->setStatus('modules', $reportsModuleId, 'published');
+$registry->bindCapabilityEntitlement($salonIndustryId, 'salon.appointments', 'salon.appointments.capability');
 $registry->syncIndustryCapabilities($salonIndustryId, ['salon.appointments' => 'available']);
 phase3Assert((string) Database::scalar(
     "SELECT delivery_status FROM industry_capabilities WHERE industry_id=? AND capability_key='salon.appointments'",
@@ -219,6 +228,8 @@ $planId = (new PlanService())->save(null, $salonProductId, 'phase-three-salon-pl
 (new PlanService())->setEntitlements($planId, [
     'salon.appointments.enabled' => true,
     'calendar.enabled' => false,
+    'salon.appointments.capability' => false,
+    'salon.reports.enabled' => false,
 ]);
 (new PlanService())->setStatus($planId, 'published');
 $subscriptionService = new SubscriptionService();
@@ -231,9 +242,25 @@ $subscriptionService->cancel($tenantId, $subscriptionId, $ownerId);
 (new PlanService())->setEntitlements($planId, [
     'salon.appointments.enabled' => true,
     'calendar.enabled' => true,
+    'salon.appointments.capability' => false,
+    'salon.reports.enabled' => false,
+]);
+$subscriptionService->start($tenantId, $planId, 'monthly', $ownerId);
+phase3Expect(DomainException::class, static function () use ($access, $context): void {
+    $access->assertEnabled($context, 'salon-appointments');
+}, 'A capability-level entitlement must be enforced independently from module entitlements.');
+$subscriptionService->cancel($tenantId, $subscriptionId + 1, $ownerId);
+(new PlanService())->setEntitlements($planId, [
+    'salon.appointments.enabled' => true,
+    'calendar.enabled' => true,
+    'salon.appointments.capability' => true,
+    'salon.reports.enabled' => false,
 ]);
 $subscriptionService->start($tenantId, $planId, 'monthly', $ownerId);
 $access->assertEnabled($context, 'salon-appointments');
+phase3Expect(DomainException::class, static function () use ($access, $context): void {
+    $access->assertEnabled($context, 'salon-reports');
+}, 'An unrelated optional module must enforce its own entitlement without blocking other modules.');
 
 phase3Expect(DomainException::class, static function () use ($access, $context): void {
     $access->requirePermission($context, 'salon-appointments', 'salon.appointments.manage');
