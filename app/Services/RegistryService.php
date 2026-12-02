@@ -485,17 +485,27 @@ final class RegistryService
             }
         }
 
-        Database::run('UPDATE ' . $table . ' SET status=? WHERE id=?', [$status, $id]);
-        if ($entity === 'modules') {
-            if ($status === 'disabled') {
-                Database::run('UPDATE module_versions SET status=? WHERE module_id=?', [$status, $id]);
-            } else {
-                $currentVersion = (string) Database::scalar('SELECT version FROM modules WHERE id=?', [$id]);
-                Database::run(
-                    'UPDATE module_versions SET status=? WHERE module_id=? AND version=?',
-                    [$status, $id, $currentVersion]
-                );
+        $pdo = Database::pdo();
+        $pdo->beginTransaction();
+        try {
+            Database::run('UPDATE ' . $table . ' SET status=? WHERE id=?', [$status, $id]);
+            if ($entity === 'modules') {
+                if ($status === 'disabled') {
+                    Database::run('UPDATE module_versions SET status=? WHERE module_id=?', [$status, $id]);
+                } else {
+                    $currentVersion = (string) Database::scalar('SELECT version FROM modules WHERE id=?', [$id]);
+                    Database::run(
+                        'UPDATE module_versions SET status=? WHERE module_id=? AND version=?',
+                        [$status, $id, $currentVersion]
+                    );
+                }
             }
+            $pdo->commit();
+        } catch (\Throwable $error) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $error;
         }
     }
 
