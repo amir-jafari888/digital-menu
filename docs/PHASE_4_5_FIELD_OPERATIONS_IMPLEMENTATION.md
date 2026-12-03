@@ -47,7 +47,7 @@ Branch: phase-4.5/service-field-operations
 - Typed service catalog, estimates and mission records are available.
 - Estimates have explicit currency and minor-unit values with submit/approve/reject lifecycle; this does not post payments or ledger entries.
 - Missions bind to a scoped service work order, active catalog item and real Staff profiles.
-- Scheduled missions reserve Staff Resources through shared Booking; rescheduling updates the shared Booking, and completion/cancellation synchronizes its terminal state.
+- Scheduled missions reserve Staff Resources through shared Booking; rescheduling updates the shared Booking, staff reassignment atomically cancels/replaces the allocation, and completion/cancellation synchronizes its terminal state.
 - Completion requires an explicit completion note.
 - Additional-cost notes are recorded without inventing settlement policy; explicit material plans use shared Inventory.
 
@@ -57,7 +57,7 @@ Branch: phase-4.5/service-field-operations
 - Repair vehicle/diagnostic/estimate and additional-cost records.
 - Car-wash catalog/bay dispatch and Booking/queue completion synchronization.
 - Cleaning template/run exact-item validation, incomplete-submission rejection and approval lifecycle.
-- Service catalog/estimate/mission lifecycle, required completion note and shared Booking reschedule.
+- Service catalog/estimate/mission lifecycle, required completion note, shared Booking reschedule and Staff reassignment.
 - Tenant and Branch isolation assertions for domain records.
 - CI migration-count and canonical-schema checks updated for migration 030.
 
