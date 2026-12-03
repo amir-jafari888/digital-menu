@@ -310,17 +310,29 @@
 
 ## مرحله 4.6 — اتصال سراسری محصولات به SaaS Core و Registry
 
-- [ ] برای هر محصول، composition ماژول‌ها و required/recommended/optional را بازبینی کن.
-- [ ] قابلیت‌های لازم را به Capability/Entitlement پایدار متصل کن.
-- [ ] APIها را به ModuleAccess، Permission، Subscription و Product context متصل کن.
-- [ ] محدودیت تعداد/سهمیه پلن‌ها را سمت Backend enforce کن؛ عددهای تجاری تا تأیید محصول فرضی باقی بمانند.
-- [ ] وضعیت Product، Module و Subscription را مستقل نگه دار.
-- [ ] فعال/غیرفعال‌سازی ماژول و تغییر پلن را بدون شکستن داده یا دورزدن مجوز تست کن.
-- [ ] Branch context را در همه جریان‌های مربوط اعمال کن.
-- [ ] برای هر Product قرارداد API و راهنمای راه‌اندازی/پیکربندی ارائه کن.
-- [ ] هیچ محصول یا ماژولی را خودکار Published نکن.
+**وضعیت:** In Progress — پیاده‌سازی مستقل انجام شده؛ Owner gates و پذیرش نهایی هنوز باز هستند.
 
-**معیار خروج:** هیچ API عملیاتی خارج از زنجیره مجوز SaaS Core قابل استفاده نباشد؛ همه ۲۱ محصول از Registry و Entitlementها به‌درستی استفاده کنند.
+گزارش‌ها:
+- [گزارش یکپارچه SaaS Core و Registry](docs/PHASE_4_6_SAAS_CORE_PRODUCT_INTEGRATION.md)
+- [ماتریس مجوز API](docs/PHASE_4_6_API_AUTHORIZATION_MATRIX.md)
+- [قرارداد سهمیه پلن](docs/PHASE_4_6_QUOTA_CONTRACT.md)
+- [راهنمای راه‌اندازی ۲۱ محصول](docs/PHASE_4_6_PRODUCT_SETUP_GUIDE.md)
+
+- [x] ممیزی Composition و ماژول‌های Required برای تمام ۲۱ محصول؛ سرویس Audit فقط‌خواندنی و تست Integration اضافه شد.
+- [x] ممیزی اتصال Capability به Provider Module و Entitlement reference؛ Migration 031 هر Capability با وضعیت available و بدون Provider منتشرشده را به planned برمی‌گرداند.
+- [ ] تکمیل تصمیم تجاری اینکه کدام Capabilityها در هر Plan پولی/محدود باشند؛ کلیدهای نامشخص به‌صورت فرضی ساخته یا قیمت‌گذاری نمی‌شوند.
+- [x] افزودن ProductAccessService به resolver مرکزی تمام ۱۶۵ Route محصول‌محور؛ کنترل Tenant/Product/Branch، انتشار Product/Industry/Module، Composition و Subscription.
+- [x] حفظ کنترل ModuleAccess و Permission در لایه سرویس؛ Product gate جایگزین مجوز عملیاتی نیست.
+- [x] ثبت ۱۰ کلید quota عددی بدون مقدار پیش‌فرض؛ enforce اتمیک برای Customer، Staff، Resource، Booking، Document، Inventory Item، Notification ماهانه و Industry Record.
+- [ ] enforce سهمیه Branch و Membership پس از تعیین مدل قرارداد Tenant-wide؛ Subscription فعلی Product-scoped است.
+- [x] جلوگیری از انتشار Plan پیش از انتشار Product/Industry/Module و جلوگیری از جایگزینی خودکار Subscription فعال.
+- [ ] تعیین سیاست تجاری تغییر Plan، proration، downgrade، refund و تمدید؛ رفتار مالی حدس زده نمی‌شود.
+- [x] کنترل Branch membership و Product context در مرز API مشترک؛ ممیزی کامل تمام Queryها و منابع داده در 4.7 ادامه دارد.
+- [x] مستندات API Authorization، Quota Contract و Setup Guide برای ۲۱ محصول ثبت شد.
+- [x] هیچ Product، Industry، Module یا Plan به‌صورت خودکار Published نشده است.
+- [ ] اجرای CI نهایی روی آخرین HEAD و رفع همه خطاهای احتمالی.
+
+**معیار خروج:** تمام ۲۱ Composition معتبر باشند؛ Routeهای محصول‌محور از Product/Subscription gate عبور کنند؛ Module/Permission در سرویس enforce شود؛ سهمیه‌های پشتیبانی‌شده اتمیک باشند؛ اسناد با رفتار واقعی هم‌راستا باشند؛ و تمام CIهای آخرین HEAD موفق شوند.
 
 ## مرحله 4.7 — تست جامع، امنیت و پذیرش Backend
 
