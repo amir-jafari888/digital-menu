@@ -813,6 +813,10 @@ $salon=new SalonService();
 $serviceId=$salon->createService($contexts['salon'],['code'=>'haircut','name'=>'Haircut','duration_minutes'=>45,'price'=>500000]);
 $staffId=$salon->createStaff($contexts['salon'],['display_name'=>'Stylist One','commission_percent'=>'30.00']);
 for($weekday=1;$weekday<=7;$weekday++)$salon->addStaffShift($contexts['salon'],$staffId,$weekday,'08:00','20:00');
+$salonShiftId=(int)Database::scalar('SELECT id FROM staff_shifts WHERE tenant_id=? AND product_id=? AND staff_id=(SELECT staff_profile_id FROM salon_staff WHERE id=?) AND weekday=1',[$tenantIds['salon'],$productIds['salon'],$staffId]);
+phase4Assert($salon->addStaffShift($contexts['salon'],$staffId,1,'08:00','20:00')===$salonShiftId,'Salon shift creation must be idempotent.');
+phase4Expect(DomainException::class,static function()use($salon,$contexts,$staffId):void{$salon->addStaffShift($contexts['salon'],$staffId,1,'09:00','10:00');},'Overlapping salon staff shifts must be rejected.');
+
 $salonStaffProfileId=(int)Database::scalar('SELECT staff_profile_id FROM salon_staff WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=0',[$staffId,$tenantIds['salon'],$productIds['salon']]);
 phase4Assert($salonStaffProfileId>0,'Salon staff must have a shared Staff Workforce profile.');
 $starts=(new DateTimeImmutable('+2 days'))->setTime(10,0,0);
