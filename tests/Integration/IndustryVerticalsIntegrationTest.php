@@ -28,6 +28,11 @@ function verticalExpect(string $exception,callable $callback,string $message):vo
     throw new RuntimeException($message);
 }
 
+function verticalCreateStaffProfile(TenantContext $context,int $resourceId,string $name): int
+{
+    return Database::insert('INSERT INTO staff_profiles(tenant_id,product_id,branch_id,resource_id,display_name,job_title,employment_type,created_by) VALUES(?,?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,$resourceId,$name,'Provider','contractor',$context->userId]);
+}
+
 $ownerId=(int)Database::scalar("SELECT id FROM users WHERE email='owner@monochi.ir' LIMIT 1");
 verticalAssert($ownerId>0,'Canonical owner fixture is missing.');
 
@@ -315,6 +320,7 @@ $service->transition($contexts['car-wash'],$recordIds['car-wash'],'completed');
 verticalAssert(($service->operationalLinks($contexts['car-wash'],$recordIds['car-wash'])['booking_status']??'')==='completed','Completed car wash work must complete its shared booking.');
 $clinicContext=$contexts['clinic'];
 $clinicStaffResource=$resourceBookingEngine->createResource($clinicContext,['resource_type'=>'staff','code'=>'CLINIC-PROVIDER-A','name'=>'Provider A','capacity_units'=>1]);
+verticalCreateStaffProfile($clinicContext,$clinicStaffResource,'Provider A');
 $clinicCustomerId=$verticalCrm->create($clinicContext,['display_name'=>'Clinic CRM patient','phone'=>'09129990012']);
 $clinicBooking=$bookingVerticalEngine->linkWorkflowBooking($clinicContext,$recordIds['clinic'],['code'=>'CLINIC-APPT-001','title'=>'Clinic consultation','starts_at'=>'2027-01-15 09:00:00','ends_at'=>'2027-01-15 09:20:00','idempotency_key'=>'clinic-appointment-001','customer_id'=>$clinicCustomerId,'resources'=>[['resource_id'=>$clinicStaffResource,'capacity_units'=>1]]]);
 verticalAssert((int)($clinicBooking['booking_id']??0)>0,'Clinic appointment must link to its provider Staff Resource.');
@@ -325,6 +331,7 @@ verticalExpect(DomainException::class,static function()use($bookingVerticalEngin
 },'Clinic Staff Resource must reject overlapping appointments.');
 $veterinaryContext=$contexts['veterinary'];
 $vetStaffResource=$resourceBookingEngine->createResource($veterinaryContext,['resource_type'=>'staff','code'=>'VET-PROVIDER-B','name'=>'Provider B','capacity_units'=>1]);
+verticalCreateStaffProfile($veterinaryContext,$vetStaffResource,'Provider B');
 $vetCustomerId=$verticalCrm->create($veterinaryContext,['display_name'=>'Veterinary CRM customer','phone'=>'09129990013']);
 $vetBooking=$bookingVerticalEngine->linkWorkflowBooking($veterinaryContext,$recordIds['veterinary'],['code'=>'VET-APPT-001','title'=>'Veterinary visit','starts_at'=>'2027-01-15 10:00:00','ends_at'=>'2027-01-15 10:20:00','idempotency_key'=>'vet-appointment-001','customer_id'=>$vetCustomerId,'resources'=>[['resource_id'=>$vetStaffResource,'capacity_units'=>1]]]);
 verticalAssert((int)($vetBooking['booking_id']??0)>0,'Veterinary appointment must link to its provider Staff Resource.');
@@ -336,6 +343,7 @@ $service->transition($veterinaryContext,$recordIds['veterinary'],'confirmed');
 $photoContext=$contexts['photography'];
 $photoStudioResource=$resourceBookingEngine->createResource($photoContext,['resource_type'=>'studio','code'=>'PHOTO-STUDIO-01','name'=>'Photo Studio','capacity_units'=>1]);
 $photoStaffResource=$resourceBookingEngine->createResource($photoContext,['resource_type'=>'staff','code'=>'PHOTO-STAFF-01','name'=>'Photographer','capacity_units'=>1]);
+verticalCreateStaffProfile($photoContext,$photoStaffResource,'Photographer');
 $photoCustomerId=$verticalCrm->create($photoContext,['display_name'=>'Photography CRM customer','phone'=>'09129990014']);
 $photoBooking=$bookingVerticalEngine->linkWorkflowBooking($photoContext,$recordIds['photography'],['customer_id'=>$photoCustomerId,'code'=>'PHOTO-SESSION-001','title'=>'Portrait session','starts_at'=>'2027-01-15 12:00:00','ends_at'=>'2027-01-15 13:00:00','idempotency_key'=>'photo-session-001','resources'=>[['resource_id'=>$photoStudioResource,'capacity_units'=>1],['resource_id'=>$photoStaffResource,'capacity_units'=>1]]]);
 verticalAssert((int)($photoBooking['booking_id']??0)>0,'Photography session must reserve both studio and photographer Resources.');
