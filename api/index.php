@@ -24,6 +24,8 @@ use App\Core\Router;
 use App\Core\Security;
 use App\Core\Session;
 use App\Core\Validator;
+use App\Dashboard\DashboardConfigException;
+use App\Dashboard\DashboardEngine;
 use App\Models\Campaign;
 use App\Models\Category;
 use App\Models\ContactMessage;
@@ -129,6 +131,38 @@ function public_user(): array
 }
 
 $router = new Router();
+
+// Dashboard manifest: authorization is resolved from the authenticated
+// tenant/product/branch context; clients cannot choose another tenant.
+$router->get('/tenant/products/{productId}/dashboard', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.', 401);
+    $productId = (int) $params['productId'];
+    if ($productId < 1) Response::error('شناسه محصول معتبر نیست.', 422);
+
+    $context = current_tenant_product_context($productId, Request::int('branch_id'));
+    $productSlug = Database::scalar(
+        "SELECT slug FROM saas_products WHERE id=? AND status='published' LIMIT 1",
+        [$productId]
+    );
+    if (!is_string($productSlug) || $productSlug === '') {
+        Response::error('محصول منتشرشده‌ای پیدا نشد.', 404);
+    }
+
+    try {
+        $manifest = (new DashboardEngine())->resolve($productSlug, $context);
+    } catch (DashboardConfigException $e) {
+        \App\Core\Logger::error('Dashboard manifest unavailable', [
+            'product_id' => $productId,
+            'reason' => $e->getMessage(),
+        ]);
+        Response::error('پیکربندی داشبورد در دسترس نیست.', 503);
+    } catch (DomainException $e) {
+        Response::error($e->getMessage(), 403);
+    }
+
+    Response::ok(['dashboard' => $manifest]);
+});
+
 
 // Module settings use an explicit product context to keep tenant/product
 // boundaries unambiguous when subscriptions become product-specific.
