@@ -157,6 +157,8 @@ jobs:
           docker exec "$DB_CONTAINER" mysql -uroot -proot -e "ALTER TABLE orders DROP INDEX uq_orders_product_idempotency" digital_menu
           docker exec "$DB_CONTAINER" mysql -uroot -proot -e "ALTER TABLE orders DROP COLUMN idempotency_key, DROP COLUMN request_hash" digital_menu
           docker exec "$DB_CONTAINER" mysql -uroot -proot -e "ALTER TABLE orders DROP FOREIGN KEY fk_orders_saas_product" digital_menu
+          docker exec "$DB_CONTAINER" mysql -uroot -proot -e "ALTER TABLE orders DROP INDEX uq_orders_product_idempotency" digital_menu
+          docker exec "$DB_CONTAINER" mysql -uroot -proot -e "ALTER TABLE orders DROP COLUMN request_hash, DROP COLUMN idempotency_key" digital_menu
           docker exec "$DB_CONTAINER" mysql -uroot -proot -e "ALTER TABLE orders DROP INDEX idx_orders_saas_product" digital_menu
           docker exec "$DB_CONTAINER" mysql -uroot -proot -e "ALTER TABLE orders DROP COLUMN saas_product_id" digital_menu
           docker exec "$DB_CONTAINER" mysql -uroot -proot -e "DROP TABLE IF EXISTS laundry_order_items; DROP TABLE IF EXISTS industry_commerce_return_lines; DROP TABLE IF EXISTS industry_commerce_returns; DROP TABLE IF EXISTS industry_commerce_order_lines; DROP TABLE IF EXISTS industry_commerce_orders; DROP TABLE IF EXISTS industry_material_consumption_lines; DROP TABLE IF EXISTS industry_material_consumptions; DROP TABLE IF EXISTS industry_material_recipe_lines; DROP TABLE IF EXISTS industry_material_recipe_headers; DROP TABLE IF EXISTS inventory_return_lines; DROP TABLE IF EXISTS inventory_returns" digital_menu
