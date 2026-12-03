@@ -197,7 +197,7 @@ final class IndustryVerticalService
             Database::run('UPDATE '.$definition['table'].' SET '.implode(',',$sets).' WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',$params);
             Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'industry.workflow.updated',$definition['table'],$recordId,json_encode(['industry'=>$definition['industry'],'product_id'=>$context->productId,'branch_id'=>$context->branchId,'fields'=>array_keys($values)],JSON_THROW_ON_ERROR)]);
             $pdo->commit();
-            return $this->detail($context,$recordId);
+            return array_merge($record,$values);
         } catch(\Throwable $error) {
             if($pdo->inTransaction())$pdo->rollBack();
             throw $error;
