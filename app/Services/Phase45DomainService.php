@@ -109,7 +109,7 @@ final class Phase45DomainService
             'service-company:operation-cost-note'=>['amount_minor','currency'],
             default=>[],
         };
-        foreach($requiredFields as $requiredField)if(!array_key_exists($requiredField,$payload))throw new \\InvalidArgumentException('Required domain field is missing: '.$requiredField);
+        foreach($requiredFields as $requiredField)if(!array_key_exists($requiredField,$payload))throw new \InvalidArgumentException('Required domain field is missing: '.$requiredField);
         $title=is_array($payload[$titleField])?json_encode($payload[$titleField],JSON_THROW_ON_ERROR):(string)$payload[$titleField];
         $parentId=isset($input['parent_record_id'])?(int)$input['parent_record_id']:null;
         $capacity=isset($input['capacity'])?(int)$input['capacity']:null;
