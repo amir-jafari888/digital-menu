@@ -55,6 +55,20 @@ try {
         ]);
         exit(0);
     }
+    if($action==='order') {
+        $catalogProductId=(int)($argv[9]??0);
+        $idempotencyKey=(string)($argv[10]??'');
+        $result=OrderService::place((int)$tenantId,[
+            'items'=>[['id'=>$catalogProductId,'qty'=>1]],
+            'idempotency_key'=>$idempotencyKey,
+        ],(int)$targetId,null,(int)$userId);
+        if(!($result['ok']??false))throw new DomainException((string)($result['error']??'Concurrent order placement failed.'));
+        fwrite(STDOUT,json_encode([
+            'order_id'=>(int)($result['order']['id']??0),
+            'idempotent_replay'=>(bool)($result['idempotent_replay']??false),
+        ],JSON_THROW_ON_ERROR));
+        exit(0);
+    }
     fwrite(STDERR,"Unknown concurrency action.\n");
     exit(2);
 } catch (DomainException $error) {
