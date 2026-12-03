@@ -130,6 +130,9 @@ $outputBalance=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_i
 verticalAssert((int)($productionLink['production_batch_id']??0)>0&&abs($ingredientBalance-7.0)<0.001&&abs($sugarBalance-3.0)<0.001&&abs($outputBalance-2.0)<0.001,'Starting a bakery order must atomically consume every recipe component and produce the ordered output quantity.');
 $batchCount=(int)Database::scalar('SELECT COUNT(*) FROM inventory_production_batches WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=0',[(int)$productionLink['production_batch_id'],$bakeryContext->tenantId,$bakeryContext->productId]);
 verticalAssert($batchCount===1,'Bakery production must create exactly one linked production batch.');
+verticalExpect(DomainException::class,static function()use($service,$bakeryContext,$bakeryRecordId):void{
+    $service->update($bakeryContext,$bakeryRecordId,['quantity'=>'3.000']);
+},'Bakery order details must become immutable after production starts.');
 verticalExpect(DomainException::class,static function()use($service,$bakeryContext,$bakeryRecordId,$bakeryRecipe):void{
     $service->linkProductionRecipe($bakeryContext,$bakeryRecordId,$bakeryRecipe);
 },'A bakery order that has started production must not be relinked.');
@@ -156,6 +159,15 @@ foreach(['apparel','pet-shop'] as $stockIndustry){
     $expectedStock=$stockIndustry==='apparel'?2.0:3.0;
     verticalAssert(abs((float)$updatedRecord['stock_qty']-$expectedStock)<0.001,'Vertical stock_qty projection must follow the shared inventory ledger.');
     verticalAssert((int)$service->linkInventoryItem($stockContext,$stockRecordId,$inventoryItemId)['inventory_item_id']===$inventoryItemId,'Repeating the same inventory link must be idempotent.');
+$priceField='unit_price';
+$service->update($stockContext,$stockRecordId,[$priceField=>'12500']);
+verticalAssert((int)$service->detail($stockContext,$stockRecordId)[$priceField]===12500,'Linked apparel/pet-shop records must support scoped catalog detail and safe price updates.');
+verticalExpect(InvalidArgumentException::class,static function()use($service,$stockContext,$stockRecordId):void{
+    $service->update($stockContext,$stockRecordId,['stock_qty'=>'999.000']);
+},'Legacy stock projections must never be directly edited outside Inventory Ledger.');
+verticalExpect(DomainException::class,static function()use($service,$stockContext,$stockRecordId):void{
+    $service->update($stockContext,$stockRecordId,['sku'=>'CHANGED-AFTER-LINK']);
+},'A linked SKU must not be changed without a controlled inventory relink.');
 }
 $apparelBranchId=(new BranchService())->create($contexts['apparel']->tenantId,'Apparel inventory child','apparel-inventory-child');
 $apparelChildContext=TenantContext::resolve($ownerId,$contexts['apparel']->tenantId,$apparelBranchId,$contexts['apparel']->productId);
@@ -273,6 +285,8 @@ $service->transition($contexts['bakery'],$recordIds['bakery'],'delivered');
 verticalAssert(($service->operationalLinks($contexts['bakery'],$recordIds['bakery'])['booking_status']??'')==='completed','Delivered bakery orders must complete their shared booking.');
 $materialEngine=new \App\Services\IndustryMaterialConsumptionService();
 $floristContext=$contexts['florist'];$floristRecordId=$recordIds['florist'];
+$service->update($floristContext,$floristRecordId,['delivery_at'=>'2027-01-16 12:00:00']);
+verticalAssert(($service->detail($floristContext,$floristRecordId)['delivery_at']??'')==='2027-01-16 12:00:00','Florist order details must be editable before preparation starts.');
 $floristStem=$inventoryBridge->createItem($floristContext,['sku'=>'FLORIST-STEM','name'=>'Cut flower stems','unit'=>'unit']);
 $floristWrap=$inventoryBridge->createItem($floristContext,['sku'=>'FLORIST-WRAP','name'=>'Wrapping paper','unit'=>'sheet']);
 $inventoryBridge->moveStock($floristContext,$floristStem,'purchase','30.000',null,'Florist opening stock',null,null,'florist-material-open-01');
@@ -301,6 +315,8 @@ $service->transition($floristContext,$floristRecordId,'ready');
 $service->transition($contexts['florist'],$recordIds['florist'],'delivered');
 verticalAssert(($service->operationalLinks($contexts['florist'],$recordIds['florist'])['booking_status']??'')==='completed','Delivered florist orders must complete their shared booking.');
 $laundryContext=$contexts['laundry'];$laundryRecordId=$recordIds['laundry'];
+$service->update($laundryContext,$laundryRecordId,['due_at'=>'2027-01-16 12:00:00']);
+verticalAssert(($service->detail($laundryContext,$laundryRecordId)['due_at']??'')==='2027-01-16 12:00:00','Laundry intake details must be editable before washing starts.');
 $laundryChem=$inventoryBridge->createItem($laundryContext,['sku'=>'LAUNDRY-DETERGENT','name'=>'Laundry detergent','unit'=>'liter']);
 $inventoryBridge->moveStock($laundryContext,$laundryChem,'purchase','5.000',null,'Laundry detergent opening stock',null,null,'laundry-chem-open-01');
 verticalExpect(DomainException::class,static function()use($service,$laundryContext,$laundryRecordId):void{
