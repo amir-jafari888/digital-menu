@@ -96,6 +96,19 @@ final class Phase45DomainService
         $pdo=Database::pdo();$pdo->beginTransaction();
         try{
             if($parentId!==null)$this->lockParent($context,$industry,$parentId);
+            if($kind==='property-viewing'){
+                $leadId=(int)($payload['lead_record_id']??0);
+                if(!Database::scalar("SELECT id FROM industry_domain_records WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND industry_slug='real-estate' AND record_kind='property-lead'",[$leadId,$context->tenantId,$context->productId,$context->branchId]))throw new \\DomainException('Viewing must reference a lead in the current scope.');
+            }
+            if($kind==='property-contract-record'&&isset($payload['document_id'])){
+                if(!Database::scalar('SELECT id FROM uploaded_files WHERE id=? AND tenant_id=?',[(int)$payload['document_id'],$context->tenantId]))throw new \\DomainException('Contract document is not available in the current tenant.');
+            }
+            if($kind==='repair-estimate'||$kind==='service-estimate'){
+                if($parentId===null)throw new \\InvalidArgumentException('Estimate must be linked to its work order.');
+                $expected=$industry==='auto-repair'?'auto_repair_work_orders':'service_work_orders';
+                if(!Database::scalar('SELECT id FROM '.$expected.' WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$parentId,$context->tenantId,$context->productId,$context->branchId]))throw new \\DomainException('Estimate work order was not found in the current scope.');
+            }
+            if($kind==='service-mission'&&$parentId===null)throw new \\InvalidArgumentException('Mission must be linked to a service work order.');
             if($kind==='gym-class-enrollment'){
                 if($parentId===null)throw new \InvalidArgumentException('Class session is required for enrollment.');
                 $session=Database::one('SELECT id,capacity,reserved_count,status FROM industry_domain_records WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND industry_slug=? AND record_kind=? FOR UPDATE',[$parentId,$context->tenantId,$context->productId,$context->branchId,'gym','gym-class-session']);
