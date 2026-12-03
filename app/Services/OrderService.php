@@ -76,7 +76,7 @@ final class OrderService
              JOIN saas_products p ON p.id=m.saas_product_id
              JOIN tenants t ON t.id=m.tenant_id
              JOIN industries i ON i.id=p.industry_id
-             WHERE m.id=? AND m.tenant_id=? AND m.is_published=1 AND (t.industry_id=p.industry_id OR i.slug=\'other\') AND p.status<>\'disabled\' AND i.status<>\'disabled\' LIMIT 1',
+             WHERE m.id=? AND m.tenant_id=? AND (t.industry_id=p.industry_id OR i.slug=\'other\') AND p.status<>\'disabled\' AND i.status<>\'disabled\' LIMIT 1',
             [$menuId,$tenantId]
         );
         if ($menu === null || $menu['saas_product_id'] === null) {
@@ -100,11 +100,6 @@ final class OrderService
 
         }
 
-        $products = (new Product())->findManyForTenant(array_keys($wanted), $tenantId);
-        if (count($products) !== count($wanted)) {
-            return ['ok' => false, 'error' => 'یک یا چند قلم سبد خرید متعلق به این کسب‌وکار نیست.'];
-        }
-
         $type = (string) ($input['type'] ?? 'dine_in');
         if (!in_array($type, ['dine_in', 'takeaway', 'delivery'], true)) {
             $type = 'dine_in';
@@ -114,6 +109,18 @@ final class OrderService
         $note  = mb_substr($note, 0, 500);
         $phone = trim((string) ($input['customer_phone'] ?? ''));
         $name  = Validator::cleanText((string) ($input['customer_name'] ?? ''));
+
+        $branchId = 0;
+        if ($tableId !== null) {
+            $branchValue = Database::scalar(
+                'SELECT branch_id FROM dining_tables WHERE id=? AND tenant_id=? AND is_active=1',
+                [$tableId, $tenantId]
+            );
+            if ($branchValue === null) {
+                return ['ok' => false, 'error' => 'میز انتخابی در محدوده این کسب‌وکار نیست.'];
+            }
+            $branchId = (int) $branchValue;
+        }
 
         $idempotencyKey = trim((string) ($input['idempotency_key'] ?? ''));
         if ($idempotencyKey !== '' && (strlen($idempotencyKey) > 128 || !preg_match('/^[A-Za-z0-9._:-]{8,128}$/', $idempotencyKey))) {
@@ -146,6 +153,11 @@ final class OrderService
         if ((int) $menu['is_published'] !== 1) {
             return ['ok' => false, 'error' => 'منوی انتخابی منتشر نشده است.'];
         }
+        $products = (new Product())->findManyForTenant(array_keys($wanted), $tenantId);
+        if (count($products) !== count($wanted)) {
+            return ['ok' => false, 'error' => 'یک یا چند قلم سبد خرید متعلق به این کسب‌وکار نیست.'];
+        }
+
 
         $lines    = [];
         $subtotal = 0;
@@ -182,18 +194,6 @@ final class OrderService
             }
             $customer   = (new Customer())->findOrCreate($tenantId, (string) $validated['data']['phone'], $name);
             $customerId = (int) $customer['id'];
-        }
-
-        $branchId = 0;
-        if ($tableId !== null) {
-            $branchValue = Database::scalar(
-                'SELECT branch_id FROM dining_tables WHERE id=? AND tenant_id=? AND is_active=1',
-                [$tableId, $tenantId]
-            );
-            if ($branchValue === null) {
-                return ['ok' => false, 'error' => 'میز انتخابی در محدوده این کسب‌وکار نیست.'];
-            }
-            $branchId = (int) $branchValue;
         }
 
         $pdo = Database::pdo();
