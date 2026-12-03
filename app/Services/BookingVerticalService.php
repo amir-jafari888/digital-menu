@@ -253,11 +253,12 @@ final class BookingVerticalService
     public function setHousekeeping(TenantContext $context,int $resourceId,string $next,string $note=''): void
     {
         $this->authorize($context,'industry.hotel.manage');
-        $this->hotelRoomResource($context,$resourceId);
+        $roomResource=$this->hotelRoomResource($context,$resourceId);
+        $housekeepingBranch=(int)$roomResource['branch_id'];
         $allowed=['not_set'=>['clean','dirty','out_of_service'],'clean'=>['dirty','out_of_service'],'dirty'=>['cleaning','out_of_service'],'cleaning'=>['inspected','dirty','out_of_service'],'inspected'=>['clean','dirty','out_of_service'],'out_of_service'=>['dirty','cleaning']];
         $pdo=Database::pdo();$pdo->beginTransaction();
         try{
-            $current=Database::one('SELECT status FROM hotel_room_housekeeping WHERE resource_id=? AND tenant_id=? AND product_id=? AND branch_id=? FOR UPDATE',[$resourceId,$context->tenantId,$context->productId,$context->branchId]);
+            $current=Database::one('SELECT status FROM hotel_room_housekeeping WHERE resource_id=? AND tenant_id=? AND product_id=? FOR UPDATE',[$resourceId,$context->tenantId,$context->productId]);
             $from=(string)($current['status']??'not_set');
             if($from===$next){$pdo->commit();return;}
             if(!in_array($next,$allowed[$from]??[],true))throw new \DomainException('Invalid housekeeping state transition.');
@@ -265,7 +266,7 @@ final class BookingVerticalService
                 $occupied=(int)Database::scalar("SELECT COUNT(*) FROM hotel_reservations WHERE tenant_id=? AND product_id=? AND branch_id=? AND room_code=(SELECT code FROM resources WHERE id=?) AND status='checked_in'",[$context->tenantId,$context->productId,$context->branchId,$resourceId]);
                 if($occupied>0)throw new \DomainException('An occupied room cannot be marked dirty or out of service.');
             }
-            Database::run('INSERT INTO hotel_room_housekeeping(tenant_id,product_id,branch_id,resource_id,status,note,updated_by) VALUES(?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE status=VALUES(status),note=VALUES(note),updated_by=VALUES(updated_by),updated_at=NOW()',[$context->tenantId,$context->productId,$context->branchId,$resourceId,$next,mb_substr(trim($note),0,255),$context->userId]);
+            Database::run('INSERT INTO hotel_room_housekeeping(tenant_id,product_id,branch_id,resource_id,status,note,updated_by) VALUES(?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE status=VALUES(status),note=VALUES(note),updated_by=VALUES(updated_by),updated_at=NOW()',[$context->tenantId,$context->productId,$housekeepingBranch,$resourceId,$next,mb_substr(trim($note),0,255),$context->userId]);
             Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'hotel.housekeeping.transition','hotel_room_resource',$resourceId,json_encode(['from'=>$from,'to'=>$next],JSON_THROW_ON_ERROR)]);
             $pdo->commit();
         }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
@@ -276,7 +277,7 @@ final class BookingVerticalService
         $link=Database::one("SELECT booking_id FROM industry_record_links WHERE tenant_id=? AND product_id=? AND branch_id=? AND industry_slug='hotel' AND record_id=?",[$context->tenantId,$context->productId,$context->branchId,$reservationId]);
         $bookingId=(int)($link['booking_id']??0);
         if($bookingId<1)throw new \DomainException('Hotel check-in requires a linked shared Booking.');
-        $room=Database::one("SELECT r.id FROM booking_resources br JOIN resources r ON r.id=br.resource_id WHERE br.booking_id=? AND br.tenant_id=? AND br.product_id=? AND r.resource_type='hotel-room' FOR UPDATE",[$bookingId,$context->tenantId,$context->productId]);
+        $room=Database::one("SELECT r.id,r.branch_id FROM booking_resources br JOIN resources r ON r.id=br.resource_id WHERE br.booking_id=? AND br.tenant_id=? AND br.product_id=? AND r.resource_type='hotel-room' FOR UPDATE",[$bookingId,$context->tenantId,$context->productId]);
         $housekeeping=$room?Database::one('SELECT status FROM hotel_room_housekeeping WHERE resource_id=? AND tenant_id=? AND product_id=? FOR UPDATE',[(int)$room['id'],$context->tenantId,$context->productId]):null;
         if(!$room||!$housekeeping||!in_array($housekeeping['status'],['clean','inspected'],true))throw new \DomainException('Hotel room must remain clean or inspected at check-in time.');
     }
@@ -290,13 +291,13 @@ final class BookingVerticalService
         if(!$room)return;
         $current=Database::one('SELECT status FROM hotel_room_housekeeping WHERE resource_id=? AND tenant_id=? AND product_id=? FOR UPDATE',[(int)$room['id'],$context->tenantId,$context->productId]);
         if(($current['status']??'')==='out_of_service')return;
-        Database::run("INSERT INTO hotel_room_housekeeping(tenant_id,product_id,branch_id,resource_id,status,note,updated_by) VALUES(?,?,?,?,'dirty','Automatically marked dirty after guest checkout',?) ON DUPLICATE KEY UPDATE status='dirty',note=VALUES(note),updated_by=VALUES(updated_by),updated_at=NOW()",[$context->tenantId,$context->productId,$context->branchId,(int)$room['id'],$context->userId]);
+        Database::run("INSERT INTO hotel_room_housekeeping(tenant_id,product_id,branch_id,resource_id,status,note,updated_by) VALUES(?,?,?,?,'dirty','Automatically marked dirty after guest checkout',?) ON DUPLICATE KEY UPDATE status='dirty',note=VALUES(note),updated_by=VALUES(updated_by),updated_at=NOW()",[$context->tenantId,$context->productId,(int)$room['branch_id'],(int)$room['id'],$context->userId]);
         Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'hotel.housekeeping.checkout_dirty','hotel_reservation',$reservationId,json_encode(['resource_id'=>(int)$room['id']],JSON_THROW_ON_ERROR)]);
     }
 
     private function hotelRoomResource(TenantContext $context,int $resourceId): array
     {
-        $resource=Database::one("SELECT id,code,name FROM resources WHERE id=? AND tenant_id=? AND product_id=? AND branch_id IN (0,?) AND resource_type='hotel-room' AND status='active'",[$resourceId,$context->tenantId,$context->productId,$context->branchId]);
+        $resource=Database::one("SELECT id,code,name,branch_id FROM resources WHERE id=? AND tenant_id=? AND product_id=? AND branch_id IN (0,?) AND resource_type='hotel-room' AND status='active'",[$resourceId,$context->tenantId,$context->productId,$context->branchId]);
         if(!$resource)throw new \DomainException('Active hotel-room Resource not found in current scope.');
         return $resource;
     }
