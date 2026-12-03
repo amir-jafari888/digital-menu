@@ -62,13 +62,14 @@ final class ProductRegistryAuditService
         }
 
         $capabilities = Database::all(
-            "SELECT i.slug AS industry_slug,ic.capability_key,ic.delivery_status,ic.entitlement_key,
+            "SELECT i.slug AS industry_slug,ic.capability_key,ic.delivery_status,ic.entitlement_key,f.value_type AS entitlement_type,
                     COUNT(DISTINCT CASE WHEN mc.capability_mode IN ('provides','extends') THEN m.id END) AS provider_count,
                     COUNT(DISTINCT CASE WHEN mc.capability_mode IN ('provides','extends') AND m.status='published' THEN m.id END) AS published_provider_count
              FROM industry_capabilities ic
              JOIN industries i ON i.id=ic.industry_id
              LEFT JOIN module_capabilities mc ON mc.capability_id=ic.id
              LEFT JOIN modules m ON m.id=mc.module_id
+             LEFT JOIN features f ON f.feature_key=ic.entitlement_key
              WHERE i.slug<>'other'
              GROUP BY i.slug,i.sort_order,ic.id,ic.sort_order,ic.capability_key,ic.delivery_status,ic.entitlement_key
              ORDER BY i.sort_order,ic.sort_order,ic.id"
@@ -81,8 +82,8 @@ final class ProductRegistryAuditService
             }
             if ($capability['entitlement_key'] === null) {
                 $capabilityErrors[] = $capability['industry_slug'].':'.$capability['capability_key'].' has no capability entitlement gate';
-            } elseif (!Database::scalar('SELECT feature_key FROM features WHERE feature_key=?', [(string) $capability['entitlement_key']])) {
-                $capabilityErrors[] = $capability['industry_slug'].':'.$capability['capability_key'].' references an unknown entitlement';
+            } elseif ($capability['entitlement_type'] !== 'boolean') {
+                $capabilityErrors[] = $capability['industry_slug'].':'.$capability['capability_key'].' must use a boolean entitlement gate';
             }
         }
 
