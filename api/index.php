@@ -1750,6 +1750,25 @@ $router->post('/tenant/products/{productId}/industry-workflow/{industry}/{record
     catch (PDOException $e) { Response::error('Material plan conflicts with existing inventory data.',409); }
 });
 
+$router->get('/tenant/products/{productId}/industry-workflow/{recordId}', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+        Response::ok(['record'=>(new IndustryVerticalService())->detail($context,(int)$params['recordId'])]);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),404); }
+});
+$router->put('/tenant/products/{productId}/industry-workflow/{recordId}', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+        Response::ok(['record'=>(new IndustryVerticalService())->update($context,(int)$params['recordId'],Request::all())]);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('ویرایش رکورد با محدودیت داده مواجه شد.',409); }
+});
+
 $router->post('/tenant/products/{productId}/industry-workflow/{recordId}/transition', static function (array $params): void {
     if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
     Csrf::assert();
