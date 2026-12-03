@@ -258,6 +258,9 @@ $hotelOverlapId=$service->create($hotelContext,$hotelOverlap);
 verticalExpect(DomainException::class,static function()use($bookingVerticalEngine,$hotelContext,$hotelOverlapId,$hotelRoomResourceId):void{
     $bookingVerticalEngine->linkWorkflowBooking($hotelContext,$hotelOverlapId,['code'=>'HOTEL-OVERLAP-002','title'=>'Overlapping stay','starts_at'=>'2027-01-16 10:00:00','ends_at'=>'2027-01-18 12:00:00','idempotency_key'=>'hotel-overlap-002','resources'=>[['resource_id'=>$hotelRoomResourceId,'capacity_units'=>1]]]);
 },'Hotel room Resource must reject overlapping stays.');
+$service->transition($hotelContext,$recordIds['hotel'],'checked_in');
+$service->transition($hotelContext,$recordIds['hotel'],'checked_out');
+verticalAssert((string)Database::scalar('SELECT status FROM hotel_room_housekeeping WHERE resource_id=?',[$hotelRoomResourceId])==='dirty','Guest checkout must automatically return the room to dirty housekeeping state.');
 
 // Clinic and veterinary conflicts are tested through their shared Staff Resource bookings.
 
@@ -307,11 +310,13 @@ $vetStaffResource=$resourceBookingEngine->createResource($veterinaryContext,['re
 $vetCustomerId=$verticalCrm->create($veterinaryContext,['display_name'=>'Veterinary CRM customer','phone'=>'09129990013']);
 $vetBooking=$bookingVerticalEngine->linkWorkflowBooking($veterinaryContext,$recordIds['veterinary'],['code'=>'VET-APPT-001','title'=>'Veterinary visit','starts_at'=>'2027-01-15 10:00:00','ends_at'=>'2027-01-15 10:20:00','idempotency_key'=>'vet-appointment-001','customer_id'=>$vetCustomerId,'resources'=>[['resource_id'=>$vetStaffResource,'capacity_units'=>1]]]);
 verticalAssert((int)($vetBooking['booking_id']??0)>0,'Veterinary appointment must link to its provider Staff Resource.');
+$service->transition($veterinaryContext,$recordIds['veterinary'],'confirmed');
 $photoContext=$contexts['photography'];
 $photoStudioResource=$resourceBookingEngine->createResource($photoContext,['resource_type'=>'studio','code'=>'PHOTO-STUDIO-01','name'=>'Photo Studio','capacity_units'=>1]);
 $photoStaffResource=$resourceBookingEngine->createResource($photoContext,['resource_type'=>'staff','code'=>'PHOTO-STAFF-01','name'=>'Photographer','capacity_units'=>1]);
 $photoBooking=$bookingVerticalEngine->linkWorkflowBooking($photoContext,$recordIds['photography'],['code'=>'PHOTO-SESSION-001','title'=>'Portrait session','starts_at'=>'2027-01-15 12:00:00','ends_at'=>'2027-01-15 13:00:00','idempotency_key'=>'photo-session-001','resources'=>[['resource_id'=>$photoStudioResource,'capacity_units'=>1],['resource_id'=>$photoStaffResource,'capacity_units'=>1]]]);
 verticalAssert((int)($photoBooking['booking_id']??0)>0,'Photography session must reserve both studio and photographer Resources.');
+$service->transition($photoContext,$recordIds['photography'],'booked');
 $service->transition($contexts['clinic'],$recordIds['clinic'],'canceled');
 verticalAssert(($service->operationalLinks($contexts['clinic'],$recordIds['clinic'])['booking_status']??'')==='canceled','Clinic cancellation must release its shared booking.');
 $service->transition($contexts['veterinary'],$recordIds['veterinary'],'checked_in');
