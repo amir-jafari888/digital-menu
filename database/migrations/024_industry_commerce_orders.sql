@@ -5,6 +5,8 @@ CREATE TABLE IF NOT EXISTS industry_commerce_orders (
  tenant_id INT UNSIGNED NOT NULL,
  product_id INT UNSIGNED NOT NULL,
  branch_id INT UNSIGNED NOT NULL DEFAULT 0,
+ warehouse_id BIGINT UNSIGNED NOT NULL,
+ reservation_id BIGINT UNSIGNED NULL,
  industry_slug VARCHAR(40) NOT NULL,
  code VARCHAR(60) NOT NULL,
  status ENUM('draft','confirmed','fulfilled','partially_returned','returned','canceled') NOT NULL DEFAULT 'draft',
@@ -16,9 +18,12 @@ CREATE TABLE IF NOT EXISTS industry_commerce_orders (
  PRIMARY KEY(id),
  UNIQUE KEY uq_industry_commerce_order_code(tenant_id,product_id,branch_id,industry_slug,code),
  UNIQUE KEY uq_industry_commerce_order_idempotency(tenant_id,product_id,branch_id,industry_slug,idempotency_key),
+ UNIQUE KEY uq_industry_commerce_order_reservation(reservation_id),
  KEY idx_industry_commerce_order_scope(tenant_id,product_id,branch_id,industry_slug,status,created_at),
  CONSTRAINT fk_industry_commerce_order_tenant FOREIGN KEY(tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
  CONSTRAINT fk_industry_commerce_order_product FOREIGN KEY(product_id) REFERENCES saas_products(id) ON DELETE CASCADE,
+ CONSTRAINT fk_industry_commerce_order_warehouse FOREIGN KEY(warehouse_id) REFERENCES inventory_warehouses(id) ON DELETE RESTRICT,
+ CONSTRAINT fk_industry_commerce_order_reservation FOREIGN KEY(reservation_id) REFERENCES inventory_reservations(id) ON DELETE RESTRICT,
  CONSTRAINT fk_industry_commerce_order_creator FOREIGN KEY(created_by) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
