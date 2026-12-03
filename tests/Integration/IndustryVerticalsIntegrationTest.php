@@ -244,9 +244,10 @@ $domainEngine->transition($realEstateContext,'real-estate','property-contract-re
 verticalExpect(DomainException::class,static function()use($domainEngine,$realEstateContext):void{$domainEngine->create($realEstateContext,'real-estate','property-viewing',['code'=>'VIEW-BAD','scheduled_at'=>'2027-01-16 11:00:00','ends_at'=>'2027-01-16 12:00:00','lead_record_id'=>999999,'staff_profile_id'=>1]);},'Property viewing must reject a lead outside the current scope.');
 
 $repairContext=$contexts['auto-repair'];
-$vehicle=$domainEngine->create($repairContext,'auto-repair','vehicle',['code'=>'VEHICLE-01','plate'=>'IR-12-A-345','make'=>'Test','model'=>'Model','model_year'=>2022]);
-$diagnostic=$domainEngine->create($repairContext,'auto-repair','repair-diagnostic',['code'=>'DIAG-01','summary'=>'Brake inspection','severity'=>'high','technician_staff_id'=>$repairStaff,'recommendation'=>'Replace pads','parent_record_id'=>$recordIds['auto-repair']]);
-$estimate=$domainEngine->create($repairContext,'auto-repair','repair-estimate',['code'=>'EST-01','reference'=>'EST-001','labor_minor'=>250000,'parts_minor'=>450000,'currency'=>'IRR','valid_until'=>'2027-01-20','parent_record_id'=>$recordIds['auto-repair']]);
+$repairWorkOrder=$service->detail($repairContext,$recordIds['auto-repair']);
+$vehicle=$domainEngine->create($repairContext,'auto-repair','vehicle',['code'=>'VEHICLE-01','plate'=>$repairWorkOrder['vehicle_plate'],'make'=>'Test','model'=>'Model','model_year'=>2022,'parent_record_id'=>$recordIds['auto-repair']]);
+$diagnostic=$domainEngine->create($repairContext,'auto-repair','repair-diagnostic',['code'=>'DIAG-01','summary'=>'Brake inspection','severity'=>'high','technician_staff_id'=>$repairStaff,'vehicle_record_id'=>$vehicle['id'],'recommendation'=>'Replace pads','parent_record_id'=>$recordIds['auto-repair']]);
+$estimate=$domainEngine->create($repairContext,'auto-repair','repair-estimate',['code'=>'EST-01','reference'=>'EST-001','labor_minor'=>250000,'parts_minor'=>450000,'currency'=>'IRR','valid_until'=>'2027-01-20','diagnostic_record_id'=>$diagnostic['id'],'parent_record_id'=>$recordIds['auto-repair']]);
 $domainEngine->transition($repairContext,'auto-repair','repair-estimate',(int)$estimate['id'],'submitted');
 $domainEngine->transition($repairContext,'auto-repair','repair-estimate',(int)$estimate['id'],'approved');
 verticalAssert(($domainEngine->detail($repairContext,'auto-repair','repair-estimate',(int)$estimate['id'])['status']??'')==='approved','An explicitly submitted estimate must be independently approvable without silently posting a financial settlement.');
