@@ -1868,6 +1868,28 @@ $router->post('/tenant/products/{productId}/commerce/orders/{orderId}/returns', 
     catch (PDOException $e) { Response::error('Commerce return conflicts with existing order or inventory data.',409); }
 });
 
+// Phase 4.5: atomic gym member entry/exit backed by the append-only audit stream.
+$router->post('/tenant/products/{productId}/gym/memberships/{membershipId}/check-in', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+        Response::ok(['attendance'=>(new IndustryVerticalService())->checkInMember($context,(int)$params['membershipId'])],201);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('Gym check-in conflicts with current membership state.',409); }
+});
+$router->post('/tenant/products/{productId}/gym/memberships/{membershipId}/check-out', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+        Response::ok(['attendance'=>(new IndustryVerticalService())->checkOutMember($context,(int)$params['membershipId'])]);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('Gym check-out conflicts with current membership state.',409); }
+});
+
 $router->get('/tenant/products/{productId}/industry-workflow/{recordId}', static function (array $params): void {
     if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
     try {
