@@ -355,6 +355,9 @@ $laundryContext=$contexts['laundry'];$laundryRecordId=$recordIds['laundry'];
 $service->update($laundryContext,$laundryRecordId,['due_at'=>'2027-01-16 12:00:00']);
 verticalAssert(($service->detail($laundryContext,$laundryRecordId)['due_at']??'')==='2027-01-16 12:00:00','Laundry intake details must be editable before washing starts.');
 $laundryItemEngine=new \App\Services\LaundryItemService();
+verticalExpect(InvalidArgumentException::class,static function()use($laundryItemEngine,$laundryContext,$laundryRecordId):void{
+    $laundryItemEngine->addItems($laundryContext,$laundryRecordId,[['label_code'=>'DUPLICATE-LABEL','item_type'=>'shirt'],['label_code'=>'DUPLICATE-LABEL','item_type'=>'jacket']]);
+},'Laundry item labels must be unique within one intake request.');
 $laundryItems=$laundryItemEngine->addItems($laundryContext,$laundryRecordId,[
     ['label_code'=>'LAUNDRY-ITEM-001','item_type'=>'shirt','color'=>'white','condition_notes'=>'Collar stain'],
     ['label_code'=>'LAUNDRY-ITEM-002','item_type'=>'trousers','color'=>'black'],
@@ -381,9 +384,14 @@ verticalAssert((int)($materialEngine->recipe($laundryContext,'laundry',$laundryR
 $service->transition($laundryContext,$laundryRecordId,'drying');
 foreach($laundryItems as $item)$laundryItemEngine->transitionItem($laundryContext,$laundryRecordId,(int)$item['id'],'drying');
 $service->transition($laundryContext,$laundryRecordId,'ironing');
-foreach($laundryItems as $item){
+foreach($laundryItems as $index=>$item){
     $laundryItemEngine->transitionItem($laundryContext,$laundryRecordId,(int)$item['id'],'ironing');
     $laundryItemEngine->transitionItem($laundryContext,$laundryRecordId,(int)$item['id'],'quality_check');
+    if($index===0){
+        $laundryItemEngine->transitionItem($laundryContext,$laundryRecordId,(int)$item['id'],'quality_failed');
+        $laundryItemEngine->transitionItem($laundryContext,$laundryRecordId,(int)$item['id'],'ironing');
+        $laundryItemEngine->transitionItem($laundryContext,$laundryRecordId,(int)$item['id'],'quality_check');
+    }
     $laundryItemEngine->transitionItem($laundryContext,$laundryRecordId,(int)$item['id'],'ready');
 }
 $service->transition($laundryContext,$laundryRecordId,'ready');
