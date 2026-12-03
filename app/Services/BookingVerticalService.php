@@ -30,6 +30,7 @@ final class BookingVerticalService
         $start=$this->dateTime((string)($input['starts_at']??''));
         $end=$this->dateTime((string)($input['ends_at']??''));
         if($end<=$start)throw new \InvalidArgumentException('Booking end must be after its start.');
+        if($start<new \DateTimeImmutable())throw new \InvalidArgumentException('Rescheduled bookings must start in the future.');
         $resolved=[];
         foreach($resources as $allocation){
             if(!is_array($allocation))throw new \InvalidArgumentException('Invalid Resource allocation.');
