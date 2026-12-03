@@ -14,7 +14,7 @@ use App\Services\SubscriptionService;
 use App\Services\TenantService;
 function assertTrue(bool $condition,string $message):void{if(!$condition)throw new RuntimeException($message);}
 function expectDomainException(callable $callback,string $message):void{try{$callback();}catch(DomainException){return;}throw new RuntimeException($message);}
-$tenantId=(int)Database::scalar("SELECT id FROM tenants WHERE slug='demo-cafe' LIMIT 1");
+$tenantId=(int)Database::scalar("SELECT id FROM tenants WHERE slug='cafe-monochi' LIMIT 1");
 $ownerId=(int)Database::scalar("SELECT id FROM users WHERE email='owner@monochi.ir' LIMIT 1");
 $staffId=(int)Database::scalar("SELECT id FROM users WHERE email='staff@monochi.ir' LIMIT 1");
 assertTrue($tenantId>0&&$ownerId>0&&$staffId>0,'Legacy fixture records missing.');
