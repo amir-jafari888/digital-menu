@@ -70,16 +70,16 @@ final class PlanService
     public function assertEntitlementsComplete(int $planId): void
     {
         $plan=Database::one('SELECT p.product_id,i.slug AS industry_slug FROM plans p JOIN saas_products pr ON pr.id=p.product_id JOIN industries i ON i.id=pr.industry_id WHERE p.id=?',[$planId]);
-        if(!$plan)throw new \\DomainException('Plan not found.');
+        if(!$plan)throw new \DomainException('Plan not found.');
         if($plan['industry_slug']==='other')return;
         $composition=(new RegistryService())->validateProductComposition((int)$plan['product_id']);
-        if(!$composition['valid'])throw new \\DomainException('Product composition is invalid: '.implode('; ',$composition['errors']));
+        if(!$composition['valid'])throw new \DomainException('Product composition is invalid: '.implode('; ',$composition['errors']));
         foreach($composition['modules'] as $module) {
             $moduleId=(int)$module['module_id'];
             $keys=Database::all('SELECT feature_key FROM module_entitlements WHERE module_id=? AND is_required=1',[$moduleId]);
             foreach($keys as $row) {
                 if(!Database::scalar('SELECT plan_id FROM plan_entitlements WHERE plan_id=? AND feature_key=?',[$planId,(string)$row['feature_key']])) {
-                    throw new \\DomainException('Plan is missing required module entitlement: '.(string)$row['feature_key']);
+                    throw new \DomainException('Plan is missing required module entitlement: '.(string)$row['feature_key']);
                 }
             }
             $capabilities=Database::all(
@@ -90,7 +90,7 @@ final class PlanService
             );
             foreach($capabilities as $row) {
                 if(!Database::scalar('SELECT plan_id FROM plan_entitlements WHERE plan_id=? AND feature_key=?',[$planId,(string)$row['entitlement_key']])) {
-                    throw new \\DomainException('Plan is missing capability entitlement: '.(string)$row['entitlement_key']);
+                    throw new \DomainException('Plan is missing capability entitlement: '.(string)$row['entitlement_key']);
                 }
             }
         }
