@@ -55,6 +55,12 @@ final class Menu extends Model
         } catch(\\Throwable $error) { if($pdo->inTransaction())$pdo->rollBack();throw $error; }
     }
 
+    /** @return array<string,mixed>|null */
+    public function findForTenantProduct(int $menuId,int $tenantId,int $productId): ?array
+    {
+        return Database::one('SELECT * FROM menus WHERE id=? AND tenant_id=? AND saas_product_id=? LIMIT 1',[$menuId,$tenantId,$productId]);
+    }
+
     public function belongsToTenantProduct(int $menuId,int $tenantId,int $productId): bool
     {
         return (int)Database::scalar('SELECT COUNT(*) FROM menus WHERE id=? AND tenant_id=? AND saas_product_id=?',[$menuId,$tenantId,$productId])>0;
