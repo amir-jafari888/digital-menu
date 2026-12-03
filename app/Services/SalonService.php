@@ -54,7 +54,7 @@ final class SalonService
         $this->authorize($context,'salon.staff.manage');
         $name=trim((string)($input['display_name']??''));
         $userId=isset($input['user_id'])?(int)$input['user_id']:0;
-        $membershipId=null;
+        $membershipId=null;$membershipScopeMode='all';
         $commission=$this->percentage($input['commission_percent']??0);
         if($name===''||mb_strlen($name)>120)throw new \InvalidArgumentException('Staff display name is required.');
         if($userId>0){
@@ -64,7 +64,7 @@ final class SalonService
                 [$context->tenantId,$userId]
             );
             if(!$membership)throw new \DomainException('Staff login must belong to an active tenant member.');
-            $membershipId=(int)$membership['id'];
+            $membershipId=(int)$membership['id'];$membershipScopeMode=(string)$membership['branch_scope_mode'];
             if($context->branchId===0&&$membership['branch_scope_mode']==='selected')throw new \DomainException('A branch-restricted member cannot be registered as tenant-wide salon staff.');
             if($context->branchId>0&&$membership['branch_scope_mode']==='selected'&&!Database::scalar(
                 'SELECT id FROM membership_branch_scopes WHERE membership_id=? AND branch_id=?',
@@ -77,9 +77,11 @@ final class SalonService
             if($existingProfile){
                 if(!in_array((int)$existingProfile['branch_id'],[0,$context->branchId],true)||(int)($existingProfile['resource_id']??0)<1||($membershipId!==null&&(int)($existingProfile['membership_id']??0)!==$membershipId))throw new \DomainException('Existing workforce profile is not available in this salon branch.');
                 $staffProfileId=(int)$existingProfile['id'];$resourceId=(int)$existingProfile['resource_id'];
+                $staffBranchId=((int)$existingProfile['branch_id']===0&&$membershipScopeMode!=='selected')?0:$context->branchId;
                 $sharedResource=Database::one("SELECT id FROM resources WHERE id=? AND tenant_id=? AND product_id=? AND branch_id IN (0,?) AND resource_type='staff' AND status='active' FOR UPDATE",[$resourceId,$context->tenantId,$context->productId,$context->branchId]);
                 if(!$sharedResource)throw new \DomainException('Existing workforce profile has no active Staff Resource in this product and branch.');
             }else{
+                $staffBranchId=$context->branchId;
                 $staffProfileId=Database::insert(
                     'INSERT INTO staff_profiles(tenant_id,product_id,branch_id,membership_id,user_id,display_name,job_title,employment_type,created_by)
                      VALUES(?,?,?,?,?,?,?,?,?)',
@@ -88,12 +90,14 @@ final class SalonService
                 $resourceId=Database::insert("INSERT INTO resources(tenant_id,product_id,branch_id,resource_type,code,name,capacity_units,availability_mode,status,created_by) VALUES(?,?,?,'staff',?,?,1,'scheduled','active',?)",[$context->tenantId,$context->productId,$context->branchId,'SALON-STAFF-'.$staffProfileId,$name,$context->userId]);
                 Database::run('UPDATE staff_profiles SET resource_id=? WHERE id=? AND tenant_id=? AND product_id=?',[$resourceId,$staffProfileId,$context->tenantId,$context->productId]);
             }
+            $existingSalonLink=Database::one('SELECT id FROM salon_staff WHERE staff_profile_id=? AND tenant_id=? AND product_id=? AND branch_id IN (0,?) FOR UPDATE',[$staffProfileId,$context->tenantId,$context->productId,$staffBranchId]);
+            if($existingSalonLink)throw new \DomainException('This Staff Workforce profile is already registered with the salon in this branch scope.');
             $staffId=Database::insert(
                 'INSERT INTO salon_staff(tenant_id,product_id,branch_id,user_id,display_name,commission_percent,resource_id,staff_profile_id)
                  VALUES(?,?,?,?,?,?,?,?)',
-                [$context->tenantId,$context->productId,$context->branchId,$userId>0?$userId:null,$name,$commission,$resourceId,$staffProfileId]
+                [$context->tenantId,$context->productId,$staffBranchId,$userId>0?$userId:null,$name,$commission,$resourceId,$staffProfileId]
             );
-            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'salon.staff.resource_linked','salon_staff',$staffId,json_encode(['resource_id'=>$resourceId,'branch_id'=>$context->branchId],JSON_THROW_ON_ERROR)]);
+            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'salon.staff.resource_linked','salon_staff',$staffId,json_encode(['resource_id'=>$resourceId,'branch_id'=>$staffBranchId],JSON_THROW_ON_ERROR)]);
             $pdo->commit();return $staffId;
         } catch (\Throwable $error) {
             if($pdo->inTransaction())$pdo->rollBack();
