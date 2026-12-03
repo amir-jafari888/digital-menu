@@ -13,6 +13,7 @@ use App\Services\CustomerCRMService;
 use App\Services\StaffWorkforceService;
 use App\Services\ResourceBookingService;
 use App\Services\BookingVerticalService;
+use App\Services\IndustryMaterialConsumptionService;
 use App\Services\PlanService;
 use App\Services\RegistryService;
 use App\Services\SubscriptionService;
@@ -395,10 +396,17 @@ foreach($verticalBookingCases as $industry=>$case){
     verticalAssert((int)($link['booking_id']??0)>0&&($link['booking_status']??'')==='confirmed','Vertical '.$industry.' must link its operational record to a scoped Resource and confirmed shared Booking.');
     $verticalBookingLinks[$industry]=$link;
 }
+$repairContext=$contexts['auto-repair'];
+$repairPart=$inventoryBridge->createItem($repairContext,['sku'=>'REPAIR-BRAKE-PAD','name'=>'Brake pad','unit'=>'piece']);
+$inventoryBridge->moveStock($repairContext,$repairPart,'purchase','3.000',null,'Repair parts test opening stock',null,null,'repair-parts-open-0001');
+$repairMaterials=new IndustryMaterialConsumptionService();
+$repairMaterials->saveRecipe($repairContext,'auto-repair',$recordIds['auto-repair'],[['inventory_item_id'=>$repairPart,'quantity_per_basis'=>'1.000']]);
 $service->transition($contexts['auto-repair'],$recordIds['auto-repair'],'awaiting_approval');
 $service->transition($contexts['auto-repair'],$recordIds['auto-repair'],'approved');
 $service->transition($contexts['auto-repair'],$recordIds['auto-repair'],'in_progress');
 $service->transition($contexts['auto-repair'],$recordIds['auto-repair'],'ready');
+$repairPartBalance=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=0',[$repairPart,$repairContext->tenantId,$repairContext->productId]);
+verticalAssert(abs($repairPartBalance-2.0)<0.001,'Starting a repair with an explicit parts plan must atomically consume parts from the shared Inventory ledger.');
 $service->transition($contexts['auto-repair'],$recordIds['auto-repair'],'delivered');
 verticalAssert(($service->operationalLinks($contexts['auto-repair'],$recordIds['auto-repair'])['booking_status']??'')==='completed','Delivered repair work must complete its shared booking.');
 $service->transition($contexts['car-wash'],$recordIds['car-wash'],'quality_check');
