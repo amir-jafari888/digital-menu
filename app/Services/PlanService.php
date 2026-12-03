@@ -54,10 +54,45 @@ final class PlanService
                 Database::run('INSERT INTO plan_entitlements(plan_id,feature_key,value_json) VALUES(?,?,?)',[$planId,$key,json_encode($value,JSON_THROW_ON_ERROR)]);
             }
             Database::run('UPDATE plans SET version=version+1 WHERE id=?',[$planId]);
+            $planState=Database::one('SELECT p.status,i.slug AS industry_slug FROM plans p JOIN saas_products pr ON pr.id=p.product_id JOIN industries i ON i.id=pr.industry_id WHERE p.id=?',[$planId]);
+            if($planState&&$planState['status']==='published'&&$planState['industry_slug']!=='other')$this->assertEntitlementsComplete($planId);
             $pdo->commit();
         } catch(\Throwable $e) {
             if($pdo->inTransaction())$pdo->rollBack();
             throw $e;
+        }
+    }
+
+    /**
+     * A published plan must explicitly decide every required module and
+     * capability gate in its resolved product composition.
+     */
+    public function assertEntitlementsComplete(int $planId): void
+    {
+        $plan=Database::one('SELECT p.product_id,i.slug AS industry_slug FROM plans p JOIN saas_products pr ON pr.id=p.product_id JOIN industries i ON i.id=pr.industry_id WHERE p.id=?',[$planId]);
+        if(!$plan)throw new \\DomainException('Plan not found.');
+        if($plan['industry_slug']==='other')return;
+        $composition=(new RegistryService())->validateProductComposition((int)$plan['product_id']);
+        if(!$composition['valid'])throw new \\DomainException('Product composition is invalid: '.implode('; ',$composition['errors']));
+        foreach($composition['modules'] as $module) {
+            $moduleId=(int)$module['module_id'];
+            $keys=Database::all('SELECT feature_key FROM module_entitlements WHERE module_id=? AND is_required=1',[$moduleId]);
+            foreach($keys as $row) {
+                if(!Database::scalar('SELECT plan_id FROM plan_entitlements WHERE plan_id=? AND feature_key=?',[$planId,(string)$row['feature_key']])) {
+                    throw new \\DomainException('Plan is missing required module entitlement: '.(string)$row['feature_key']);
+                }
+            }
+            $capabilities=Database::all(
+                'SELECT DISTINCT ic.entitlement_key FROM module_capabilities mc
+                 JOIN industry_capabilities ic ON ic.id=mc.capability_id
+                 WHERE mc.module_id=? AND ic.industry_id=? AND ic.entitlement_key IS NOT NULL',
+                [$moduleId,(int)Database::scalar('SELECT industry_id FROM saas_products WHERE id=?',[(int)$plan['product_id']])]
+            );
+            foreach($capabilities as $row) {
+                if(!Database::scalar('SELECT plan_id FROM plan_entitlements WHERE plan_id=? AND feature_key=?',[$planId,(string)$row['entitlement_key']])) {
+                    throw new \\DomainException('Plan is missing capability entitlement: '.(string)$row['entitlement_key']);
+                }
+            }
         }
     }
 
