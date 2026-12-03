@@ -27,6 +27,7 @@ final class SubscriptionService {
         $pdo=Database::pdo();$pdo->beginTransaction();
         try{
             Database::one('SELECT id FROM tenants WHERE id=? FOR UPDATE',[$tenantId]);
+            (new PlanService())->assertEntitlementsComplete($planId);
             if($plan['product_industry_slug']!=='other') {
                 $composition=(new RegistryService())->validateProductComposition((int)$plan['product_id']);
                 if(!$composition['valid'])throw new \DomainException('Product composition is invalid: '.implode('; ',$composition['errors']));
