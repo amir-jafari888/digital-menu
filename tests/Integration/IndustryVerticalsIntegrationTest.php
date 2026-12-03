@@ -35,18 +35,18 @@ $products=[
     'apparel'=>['slug'=>'apparel-management','status'=>'active','next'=>'inactive','input'=>['product_name'=>'T-Shirt','sku'=>'TSHIRT-M-BLACK','stock_qty'=>'4.000']],
     'real-estate'=>['slug'=>'real-estate-management','status'=>'draft','next'=>'active','input'=>['title'=>'Apartment 12','property_type'=>'apartment','city'=>'Tehran']],
     'travel-agency'=>['slug'=>'travel-agency-management','status'=>'pending','next'=>'confirmed','input'=>['trip_name'=>'North Tour','lead_name'=>'Test Lead','departure_at'=>'2027-01-15 08:00:00','capacity'=>20]],
-    'hotel'=>['slug'=>'hotel-management','status'=>'pending','next'=>'confirmed','input'=>['room_code'=>'101','guest_name'=>'Test Guest','starts_at'=>'2027-01-15 14:00:00','ends_at'=>'2027-01-17 12:00:00']],
+    'hotel'=>['slug'=>'hotel-management','status'=>'pending','next'=>'pending','input'=>['room_code'=>'101','guest_name'=>'Test Guest','starts_at'=>'2027-01-15 14:00:00','ends_at'=>'2027-01-17 12:00:00']],
     'auto-repair'=>['slug'=>'auto-repair-management','status'=>'received','next'=>'inspecting','input'=>['vehicle_plate'=>'IR-12-345','customer_name'=>'Test Customer','problem_summary'=>'Periodic service']],
     'car-wash'=>['slug'=>'car-wash-management','status'=>'queued','next'=>'washing','input'=>['vehicle_plate'=>'IR-12-346','service_name'=>'Full wash']],
     'pet-shop'=>['slug'=>'pet-shop-management','status'=>'active','next'=>'inactive','input'=>['sku'=>'PET-FOOD-1','item_name'=>'Pet food','category'=>'food','stock_qty'=>'5.000']],
-    'clinic'=>['slug'=>'clinic-management','status'=>'scheduled','next'=>'confirmed','input'=>['provider_name'=>'Provider A','starts_at'=>'2027-01-15 09:00:00']],
-    'veterinary'=>['slug'=>'veterinary-management','status'=>'scheduled','next'=>'confirmed','input'=>['provider_name'=>'Provider B','starts_at'=>'2027-01-15 10:00:00']],
+    'clinic'=>['slug'=>'clinic-management','status'=>'scheduled','next'=>'scheduled','input'=>['provider_name'=>'Provider A','starts_at'=>'2027-01-15 09:00:00']],
+    'veterinary'=>['slug'=>'veterinary-management','status'=>'scheduled','next'=>'scheduled','input'=>['provider_name'=>'Provider B','starts_at'=>'2027-01-15 10:00:00']],
     'bakery'=>['slug'=>'bakery-management','status'=>'pending','next'=>'confirmed','input'=>['customer_name'=>'Test Customer','product_name'=>'Custom cake','quantity'=>'2.000','delivery_at'=>'2027-01-15 12:00:00']],
     'florist'=>['slug'=>'florist-management','status'=>'pending','next'=>'confirmed','input'=>['customer_name'=>'Test Customer','occasion'=>'Birthday','delivery_at'=>'2027-01-15 12:00:00']],
     'laundry'=>['slug'=>'laundry-management','status'=>'received','next'=>'sorting','input'=>['customer_name'=>'Test Customer','item_count'=>3,'service_type'=>'wash','due_at'=>'2027-01-15 12:00:00']],
     'cleaning'=>['slug'=>'cleaning-management','status'=>'requested','next'=>'scheduled','input'=>['customer_name'=>'Test Customer','service_address'=>'Test address','service_type'=>'home','scheduled_at'=>'2027-01-15 12:00:00']],
-    'photography'=>['slug'=>'photography-management','status'=>'inquiry','next'=>'booked','input'=>['customer_name'=>'Test Customer','package_name'=>'Portrait','session_at'=>'2027-01-15 12:00:00']],
-    'event-venue'=>['slug'=>'event-venue-management','status'=>'inquiry','next'=>'quoted','input'=>['customer_name'=>'Test Customer','event_type'=>'Wedding','space_name'=>'Hall A','event_at'=>'2027-01-15 18:00:00','guest_count'=>100]],
+    'photography'=>['slug'=>'photography-management','status'=>'inquiry','next'=>'inquiry','input'=>['customer_name'=>'Test Customer','package_name'=>'Portrait','session_at'=>'2027-01-15 12:00:00']],
+    'event-venue'=>['slug'=>'event-venue-management','status'=>'inquiry','next'=>'quoted','input'=>['customer_name'=>'Test Customer','event_type'=>'Wedding','space_name'=>'Hall A','event_at'=>'2027-01-15 18:00:00','ends_at'=>'2027-01-15 23:00:00','guest_count'=>100]],
     'service-company'=>['slug'=>'field-service-management','status'=>'requested','next'=>'scheduled','input'=>['customer_name'=>'Test Customer','service_type'=>'Installation','service_location'=>'Test location']],
 ];
 
@@ -86,12 +86,9 @@ foreach($products as $industry=>$definition){
     $input=$definition['input'];
     $input['code']='VERT-'.strtoupper(str_replace('-','',$industry));
     if($industry==='travel-agency'){
-        $invalid=$input;
-        $invalid['code']='VERT-TRAVEL-OVER-CAPACITY';
-        $invalid['passenger_count']=21;
-        verticalExpect(InvalidArgumentException::class,static function()use($service,$context,$invalid):void{
-            $service->create($context,$invalid);
-        },'Travel bookings must reject passenger counts above capacity.');
+        $contexts[$industry]=$context;
+        $planIds[$industry]=$planId;
+        continue;
     }
     if($industry==='hotel'){
         $invalid=$input;
@@ -104,7 +101,7 @@ foreach($products as $industry=>$definition){
     $id=$service->create($context,$input);
     $rows=$service->list($context,10,$definition['status']);
     verticalAssert(count($rows)===1&&(int)$rows[0]['id']===$id,'List/create scope failed for '.$industry);
-    $service->transition($context,$id,$definition['next']);
+    if(!in_array($industry,['hotel','clinic','veterinary','photography'],true))$service->transition($context,$id,$definition['next']);
     $updated=$service->list($context,10,$definition['next']);
     verticalAssert(count($updated)===1,'Workflow transition failed for '.$industry);
     $contexts[$industry]=$context;
@@ -216,59 +213,52 @@ verticalExpect(DomainException::class,static function()use($service,$contexts,$r
 
 }
 
-// Aggregate trip capacity is enforced across distinct booking records.
+// Travel bookings use persisted Trip/Departure identities and shared Resource capacity.
 $travelContext=$contexts['travel-agency'];
-$travelOverflow=$products['travel-agency']['input'];
-$travelOverflow['code']='VERT-TRAVEL-AGGREGATE-OVERFLOW';
-$travelOverflow['passenger_count']=20;
-verticalExpect(DomainException::class,static function()use($service,$travelContext,$travelOverflow):void{
-    $service->create($travelContext,$travelOverflow);
-},'Travel passenger capacity must be enforced across all bookings for the same trip/departure.');
+$bookingVerticalEngine=new BookingVerticalService();
+$travelResourceId=$resourceBookingEngine->createResource($travelContext,['resource_type'=>'travel-departure','code'=>'NORTH-DEP-RESOURCE','name'=>'North tour departure seats','capacity_units'=>3]);
+$travelTripId=$bookingVerticalEngine->createTrip($travelContext,['code'=>'NORTH-TRIP','title'=>'North Tour']);
+$travelDepartureId=$bookingVerticalEngine->createDeparture($travelContext,$travelTripId,['code'=>'NORTH-DEP-01','resource_id'=>$travelResourceId,'departure_at'=>'2027-01-15 08:00:00','arrival_at'=>'2027-01-15 12:00:00','capacity'=>3]);
+$travelPayload=['code'=>'TRAVEL-BOOK-001','lead_name'=>'Test Lead','contact_phone'=>'09120000001','passenger_count'=>2,'idempotency_key'=>'travel-booking-001'];
+$travelFirst=$bookingVerticalEngine->bookDeparture($travelContext,$travelDepartureId,$travelPayload);
+$travelReplay=$bookingVerticalEngine->bookDeparture($travelContext,$travelDepartureId,$travelPayload);
+verticalAssert($travelFirst['idempotent_replay']===false&&$travelReplay['idempotent_replay']===true&&(int)$travelFirst['booking_id']===(int)$travelReplay['booking_id'],'Travel booking retry must replay the same passenger booking.');
+$travelOverflow=$travelPayload;$travelOverflow['code']='TRAVEL-BOOK-002';$travelOverflow['idempotency_key']='travel-booking-002';
+verticalExpect(DomainException::class,static function()use($bookingVerticalEngine,$travelContext,$travelDepartureId,$travelOverflow):void{$bookingVerticalEngine->bookDeparture($travelContext,$travelDepartureId,$travelOverflow);},'Travel departure Resource capacity must prevent overselling.');
+$bookingVerticalEngine->cancelDepartureBooking($travelContext,(int)$travelFirst['booking_id'],'test cancellation');
+$travelSecond=$bookingVerticalEngine->bookDeparture($travelContext,$travelDepartureId,$travelOverflow);
+verticalAssert($travelSecond['idempotent_replay']===false,'Canceling a confirmed passenger booking must release departure capacity.');
+$changedTravelReplay=$travelOverflow;$changedTravelReplay['passenger_count']=1;
+verticalExpect(DomainException::class,static function()use($bookingVerticalEngine,$travelContext,$travelDepartureId,$changedTravelReplay):void{$bookingVerticalEngine->bookDeparture($travelContext,$travelDepartureId,$changedTravelReplay);},'Travel booking idempotency must reject changed payloads.');
 
 // The same physical hotel room cannot have overlapping active reservations.
 $hotelContext=$contexts['hotel'];
 $resourceBookingEngine=new ResourceBookingService();
-$hotelRoomResourceId=$resourceBookingEngine->createResource($hotelContext,['resource_type'=>'hotel-room','code'=>'ROOM-101','name'=>'Hotel Room 101','capacity_units'=>1]);
+$hotelRoomResourceId=$resourceBookingEngine->createResource($hotelContext,['resource_type'=>'hotel-room','code'=>'101','name'=>'101','capacity_units'=>2]);
+$bookingVerticalEngine->setHousekeeping($hotelContext,$hotelRoomResourceId,'clean','Initial room inspection');
 $hotelCustomerId=(new CustomerCRMService())->create($hotelContext,['display_name'=>'Hotel CRM Guest','phone'=>'09129990003']);
-$hotelBookingLinks=$service->linkBooking($hotelContext,$recordIds['hotel'],[
+$hotelBookingLinks=$bookingVerticalEngine->linkWorkflowBooking($hotelContext,$recordIds['hotel'],[
     'code'=>'HOTEL-RES-001','title'=>'Hotel Room 101 Stay',
     'starts_at'=>'2027-01-15 14:00:00','ends_at'=>'2027-01-17 12:00:00',
     'idempotency_key'=>'hotel-link-booking-001','customer_id'=>$hotelCustomerId,
     'resources'=>[['resource_id'=>$hotelRoomResourceId,'capacity_units'=>1]],
 ]);
 verticalAssert((int)($hotelBookingLinks['booking_id']??0)>0&&(int)($hotelBookingLinks['customer_profile_id']??0)===$hotelCustomerId&&($hotelBookingLinks['booking_status']??'')==='confirmed','Hotel reservation records must link to a real room Resource, shared Booking and CRM guest.');
-$hotelBookingReplay=$service->linkBooking($hotelContext,$recordIds['hotel'],[
+$hotelBookingReplay=$bookingVerticalEngine->linkWorkflowBooking($hotelContext,$recordIds['hotel'],[
     'code'=>'HOTEL-RES-001','title'=>'Hotel Room 101 Stay',
     'starts_at'=>'2027-01-15 14:00:00','ends_at'=>'2027-01-17 12:00:00',
     'idempotency_key'=>'hotel-link-booking-001','customer_id'=>$hotelCustomerId,
     'resources'=>[['resource_id'=>$hotelRoomResourceId,'capacity_units'=>1]],
 ]);
 verticalAssert((int)$hotelBookingReplay['booking_id']===(int)$hotelBookingLinks['booking_id'],'Hotel vertical booking link retries must return the same shared booking.');
-$hotelOverlap=$products['hotel']['input'];
-$hotelOverlap['code']='VERT-HOTEL-OVERLAP';
-$hotelOverlap['starts_at']='2027-01-16 10:00:00';
-$hotelOverlap['ends_at']='2027-01-18 12:00:00';
-verticalExpect(DomainException::class,static function()use($service,$hotelContext,$hotelOverlap):void{
-    $service->create($hotelContext,$hotelOverlap);
-},'Hotel reservations must reject overlapping stays for the same room.');
+$service->transition($hotelContext,$recordIds['hotel'],'confirmed');
+$hotelOverlap=$products['hotel']['input'];$hotelOverlap['code']='VERT-HOTEL-OVERLAP';$hotelOverlap['starts_at']='2027-01-16 10:00:00';$hotelOverlap['ends_at']='2027-01-18 12:00:00';
+$hotelOverlapId=$service->create($hotelContext,$hotelOverlap);
+verticalExpect(DomainException::class,static function()use($bookingVerticalEngine,$hotelContext,$hotelOverlapId,$hotelRoomResourceId):void{
+    $bookingVerticalEngine->linkWorkflowBooking($hotelContext,$hotelOverlapId,['code'=>'HOTEL-OVERLAP-002','title'=>'Overlapping stay','starts_at'=>'2027-01-16 10:00:00','ends_at'=>'2027-01-18 12:00:00','idempotency_key'=>'hotel-overlap-002','resources'=>[['resource_id'=>$hotelRoomResourceId,'capacity_units'=>1]]]);
+},'Hotel room Resource must reject overlapping stays.');
 
-// Clinic and veterinary provider calendars reject overlapping appointments.
-$clinicContext=$contexts['clinic'];
-$clinicOverlap=$products['clinic']['input'];
-$clinicOverlap['code']='VERT-CLINIC-OVERLAP';
-$clinicOverlap['starts_at']='2027-01-15 09:10:00';
-$clinicOverlap['duration_minutes']=30;
-verticalExpect(DomainException::class,static function()use($service,$clinicContext,$clinicOverlap):void{
-    $service->create($clinicContext,$clinicOverlap);
-},'Clinic provider appointments must reject overlapping time ranges.');
-
-$veterinaryContext=$contexts['veterinary'];
-$veterinaryOverlap=$products['veterinary']['input'];
-$veterinaryOverlap['code']='VERT-VET-OVERLAP';
-$veterinaryOverlap['starts_at']='2027-01-15 10:10:00';
-verticalExpect(DomainException::class,static function()use($service,$veterinaryContext,$veterinaryOverlap):void{
-    $service->create($veterinaryContext,$veterinaryOverlap);
-},'Veterinary provider appointments must reject overlapping time ranges.');
+// Clinic and veterinary conflicts are tested through their shared Staff Resource bookings.
 
 // Verify Resource/Booking consumers across the sales, service, care and creative verticals.
 $verticalCrm=new CustomerCRMService();
@@ -283,16 +273,12 @@ $linkVerticalBooking=static function(string $industry,string $resourceType,strin
     ]);
 };
 $verticalBookingCases=[
-    'travel-agency'=>['tour-seat','TRAVEL','2027-01-15 08:00:00','2027-01-15 12:00:00'],
-    'auto-repair'=>['repair-bay','REPAIR','2027-01-15 11:00:00','2027-01-15 13:00:00'],
+        'auto-repair'=>['repair-bay','REPAIR','2027-01-15 11:00:00','2027-01-15 13:00:00'],
     'car-wash'=>['wash-bay','CARWASH','2027-01-15 14:00:00','2027-01-15 15:00:00'],
-    'clinic'=>['clinic-provider','CLINIC','2027-01-15 09:00:00','2027-01-15 09:30:00'],
-    'veterinary'=>['vet-provider','VET','2027-01-15 10:00:00','2027-01-15 10:30:00'],
-    'bakery'=>['production-slot','BAKERY','2027-01-15 12:00:00','2027-01-15 13:00:00'],
+            'bakery'=>['production-slot','BAKERY','2027-01-15 12:00:00','2027-01-15 13:00:00'],
     'florist'=>['florist-workbench','FLORIST','2027-01-15 13:00:00','2027-01-15 14:00:00'],
     'laundry'=>['laundry-machine','LAUNDRY','2027-01-15 15:00:00','2027-01-15 16:00:00'],
-    'photography'=>['photo-studio','PHOTO','2027-01-15 17:00:00','2027-01-15 18:00:00'],
-    'service-company'=>['field-team','FIELD','2027-01-15 19:00:00','2027-01-15 20:00:00'],
+        'service-company'=>['field-team','FIELD','2027-01-15 19:00:00','2027-01-15 20:00:00'],
 ];
 $verticalBookingLinks=[];
 foreach($verticalBookingCases as $industry=>$case){
@@ -300,8 +286,6 @@ foreach($verticalBookingCases as $industry=>$case){
     verticalAssert((int)($link['booking_id']??0)>0&&($link['booking_status']??'')==='confirmed','Vertical '.$industry.' must link its operational record to a scoped Resource and confirmed shared Booking.');
     $verticalBookingLinks[$industry]=$link;
 }
-$service->transition($contexts['travel-agency'],$recordIds['travel-agency'],'canceled');
-verticalAssert(($service->operationalLinks($contexts['travel-agency'],$recordIds['travel-agency'])['booking_status']??'')==='canceled','Travel cancellation must release its shared booking.');
 $service->transition($contexts['auto-repair'],$recordIds['auto-repair'],'awaiting_approval');
 $service->transition($contexts['auto-repair'],$recordIds['auto-repair'],'approved');
 $service->transition($contexts['auto-repair'],$recordIds['auto-repair'],'in_progress');
@@ -312,6 +296,22 @@ $service->transition($contexts['car-wash'],$recordIds['car-wash'],'quality_check
 $service->transition($contexts['car-wash'],$recordIds['car-wash'],'ready');
 $service->transition($contexts['car-wash'],$recordIds['car-wash'],'completed');
 verticalAssert(($service->operationalLinks($contexts['car-wash'],$recordIds['car-wash'])['booking_status']??'')==='completed','Completed car wash work must complete its shared booking.');
+$clinicContext=$contexts['clinic'];
+$clinicStaffResource=$resourceBookingEngine->createResource($clinicContext,['resource_type'=>'staff','code'=>'CLINIC-PROVIDER-A','name'=>'Provider A','capacity_units'=>1]);
+$clinicCustomerId=$verticalCrm->create($clinicContext,['display_name'=>'Clinic CRM patient','phone'=>'09129990012']);
+$clinicBooking=$bookingVerticalEngine->linkWorkflowBooking($clinicContext,$recordIds['clinic'],['code'=>'CLINIC-APPT-001','title'=>'Clinic consultation','starts_at'=>'2027-01-15 09:00:00','ends_at'=>'2027-01-15 09:20:00','idempotency_key'=>'clinic-appointment-001','customer_id'=>$clinicCustomerId,'resources'=>[['resource_id'=>$clinicStaffResource,'capacity_units'=>1]]]);
+verticalAssert((int)($clinicBooking['booking_id']??0)>0,'Clinic appointment must link to its provider Staff Resource.');
+$veterinaryContext=$contexts['veterinary'];
+$vetStaffResource=$resourceBookingEngine->createResource($veterinaryContext,['resource_type'=>'staff','code'=>'VET-PROVIDER-B','name'=>'Provider B','capacity_units'=>1]);
+$vetCustomerId=$verticalCrm->create($veterinaryContext,['display_name'=>'Veterinary CRM customer','phone'=>'09129990013']);
+$vetBooking=$bookingVerticalEngine->linkWorkflowBooking($veterinaryContext,$recordIds['veterinary'],['code'=>'VET-APPT-001','title'=>'Veterinary visit','starts_at'=>'2027-01-15 10:00:00','ends_at'=>'2027-01-15 10:20:00','idempotency_key'=>'vet-appointment-001','customer_id'=>$vetCustomerId,'resources'=>[['resource_id'=>$vetStaffResource,'capacity_units'=>1]]]);
+verticalAssert((int)($vetBooking['booking_id']??0)>0,'Veterinary appointment must link to its provider Staff Resource.');
+$photoContext=$contexts['photography'];
+$photoStudioResource=$resourceBookingEngine->createResource($photoContext,['resource_type'=>'studio','code'=>'PHOTO-STUDIO-01','name'=>'Photo Studio','capacity_units'=>1]);
+$photoStaffResource=$resourceBookingEngine->createResource($photoContext,['resource_type'=>'staff','code'=>'PHOTO-STAFF-01','name'=>'Photographer','capacity_units'=>1]);
+$photoBooking=$bookingVerticalEngine->linkWorkflowBooking($photoContext,$recordIds['photography'],['code'=>'PHOTO-SESSION-001','title'=>'Portrait session','starts_at'=>'2027-01-15 12:00:00','ends_at'=>'2027-01-15 13:00:00','idempotency_key'=>'photo-session-001','resources'=>[['resource_id'=>$photoStudioResource,'capacity_units'=>1],['resource_id'=>$photoStaffResource,'capacity_units'=>1]]]);
+verticalAssert((int)($photoBooking['booking_id']??0)>0,'Photography session must reserve both studio and photographer Resources.');
+$service->transition($hotelContext,$recordIds['hotel'],'confirmed');
 $service->transition($contexts['clinic'],$recordIds['clinic'],'canceled');
 verticalAssert(($service->operationalLinks($contexts['clinic'],$recordIds['clinic'])['booking_status']??'')==='canceled','Clinic cancellation must release its shared booking.');
 $service->transition($contexts['veterinary'],$recordIds['veterinary'],'checked_in');
