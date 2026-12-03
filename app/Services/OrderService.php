@@ -375,17 +375,44 @@ final class OrderService
             'canceled'  => [],
         ];
 
-        if ($status === $current) {
-            return ['ok' => true];
-        }
-        if (!in_array($status, $allowed[$current] ?? [], true)) {
-            return ['ok' => false, 'error' => 'تغییر وضعیت از «' . (Order::STATUS_LABELS[$current] ?? $current) . '» به این وضعیت مجاز نیست.'];
+        if ($productId === null) {
+            if ($status === $current) return ['ok' => true];
+            if (!in_array($status, $allowed[$current] ?? [], true)) {
+                return ['ok' => false, 'error' => 'تغییر وضعیت از «' . (Order::STATUS_LABELS[$current] ?? $current) . '» به این وضعیت مجاز نیست.'];
+            }
         }
 
         $pdo = Database::pdo();
         $pdo->beginTransaction();
 
         try {
+            if ($productId !== null) {
+                $lockSql='SELECT * FROM orders WHERE id=? AND tenant_id=? AND saas_product_id=?';
+                $lockParams=[$orderId,$tenantId,$productId];
+                if($branchId!==null){$lockSql.=' AND branch_id=?';$lockParams[]=$branchId;}
+                $lockedOrder=Database::one($lockSql.' FOR UPDATE',$lockParams);
+                if($lockedOrder===null){
+                    $pdo->rollBack();
+                    return ['ok'=>false,'error'=>'سفارش در محدوده محصول انتخاب‌شده پیدا نشد.'];
+                }
+                $order=$lockedOrder;
+                $current=(string)$order['status'];
+                if($status===$current){
+                    $pdo->commit();
+                    return ['ok'=>true];
+                }
+                if(!in_array($status,$allowed[$current]??[],true)){
+                    $pdo->rollBack();
+                    return ['ok'=>false,'error'=>'تغییر وضعیت از «'.(Order::STATUS_LABELS[$current]??$current).'» به این وضعیت مجاز نیست.'];
+                }
+                $ticketSql='SELECT id FROM hospitality_kitchen_tickets WHERE tenant_id=? AND product_id=? AND order_id=?';
+                $ticketParams=[$tenantId,$productId,$orderId];
+                if($branchId!==null){$ticketSql.=' AND branch_id=?';$ticketParams[]=$branchId;}
+                if(Database::one($ticketSql.' FOR UPDATE',$ticketParams)!==null){
+                    $pdo->rollBack();
+                    return ['ok'=>false,'error'=>'پس از ایجاد Kitchen Ticket، وضعیت سفارش فقط از مسیر گردش کار آشپزخانه تغییر می‌کند.'];
+                }
+            }
             $updateSql='UPDATE orders SET status=?,completed_at=? WHERE id=? AND tenant_id=? AND status=?';
             $updateParams=[$status,$status==='completed'?date('Y-m-d H:i:s'):null,$orderId,$tenantId,$current];
             if($productId!==null){$updateSql.=' AND saas_product_id=?';$updateParams[]=$productId;if($branchId!==null){$updateSql.=' AND branch_id=?';$updateParams[]=$branchId;}}
