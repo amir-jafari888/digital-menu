@@ -20,7 +20,7 @@
 | `core.limits.documents` | Product | Secure document upload |
 | `core.limits.inventory_items` | Product | New inventory item created when receiving a transfer |
 | `core.limits.notifications_monthly` | Product / calendar month | Notification enqueue |
-| `core.limits.industry_records` | Product | Industry vertical records and Phase 4.5 domain records |
+| `core.limits.industry_records` | Product | Industry vertical records, Phase 4.5 domain records and public restaurant/cafe orders |
 | `core.limits.branches` | Tenant | Registered; enforcement awaits tenant-level commercial scope |
 | `core.limits.members` | Tenant | Registered; enforcement awaits tenant-level commercial scope |
 
