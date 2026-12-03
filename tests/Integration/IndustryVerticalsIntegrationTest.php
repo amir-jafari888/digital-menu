@@ -207,6 +207,8 @@ $cleaningStaffResource=$phase45ResourceEngine->createResource($cleaningContext,[
 $phase45CleaningStaff=verticalCreateStaffProfile($cleaningContext,$cleaningStaffResource,'Cleaning Operator');
 $serviceStaffResource=$phase45ResourceEngine->createResource($serviceCompanyContext,['resource_type'=>'staff','code'=>'SERVICE-STAFF-45','name'=>'Service Technician','capacity_units'=>1]);
 $serviceCompanyStaff=verticalCreateStaffProfile($serviceCompanyContext,$serviceStaffResource,'Service Technician');
+$serviceStaffResource2=$phase45ResourceEngine->createResource($serviceCompanyContext,['resource_type'=>'staff','code'=>'SERVICE-STAFF-46','name'=>'Replacement Service Technician','capacity_units'=>1]);
+$serviceCompanyStaff2=verticalCreateStaffProfile($serviceCompanyContext,$serviceStaffResource2,'Replacement Service Technician');
 
 $gymPlan=$domainEngine->create($gymContext,'gym','gym-membership-plan',['code'=>'GYM-PLAN-30','name'=>'30 Day / 8 Sessions','duration_days'=>30,'session_limit'=>8,'description'=>'Explicit monthly access plan']);
 $plannedMembership=$service->create($gymContext,['code'=>'GYM-PLAN-MEMBER-01','member_name'=>'Plan Member','plan_name'=>'30 Day / 8 Sessions','plan_record_id'=>$gymPlan['id'],'starts_at'=>$gymToday,'ends_at'=>(new DateTimeImmutable($gymToday))->modify('+30 days')->format('Y-m-d'),'session_limit'=>8]);
@@ -289,6 +291,11 @@ $missionBookingId=(int)$mission['payload']['booking_id'];
 $domainEngine->update($serviceCompanyContext,'service-company','service-mission',(int)$mission['id'],['scheduled_at'=>'2027-01-18 09:00:00','ends_at'=>'2027-01-18 10:00:00']);
 $missionBookingStart=(string)Database::scalar('SELECT starts_at FROM bookings WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$missionBookingId,$serviceCompanyContext->tenantId,$serviceCompanyContext->productId,$serviceCompanyContext->branchId]);
 verticalAssert($missionBookingStart==='2027-01-18 09:00:00','Mission rescheduling must move the shared Resource Booking atomically.');
+$reassignedMission=$domainEngine->reassignMissionStaff($serviceCompanyContext,(int)$mission['id'],[$serviceCompanyStaff2]);
+$newMissionBookingId=(int)$reassignedMission['payload']['booking_id'];
+$oldMissionBookingStatus=(string)Database::scalar('SELECT status FROM bookings WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$missionBookingId,$serviceCompanyContext->tenantId,$serviceCompanyContext->productId,$serviceCompanyContext->branchId]);
+$newMissionBookingStatus=(string)Database::scalar('SELECT status FROM bookings WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$newMissionBookingId,$serviceCompanyContext->tenantId,$serviceCompanyContext->productId,$serviceCompanyContext->branchId]);
+verticalAssert($oldMissionBookingStatus==='canceled'&&$newMissionBookingStatus==='confirmed'&&($reassignedMission['payload']['team_staff_ids'][0]??0)===$serviceCompanyStaff2,'Mission staff reassignment must atomically replace its shared Booking allocation.');
 verticalExpect(DomainException::class,static function()use($domainEngine,$serviceCompanyContext,$mission):void{$domainEngine->transition($serviceCompanyContext,'service-company','service-mission',(int)$mission['id'],'completed');},'Service mission completion must require an explicit completion note.');
 $domainEngine->update($serviceCompanyContext,'service-company','service-mission',(int)$mission['id'],['completion_note'=>'Work completed and customer handover recorded.']);
 $domainEngine->transition($serviceCompanyContext,'service-company','service-mission',(int)$mission['id'],'completed');
