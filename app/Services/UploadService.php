@@ -126,7 +126,9 @@ final class UploadService
             return ['ok' => false, 'error' => 'فایل پیدا نشد.'];
         }
 
-        (new UploadedFile())->deleteWithFile($fileId);
+        if (!(new UploadedFile())->deleteWithFile($fileId, $tenantId)) {
+            return ['ok' => false, 'error' => 'حذف فایل انجام نشد.'];
+        }
 
         if ($userId !== null) {
             AuditLog::record('upload.deleted', $userId, $tenantId, [], 'file', $fileId);

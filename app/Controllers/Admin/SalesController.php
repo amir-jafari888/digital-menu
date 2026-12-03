@@ -62,7 +62,7 @@ final class SalesController extends BaseAdminController
             self::back(admin_url('orders'));
         }
 
-        $items = $orders->items((int) $order['id']);
+        $items = $orders->items((int) $order['id'], $tenantId);
 
         self::render('orders/show', [
             'order' => $order,

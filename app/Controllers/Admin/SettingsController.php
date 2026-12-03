@@ -355,7 +355,7 @@ final class SettingsController extends BaseAdminController
         }
 
         if ($current !== '' && preg_match('#^uploads/(\d+)\.#', $current, $m)) {
-            (new UploadedFile())->deleteWithFile((int) $m[1]);
+            (new UploadedFile())->deleteWithFile((int) $m[1], $tenantId);
         }
 
         return (string) $result['path'];

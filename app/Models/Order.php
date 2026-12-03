@@ -76,11 +76,14 @@ final class Order extends Model
     }
 
     /** @return array<int, array<string, mixed>> */
-    public function items(int $orderId): array
+    public function items(int $orderId, int $tenantId): array
     {
         return Database::all(
-            'SELECT * FROM order_items WHERE order_id = ? ORDER BY id ASC',
-            [$orderId]
+            'SELECT i.* FROM order_items i
+             INNER JOIN orders o ON o.id = i.order_id
+             WHERE i.order_id = ? AND o.tenant_id = ?
+             ORDER BY i.id ASC',
+            [$orderId, $tenantId]
         );
     }
 
