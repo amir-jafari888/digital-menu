@@ -106,6 +106,13 @@ final class IndustryVerticalService
         }
         $this->applyCatalogDefaults($context,$definition,$values);
         $this->validateDomainRules($definition, $values);
+        if($definition['industry']==='gym'&&(int)($values['plan_record_id']??0)>0){
+            $plan=Database::one("SELECT title,payload_json,status FROM industry_domain_records WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND industry_slug='gym' AND record_kind='gym-membership-plan'",[(int)$values['plan_record_id'],$context->tenantId,$context->productId,$context->branchId]);
+            if(!$plan||(string)$plan['status']!=='active')throw new \\DomainException('An active gym membership plan in the current scope is required.');
+            $planPayload=json_decode((string)$plan['payload_json'],true,512,JSON_THROW_ON_ERROR);
+            $expectedEnd=(new \\DateTimeImmutable((string)$values['starts_at']))->modify('+'.(int)$planPayload['duration_days'].' days')->format('Y-m-d');
+            if((string)$values['plan_name']!==(string)$plan['title']||(string)$values['ends_at']!==$expectedEnd||(int)($values['session_limit']??0)!==(int)($planPayload['session_limit']??0))throw new \\InvalidArgumentException('Membership name, dates and session allowance must match the selected plan.');
+        }
         $columns = array_keys($values);
         $placeholders = implode(',', array_fill(0, count($columns), '?'));
         $pdo = Database::pdo();
