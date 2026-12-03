@@ -192,6 +192,7 @@ foreach($products as $industry=>$definition){
     $planId=$planService->save(null,$productId,'phase4-vertical-'.$industry,'Phase 4 '.$industry,'Disposable integration plan',1000,10000);
     $entitlements=[$industry.'.operations.enabled'=>true];
     if(in_array($industry,['apparel','pet-shop','bakery','florist','laundry'],true))$entitlements['inventory.enabled']=true;
+    foreach(Database::all('SELECT DISTINCT ic.entitlement_key FROM product_modules pm JOIN module_capabilities mc ON mc.module_id=pm.module_id JOIN industry_capabilities ic ON ic.id=mc.capability_id WHERE pm.product_id=? AND pm.is_enabled=1 AND ic.entitlement_key IS NOT NULL',[$productId]) as $capability){$entitlements[(string)$capability['entitlement_key']]=true;}
     $planService->setEntitlements($planId,$entitlements);
     $planService->setStatus($planId,'published');
     $subscriptionService->start($tenantId,$planId,'monthly',$ownerId);
