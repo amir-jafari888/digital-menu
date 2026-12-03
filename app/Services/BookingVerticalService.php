@@ -122,7 +122,7 @@ final class BookingVerticalService
         $record=(new IndustryVerticalService())->detail($context,$recordId);
         if(in_array($industry,['clinic','veterinary','hotel','event-venue','photography'],true)){
             $customerId=(int)($input['customer_id']??0);
-            $customer=$customerId>0?Database::one("SELECT id FROM customer_profiles WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status='active'",[$customerId,$context->tenantId,$context->productId,$context->branchId]):null;
+            $customer=$customerId>0?Database::one("SELECT id FROM customer_profiles WHERE id=? AND tenant_id=? AND product_id=? AND branch_id IN (0,?) AND status='active'",[$customerId,$context->tenantId,$context->productId,$context->branchId]):null;
             if(!$customer)throw new \DomainException('An active CRM customer in the same product and branch is required before booking.');
         }
         $resources=$input['resources']??[];
@@ -304,7 +304,7 @@ final class BookingVerticalService
         try{
             $departure=Database::one("SELECT d.*,t.title AS trip_title,r.id AS scoped_resource_id FROM travel_departures d JOIN travel_trips t ON t.id=d.trip_id AND t.tenant_id=d.tenant_id AND t.product_id=d.product_id AND t.branch_id=d.branch_id JOIN resources r ON r.id=d.resource_id AND r.tenant_id=d.tenant_id AND r.product_id=d.product_id WHERE d.id=? AND d.tenant_id=? AND d.product_id=? AND d.branch_id=? AND d.status='scheduled' AND t.status='active' FOR UPDATE",[$departureId,$context->tenantId,$context->productId,$context->branchId]);
             if(!$departure)throw new \DomainException('Departure is not bookable in the current scope.');
-            $customer=Database::one("SELECT id,display_name,phone FROM customer_profiles WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status='active' FOR UPDATE",[$customerId,$context->tenantId,$context->productId,$context->branchId]);
+            $customer=Database::one("SELECT id,display_name,phone FROM customer_profiles WHERE id=? AND tenant_id=? AND product_id=? AND branch_id IN (0,?) AND status='active' FOR UPDATE",[$customerId,$context->tenantId,$context->productId,$context->branchId]);
             if(!$customer||mb_strtolower(trim((string)$customer['display_name']))!==mb_strtolower($lead)||((string)$customer['phone']!==''&&$phone!==''&&(string)$customer['phone']!==$phone))throw new \DomainException('Travel lead identity must match the active CRM customer record.');
             $existing=Database::one('SELECT id,request_hash,booking_id FROM travel_bookings WHERE tenant_id=? AND product_id=? AND branch_id=? AND idempotency_key=? FOR UPDATE',[$context->tenantId,$context->productId,$context->branchId,$key]);
             if($existing){
