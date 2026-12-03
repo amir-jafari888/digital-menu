@@ -206,6 +206,7 @@
 - [x] نبود Recipe، کمبود موجودی آزاد یا غیرفعال‌شدن ماده، transition را رد می‌کند و هیچ مصرف یا تغییر وضعیت نیمه‌کاره باقی نمی‌ماند.
 - [x] مصرف برای هر رکورد یکتا است؛ retry و transition تکراری باعث کسر دوباره موجودی نمی‌شود. Recipe پس از مصرف immutable است.
 - [x] API مشاهده/ثبت Material Plan برای Florist و Laundry اضافه شد.
+- [x] API جزئیات و ویرایش محدود برای رکوردهای Apparel، Pet Shop، Bakery، Florist و Laundry اضافه شد؛ وضعیت Workflow قابل mass-assignment نیست، stock projection فقط از Ledger می‌آید و SKU پس از اتصال به Inventory قابل تغییر نیست.
 - [x] Migration افزایشی `023_industry_material_consumption.sql` و Schema canonical به‌روزرسانی شدند.
 - [x] تست‌های Integration برای مصرف per-order گل‌فروشی، مصرف per-item خشکشویی، shortage rollback، عدم مصرف تکراری و audit اضافه شدند.
 
@@ -214,6 +215,8 @@
 **APIها:**
 - `GET /tenant/products/{productId}/industry-workflow/{industry}/{recordId}/materials`
 - `POST /tenant/products/{productId}/industry-workflow/{industry}/{recordId}/materials`
+- `GET /tenant/products/{productId}/industry-workflow/{recordId}`
+- `PUT /tenant/products/{productId}/industry-workflow/{recordId}`
 
 ## مرحله 4.4 — تکمیل محصولات رزرو، نوبت و ظرفیت
 
