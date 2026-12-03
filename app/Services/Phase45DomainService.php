@@ -208,7 +208,7 @@ final class Phase45DomainService
             }
             $merged=array_merge($current,$payload);
             if($kind==='service-mission'&&(array_key_exists('scheduled_at',$payload)||array_key_exists('ends_at',$payload))){
-                if(empty($merged['scheduled_at'])||empty($merged['ends_at'])||$merged['ends_at']<=$merged['scheduled_at'])throw new \\InvalidArgumentException('Mission rescheduling requires a valid start and end time.');
+                if(empty($merged['scheduled_at'])||empty($merged['ends_at'])||$merged['ends_at']<=$merged['scheduled_at'])throw new \InvalidArgumentException('Mission rescheduling requires a valid start and end time.');
                 $bookingId=(int)($merged['booking_id']??0);
                 if($bookingId>0)(new ResourceBookingService())->rescheduleBooking($context,$bookingId,(string)$merged['scheduled_at'],(string)$merged['ends_at']);
                 else{
