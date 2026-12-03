@@ -232,6 +232,9 @@ final class OrderService
             );
             if(!$order)throw new \DomainException('سفارش در محدوده محصول و شعبه انتخاب‌شده پیدا نشد.');
             if((string)$order['status']!=='pending')throw new \DomainException('اصلاح اقلام فقط پیش از تأیید سفارش مجاز است.');
+            if(Database::scalar('SELECT id FROM hospitality_kitchen_tickets WHERE order_id=? AND tenant_id=? AND product_id=? AND branch_id=? LIMIT 1',[$orderId,$tenantId,$productId,$branchId])){
+                throw new \DomainException('پس از ورود سفارش به صف آشپزخانه، اصلاح مستقیم اقلام مجاز نیست.');
+            }
             if((int)$order['discount']!==0)throw new \DomainException('سفارشی که تخفیف مالی دارد تا تعیین سیاست مالی قابل اصلاح نیست.');
             $menu=Database::one('SELECT id FROM menus WHERE id=? AND tenant_id=? AND saas_product_id=?',[(int)$order['menu_id'],$tenantId,$productId]);
             if(!$menu)throw new \DomainException('منوی سفارش دیگر متعلق به محصول انتخاب‌شده نیست.');
