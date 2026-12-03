@@ -359,6 +359,8 @@ Theme        Configuration     Permission UI
 **وابستگی:** فازهای یک تا سه.  
 **قاعده عرضه:** توسعه همه ۲۱ صنف به معنی انتشار هم‌زمان آن‌ها نیست؛ هر محصول پس از عبور از معیار پذیرش خودش عرضه می‌شود.
 
+**تصمیم اجرایی فعلی:** فاز دو بنا به درخواست مالک محصول Skip است. در این وضعیت فاز چهار می‌تواند Backend، Domain Services، API و تست‌های عملیاتی را جلو ببرد؛ ساخت صفحات و تجربه مدیریتی نهایی تا اجرای Dashboard Engine به تعویق می‌افتد. این استثنا به معنی حذف وابستگی تجربه کاربری به فاز دو نیست.
+
 ## فاز پنج — فروش، اشتراک و اتصال به سراغ
 
 **هدف:** ایجاد مسیر کامل از آشنایی و انتخاب محصول تا خرید، Provisioning و ورود به داشبورد.
@@ -584,3 +586,40 @@ Phase 2: Dashboard  Phase 3: Industry Registry
 - `database.sql` destructive است و فقط برای نصب تازه/محیط disposable استفاده می‌شود.
 - هیچ PR بدون اجازه صریح مالک محصول Merge نمی‌شود.
 - فاز سه تا زمان موفقیت CI، بازبینی کد/SQL و تأیید مالک محصول Accepted تلقی نمی‌شود.
+
+
+### خروجی مرحله 4.1 فاز چهار — ۱۴۰۵/۰۹/۱۱
+
+Baseline فنی مرحله اول در شاخه `phase-4/industry-products` مستند شده است:
+- `docs/phase-4-capability-matrix-fa.md` — ماتریس Product × Shared Capability برای ۲۱ محصول.
+- `docs/phase-4-acceptance-scenarios-fa.md` — سناریوهای هدف، Actor، scope، invariants، side effects و تست منفی هر محصول.
+- `docs/phase-4-api-domain-contract-fa.md` — قرارداد مشترک API، authorization، scope، error mapping، idempotency و concurrency؛ قرارداد هدف از رفتار پیاده‌شده تفکیک شده است.
+- `docs/phase-4-adr-register-fa.md` — دروازه‌های تصمیم Clinic/Veterinary، Financial، Customer identity، Document retention، timezone و API consistency.
+
+مرحله 4.1 در وضعیت **In Review** است، نه Accepted: انتخاب محصولات پایلوت و تأیید policyهای حساس/مالی هنوز نیازمند تصمیم مالک محصول است. جزئیات و چک‌لیست در `PHASE_4_REMAINING_ROADMAP_FA.md` ثبت شده‌اند.
+
+### وضعیت اجرایی فاز چهار
+
+- شاخه اجرایی: `phase-4/industry-products`
+- Pull Request: [#4](https://github.com/amir-jafari888/digital-menu/pull/4)، باز و Draft، بر پایه شاخه فاز سه.
+- محدوده برش اول: Inventory Ledger مشترک، عملیات آشپزخانه رستوران/کافه، خدمات/متخصص/نوبت/کمیسیون سالن، هنرجو/دوره/کلاس/ثبت‌نام/حضور و غیاب آموزشگاه.
+- Migration افزایشی `003_industry_products.sql` و تست Integration فاز چهار اضافه شده‌اند.
+- چهار Product پایلوت و Moduleهای مرتبط در وضعیت development می‌مانند؛ هیچ محصولی به‌صورت عمومی منتشر نشده است.
+- ۱۷ صنف دیگر در Registry پشتیبانی می‌شوند، اما گردش‌کار عملیاتی آن‌ها در برش‌های بعدی فاز چهار توسعه می‌یابد.
+- Dashboard UI و صفحات نهایی به‌علت Skip بودن فاز دو در این PR ساخته نمی‌شوند.
+- CI اختصاصی فاز چهار برای PHP 8.1، MySQL 8 و MariaDB 10.11 تعریف شده است؛ نتیجه نهایی CI و بازبینی کد هنوز شرط پذیرش است.
+- هیچ Migration روی دیتابیس واقعی اجرا نشده و PR بدون اجازه مالک محصول Merge نمی‌شود.
+
+
+### خروجی مرحله 4.2 فاز چهار — Shared Engines
+
+مرحله 4.2 در وضعیت **In Progress** است. Migrationهای افزایشی 005 تا 011 و سرویس‌های مشترک زیر به شاخه فاز چهار اضافه شده‌اند:
+- Inventory: انبار، رزرو، انتقال، خرید، تبدیل واحد، idempotency و reconciliation اولیه.
+- Resource/Booking: منابع، availability، ظرفیت، رزرو چندمنبعی و lifecycle.
+- Customer/CRM: پروفایل Product/Branch-scoped و consent.
+- Staff/Workforce: Membership، مهارت، شیفت، مرخصی و assignment.
+- Notification: template، outbox، consent gate و retry.
+- Workflow/Reporting: history، domain-event outbox و operational summary.
+- Secure Document: private storage contract، versioning، authorization و audit.
+
+جزئیات پیاده‌سازی، APIها، محدودیت‌ها و موارد مسدودشده در `docs/phase-4-shared-engines-implementation-fa.md` است. این خروجی به معنی تکمیل end-to-end همه ۲۱ SaaS نیست؛ اتصال عمودی، تست هم‌زمانی، providerها، private storage configuration و policyهای مالی/retention همچنان بازند. Dashboard Engine همچنان Skip می‌ماند.
