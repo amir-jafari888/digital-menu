@@ -208,6 +208,11 @@ $phase45CleaningStaff=verticalCreateStaffProfile($cleaningContext,$cleaningStaff
 $serviceStaffResource=$phase45ResourceEngine->createResource($serviceCompanyContext,['resource_type'=>'staff','code'=>'SERVICE-STAFF-45','name'=>'Service Technician','capacity_units'=>1]);
 $serviceCompanyStaff=verticalCreateStaffProfile($serviceCompanyContext,$serviceStaffResource,'Service Technician');
 
+$gymPlan=$domainEngine->create($gymContext,'gym','gym-membership-plan',['code'=>'GYM-PLAN-30','name'=>'30 Day / 8 Sessions','duration_days'=>30,'session_limit'=>8,'description'=>'Explicit monthly access plan']);
+$plannedMembership=$service->create($gymContext,['code'=>'GYM-PLAN-MEMBER-01','member_name'=>'Plan Member','plan_name'=>'30 Day / 8 Sessions','plan_record_id'=>$gymPlan['id'],'starts_at'=>$gymToday,'ends_at'=>(new DateTimeImmutable($gymToday))->modify('+30 days')->format('Y-m-d'),'session_limit'=>8]);
+verticalAssert((int)Database::scalar('SELECT plan_record_id FROM gym_memberships WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$plannedMembership,$gymContext->tenantId,$gymContext->productId,$gymContext->branchId])===(int)$gymPlan['id'],'Gym memberships must reference a real scoped plan.');
+verticalExpect(InvalidArgumentException::class,static function()use($service,$gymContext,$gymPlan,$gymToday):void{$service->create($gymContext,['code'=>'GYM-PLAN-MISMATCH','member_name'=>'Invalid Plan Member','plan_name'=>'30 Day / 8 Sessions','plan_record_id'=>$gymPlan['id'],'starts_at'=>$gymToday,'ends_at'=>(new DateTimeImmutable($gymToday))->modify('+7 days')->format('Y-m-d'),'session_limit'=>8]);},'Gym membership dates must match the selected plan duration.');
+
 $domainEngine=new Phase45DomainService();
 $gymClass=$domainEngine->create($gymContext,'gym','gym-class',['code'=>'GYM-CLASS-01','name'=>'Strength Basics','instructor_staff_id'=>$gymInstructor,'duration_minutes'=>45]);
 $gymSession=$domainEngine->create($gymContext,'gym','gym-class-session',['code'=>'GYM-SESSION-01','title'=>'Strength Basics / Session 1','starts_at'=>'2027-01-15 10:00:00','ends_at'=>'2027-01-15 10:45:00','instructor_staff_id'=>$gymInstructor,'room_resource_id'=>$gymRoom,'capacity'=>1,'parent_record_id'=>$gymClass['id']]);
@@ -220,6 +225,8 @@ $secondEnrollment=$domainEngine->create($gymContext,'gym','gym-class-enrollment'
 verticalAssert((int)$secondEnrollment['id']>0,'Canceling an enrollment must release class capacity.');
 
 $realEstateContext=$contexts['real-estate'];
+$propertyParty=$domainEngine->create($realEstateContext,'real-estate','property-party',['code'=>'PARTY-OWNER-01','name'=>'Property Owner','role'=>'owner','phone'=>'09120000001','parent_record_id'=>$recordIds['real-estate']]);
+verticalAssert(($propertyParty['payload']['role']??'')==='owner','Property ownership relationships must be represented as typed scoped records.');
 $lead=$domainEngine->create($realEstateContext,'real-estate','property-lead',['code'=>'LEAD-01','name'=>'Buyer Lead','phone'=>'09120000000','intent'=>'buy','budget_min'=>100000,'budget_max'=>500000,'source'=>'website']);
 $viewing=$domainEngine->create($realEstateContext,'real-estate','property-viewing',['code'=>'VIEW-01','scheduled_at'=>'2027-01-16 11:00:00','ends_at'=>'2027-01-16 12:00:00','lead_record_id'=>$lead['id'],'staff_profile_id'=>$realEstateStaff]);
 verticalAssert((int)$viewing['payload']['lead_record_id']===(int)$lead['id'],'Property viewing must bind to a real scoped lead.');
