@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS industry_commerce_orders (
  reservation_id BIGINT UNSIGNED NULL,
  industry_slug VARCHAR(40) NOT NULL,
  code VARCHAR(60) NOT NULL,
- status ENUM('draft','confirmed','fulfilled','partially_returned','returned','canceled') NOT NULL DEFAULT 'draft',
+ status ENUM('draft','reserving','confirmed','fulfilling','fulfilled','canceling','partially_returned','returned','canceled') NOT NULL DEFAULT 'draft',
  idempotency_key VARCHAR(100) NOT NULL,
  payload_hash CHAR(64) NOT NULL,
  created_by INT UNSIGNED NULL,
