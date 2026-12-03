@@ -828,6 +828,14 @@ $conflictingSalonInput=$appointmentInput;$conflictingSalonInput['idempotency_key
 phase4Expect(DomainException::class,static function()use($salon,$contexts,$conflictingSalonInput):void{
     $salon->bookAppointment($contexts['salon'],$conflictingSalonInput);
 },'A distinct salon appointment must not overlap an already booked shared staff resource.');
+$salonRescheduledStart=$starts->modify('+2 hours');
+$salon->rescheduleAppointment($contexts['salon'],$appointmentId,$salonRescheduledStart->format('Y-m-d H:i:s'));
+$rescheduledRow=Database::one('SELECT starts_at,ends_at FROM salon_appointments WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=0',[$appointmentId,$tenantIds['salon'],$productIds['salon']]);
+phase4Assert($rescheduledRow['starts_at']===$salonRescheduledStart->format('Y-m-d H:i:s'),'Salon rescheduling must update the domain appointment.');
+phase4Assert((string)Database::scalar('SELECT starts_at FROM bookings WHERE id=?',[(int)$salonLinks['booking_id']])===$rescheduledRow['starts_at'],'Salon rescheduling must atomically update the shared Booking.');
+$conflictAfterReschedule=$appointmentInput;$conflictAfterReschedule['idempotency_key']='salon-appt-key-0003';$conflictAfterReschedule['starts_at']=$salonRescheduledStart->format('Y-m-d H:i:s');
+phase4Expect(DomainException::class,static function()use($salon,$contexts,$conflictAfterReschedule):void{$salon->bookAppointment($contexts['salon'],$conflictAfterReschedule);},'The rescheduled slot must remain protected by the shared Resource engine.');
+
 $salon->transitionAppointment($contexts['salon'],$appointmentId,'completed');
 $eventRouting->saveRoute($contexts['salon'],['event_key'=>'workflow.transitioned','aggregate_type'=>'salon_appointment','action_key'=>'status.changed','template_key'=>'appointment.reminder']);
 $salonEventDispatch=$eventRouting->process($contexts['salon'],100);
