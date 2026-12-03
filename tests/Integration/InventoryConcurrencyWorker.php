@@ -11,6 +11,7 @@ use App\Services\ResourceBookingService;
 use App\Services\InventoryProductionService;
 use App\Services\OrderService;
 use App\Services\BookingVerticalService;
+use App\Services\Phase45DomainService;
 
 [$script,$action,$tenantId,$productId,$userId,$branchId,$targetId,$barrierId,$workerKey]=$argv+array_fill(0,9,'');
 try {
