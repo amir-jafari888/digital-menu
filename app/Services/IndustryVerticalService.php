@@ -127,6 +127,83 @@ final class IndustryVerticalService
         }
     }
 
+    public function detail(TenantContext $context,int $recordId): array
+    {
+        $definition=$this->definition($context);
+        $this->authorize($context,$definition,'view');
+        if($recordId<1)throw new \\InvalidArgumentException('Invalid workflow record identifier.');
+        $record=Database::one('SELECT * FROM '.$definition['table'].' WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$recordId,$context->tenantId,$context->productId,$context->branchId]);
+        if(!$record)throw new \\DomainException('Workflow record not found in selected scope.');
+        return $record;
+    }
+
+    /**
+     * Partial update for editable commerce records. Workflow status and stock
+     * projections remain command/ledger-owned and cannot be mass-assigned.
+     */
+    public function update(TenantContext $context,int $recordId,array $input): array
+    {
+        $definition=$this->definition($context);
+        $this->authorize($context,$definition,'manage');
+        if($recordId<1||$input===[])throw new \\InvalidArgumentException('A valid record and at least one editable field are required.');
+        $editableStatuses=[
+            'apparel'=>['active','inactive'],
+            'pet-shop'=>['active','inactive'],
+            'bakery'=>['pending','confirmed'],
+            'florist'=>['pending','confirmed'],
+            'laundry'=>['received','sorting'],
+        ];
+        if(!isset($editableStatuses[$definition['industry']]))throw new \\DomainException('This vertical does not expose generic updates; use its domain-specific commands.');
+        $allowedFields=$definition['fields'];
+        if(in_array($definition['industry'],['apparel','pet-shop'],true))unset($allowedFields['stock_qty']);
+        foreach($input as $field=>$value) {
+            if(!is_string($field)||!array_key_exists($field,$allowedFields))throw new \\InvalidArgumentException('Field is not editable: '.(string)$field);
+            if(!is_scalar($value)||trim((string)$value)==='')throw new \\InvalidArgumentException('Editable fields must contain non-empty scalar values: '.$field);
+        }
+        $pdo=Database::pdo();$pdo->beginTransaction();
+        try {
+            $record=Database::one('SELECT * FROM '.$definition['table'].' WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? FOR UPDATE',[$recordId,$context->tenantId,$context->productId,$context->branchId]);
+            if(!$record)throw new \\DomainException('Workflow record not found in selected scope.');
+            if(!in_array((string)$record['status'],$editableStatuses[$definition['industry']],true))throw new \\DomainException('This record can no longer be edited in its current workflow state.');
+            if(in_array($definition['industry'],['apparel','pet-shop'],true)&&array_key_exists('sku',$input)&&strtoupper(trim((string)$input['sku']))!==strtoupper((string)$record['sku'])) {
+                if(Database::scalar('SELECT id FROM industry_inventory_links WHERE tenant_id=? AND product_id=? AND branch_id=? AND industry_slug=? AND record_id=?',[$context->tenantId,$context->productId,$context->branchId,$definition['industry'],$recordId])) {
+                    throw new \\DomainException('SKU cannot change after the vertical record is linked to the inventory ledger.');
+                }
+            }
+            $values=[];
+            foreach($input as $field=>$raw) {
+                $value=trim((string)$raw);$type=$allowedFields[$field];
+                if($type==='string') {
+                    $maxLength=self::MAX_LENGTHS[$field]??500;
+                    if(mb_strlen($value)>$maxLength)throw new \\InvalidArgumentException('Field is too long: '.$field);
+                } elseif($type==='int') {
+                    if(!preg_match('/^\\d{1,12}$/',$value))throw new \\InvalidArgumentException('Invalid integer field: '.$field);
+                    $value=(int)$value;
+                } elseif($type==='decimal') {
+                    if(!preg_match('/^\\d{1,12}(?:\\.\\d{1,3})?$/',$value))throw new \\InvalidArgumentException('Invalid decimal field: '.$field);
+                    $value=number_format((float)$value,3,'.','');
+                } elseif($type==='date'||$type==='datetime') {
+                    $format=$type==='date'?'!Y-m-d':'!Y-m-d H:i:s';
+                    $date=\\DateTimeImmutable::createFromFormat($format,$value);$errors=\\DateTimeImmutable::getLastErrors();
+                    if(!$date||($errors!==false&&($errors['warning_count']>0||$errors['error_count']>0))||$date->format($type==='date'?'Y-m-d':'Y-m-d H:i:s')!==$value)throw new \\InvalidArgumentException('Invalid date/time field: '.$field);
+                }
+                $values[$field]=$value;
+            }
+            $candidate=array_merge($record,$values);
+            $this->validateDomainRules($definition,$candidate);
+            $sets=[];$params=[];
+            foreach($values as $field=>$value){$sets[]=$field.'=?';$params[]=$value;}
+            $params[]=$recordId;$params[]=$context->tenantId;$params[]=$context->productId;$params[]=$context->branchId;
+            Database::run('UPDATE '.$definition['table'].' SET '.implode(',',$sets).' WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',$params);
+            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'industry.workflow.updated',$definition['table'],$recordId,json_encode(['industry'=>$definition['industry'],'product_id'=>$context->productId,'branch_id'=>$context->branchId,'fields'=>array_keys($values)],JSON_THROW_ON_ERROR)]);
+            $pdo->commit();
+            return $this->detail($context,$recordId);
+        } catch(\\Throwable $error) {
+            if($pdo->inTransaction())$pdo->rollBack();
+            throw $error;
+        }
+    }
+
     public function transition(TenantContext $context, int $recordId, string $nextStatus): void
     {
         $definition = $this->definition($context);
