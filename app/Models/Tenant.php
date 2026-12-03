@@ -22,7 +22,7 @@ final class Tenant extends Model
             $industrySlug = $category === 'dessert' ? 'bakery' : $category;
             $industryId = Database::scalar('SELECT id FROM industries WHERE slug = ? LIMIT 1', [$industrySlug]);
             if ($industryId === null) {
-                throw new \\RuntimeException('The tenant industry is not registered.');
+                throw new \RuntimeException('The tenant industry is not registered.');
             }
             $data['industry_id'] = (int) $industryId;
         }
