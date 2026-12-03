@@ -83,23 +83,6 @@ final class OrderService
             return ['ok' => false, 'error' => 'منو باید منتشر شده و به محصول SaaS همین کسب‌وکار متصل باشد.'];
         }
         $menuProductId=(int)$menu['saas_product_id'];
-        $allowedCount = (int) Database::scalar(
-                    'SELECT COUNT(DISTINCT p.id) FROM products p JOIN categories c ON c.id = p.category_id AND c.tenant_id = p.tenant_id WHERE p.tenant_id = ? AND c.menu_id = ? AND c.is_active = 1 AND p.id IN (' . implode(',', array_fill(0, count($wanted), '?')) . ')',
-                    array_merge([$tenantId, $menuId], array_keys($wanted))
-                );
-        if ($allowedCount !== count($wanted)) return ['ok' => false, 'error' => 'یکی از اقلام سفارش متعلق به منوی انتخاب‌شده نیست.'];
-
-        if ($tableId !== null) {
-            $table = Database::one(
-                'SELECT id FROM dining_tables WHERE id = ? AND tenant_id = ? AND is_active = 1 LIMIT 1',
-                [$tableId, $tenantId]
-            );
-            if ($table === null) {
-                return ['ok' => false, 'error' => 'میز انتخابی معتبر نیست.'];
-            }
-
-        }
-
         $type = (string) ($input['type'] ?? 'dine_in');
         if (!in_array($type, ['dine_in', 'takeaway', 'delivery'], true)) {
             $type = 'dine_in';
@@ -113,7 +96,7 @@ final class OrderService
         $branchId = 0;
         if ($tableId !== null) {
             $branchValue = Database::scalar(
-                'SELECT branch_id FROM dining_tables WHERE id=? AND tenant_id=? AND is_active=1',
+                'SELECT branch_id FROM dining_tables WHERE id=? AND tenant_id=?',
                 [$tableId, $tenantId]
             );
             if ($branchValue === null) {
@@ -153,6 +136,15 @@ final class OrderService
         if ((int) $menu['is_published'] !== 1) {
             return ['ok' => false, 'error' => 'منوی انتخابی منتشر نشده است.'];
         }
+        if ($tableId !== null && !Database::scalar('SELECT id FROM dining_tables WHERE id=? AND tenant_id=? AND is_active=1', [$tableId, $tenantId])) {
+            return ['ok' => false, 'error' => 'میز انتخابی معتبر نیست.'];
+        }
+        $allowedCount = (int) Database::scalar(
+                    'SELECT COUNT(DISTINCT p.id) FROM products p JOIN categories c ON c.id = p.category_id AND c.tenant_id = p.tenant_id WHERE p.tenant_id = ? AND c.menu_id = ? AND c.is_active = 1 AND p.id IN (' . implode(',', array_fill(0, count($wanted), '?')) . ')',
+                    array_merge([$tenantId, $menuId], array_keys($wanted))
+                );
+        if ($allowedCount !== count($wanted)) return ['ok' => false, 'error' => 'یکی از اقلام سفارش متعلق به منوی انتخاب‌شده نیست.'];
+
         $products = (new Product())->findManyForTenant(array_keys($wanted), $tenantId);
         if (count($products) !== count($wanted)) {
             return ['ok' => false, 'error' => 'یک یا چند قلم سبد خرید متعلق به این کسب‌وکار نیست.'];
