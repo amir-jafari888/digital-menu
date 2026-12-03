@@ -3491,9 +3491,15 @@ CREATE TABLE IF NOT EXISTS laundry_order_items (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Phase 4.3: product ownership columns; NULL preserves unclassified legacy records.
-ALTER TABLE menus ADD COLUMN saas_product_id INT UNSIGNED NULL AFTER tenant_id;
-CREATE INDEX idx_menus_saas_product ON menus(tenant_id,saas_product_id,is_default);
-ALTER TABLE menus ADD CONSTRAINT fk_menus_saas_product FOREIGN KEY(saas_product_id) REFERENCES saas_products(id) ON DELETE RESTRICT;
-ALTER TABLE orders ADD COLUMN saas_product_id INT UNSIGNED NULL AFTER tenant_id;
-CREATE INDEX idx_orders_saas_product ON orders(tenant_id,saas_product_id,status,placed_at);
-ALTER TABLE orders ADD CONSTRAINT fk_orders_saas_product FOREIGN KEY(saas_product_id) REFERENCES saas_products(id) ON DELETE RESTRICT;
+SET @ddl=IF((SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='menus' AND column_name='saas_product_id')=0,'ALTER TABLE menus ADD COLUMN saas_product_id INT UNSIGNED NULL AFTER tenant_id','SELECT 1');
+PREPARE phase43_canonical_stmt FROM @ddl; EXECUTE phase43_canonical_stmt; DEALLOCATE PREPARE phase43_canonical_stmt;
+SET @ddl=IF((SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name='menus' AND index_name='idx_menus_saas_product')=0,'CREATE INDEX idx_menus_saas_product ON menus(tenant_id,saas_product_id,is_default)','SELECT 1');
+PREPARE phase43_canonical_stmt FROM @ddl; EXECUTE phase43_canonical_stmt; DEALLOCATE PREPARE phase43_canonical_stmt;
+SET @ddl=IF((SELECT COUNT(*) FROM information_schema.table_constraints WHERE constraint_schema=DATABASE() AND table_name='menus' AND constraint_name='fk_menus_saas_product')=0,'ALTER TABLE menus ADD CONSTRAINT fk_menus_saas_product FOREIGN KEY(saas_product_id) REFERENCES saas_products(id) ON DELETE RESTRICT','SELECT 1');
+PREPARE phase43_canonical_stmt FROM @ddl; EXECUTE phase43_canonical_stmt; DEALLOCATE PREPARE phase43_canonical_stmt;
+SET @ddl=IF((SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='orders' AND column_name='saas_product_id')=0,'ALTER TABLE orders ADD COLUMN saas_product_id INT UNSIGNED NULL AFTER tenant_id','SELECT 1');
+PREPARE phase43_canonical_stmt FROM @ddl; EXECUTE phase43_canonical_stmt; DEALLOCATE PREPARE phase43_canonical_stmt;
+SET @ddl=IF((SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name='orders' AND index_name='idx_orders_saas_product')=0,'CREATE INDEX idx_orders_saas_product ON orders(tenant_id,saas_product_id,status,placed_at)','SELECT 1');
+PREPARE phase43_canonical_stmt FROM @ddl; EXECUTE phase43_canonical_stmt; DEALLOCATE PREPARE phase43_canonical_stmt;
+SET @ddl=IF((SELECT COUNT(*) FROM information_schema.table_constraints WHERE constraint_schema=DATABASE() AND table_name='orders' AND constraint_name='fk_orders_saas_product')=0,'ALTER TABLE orders ADD CONSTRAINT fk_orders_saas_product FOREIGN KEY(saas_product_id) REFERENCES saas_products(id) ON DELETE RESTRICT','SELECT 1');
+PREPARE phase43_canonical_stmt FROM @ddl; EXECUTE phase43_canonical_stmt; DEALLOCATE PREPARE phase43_canonical_stmt;
