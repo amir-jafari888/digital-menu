@@ -100,14 +100,22 @@ foreach($products as $industry=>$definition){
     if($industry==='clinic'){
         $clinicServiceId=$bookingVerticalEngine->createClinicService($context,['code'=>'GENERAL-CONSULT','name'=>'General Consultation','duration_minutes'=>20,'required_skill_key'=>'clinic.general']);
         $input['service_id']=$clinicServiceId;
+        verticalAssert(count($bookingVerticalEngine->clinicServices($context))===1,'Clinic service catalog must be product/branch scoped.');
+        $invalidService=$input;$invalidService['code']='CLINIC-BAD-DURATION';$invalidService['duration_minutes']=30;
+        verticalExpect(InvalidArgumentException::class,static function()use($service,$context,$invalidService):void{$service->create($context,$invalidService);},'Clinic duration must come from its service catalog.');
     }elseif($industry==='veterinary'){
         $vetServiceId=$bookingVerticalEngine->createVeterinaryService($context,['code'=>'GENERAL-VET','name'=>'General Veterinary Visit','duration_minutes'=>20,'required_skill_key'=>'veterinary.general']);
         $input['service_id']=$vetServiceId;
+        verticalAssert(count($bookingVerticalEngine->veterinaryServices($context))===1,'Veterinary service catalog must be product/branch scoped.');
     }elseif($industry==='event-venue'){
         $input['package_id']=$bookingVerticalEngine->createEventVenuePackage($context,['code'=>'BASIC-HALL','name'=>'Basic Hall Package','required_resource_types'=>['event-space']]);
+        verticalAssert(count($bookingVerticalEngine->eventVenuePackages($context))===1,'Event package catalog must be product/branch scoped.');
     }elseif($industry==='photography'){
         $input['package_id']=$bookingVerticalEngine->createPhotographyPackage($context,['code'=>'PORTRAIT-60','name'=>'Portrait','session_duration_minutes'=>60,'required_resource_types'=>['studio','staff']]);
         $input['package_name']='Portrait';
+        verticalAssert(count($bookingVerticalEngine->photographyPackages($context))===1,'Photography package catalog must be product/branch scoped.');
+        $invalidPackage=$input;$invalidPackage['code']='PHOTO-BAD-DURATION';$invalidPackage['session_duration_minutes']=30;
+        verticalExpect(InvalidArgumentException::class,static function()use($service,$context,$invalidPackage):void{$service->create($context,$invalidPackage);},'Photography session duration must come from its package catalog.');
     }
     if($industry==='hotel'){
         $invalid=$input;
@@ -269,6 +277,7 @@ $hotelContext=$contexts['hotel'];
 $hotelRoomResourceId=$resourceBookingEngine->createResource($hotelContext,['resource_type'=>'hotel-room','code'=>'101','name'=>'101','capacity_units'=>2]);
 $hotelRoomProfileId=$bookingVerticalEngine->registerHotelRoomProfile($hotelContext,$hotelRoomResourceId,['room_type'=>'standard','bed_configuration'=>'queen','floor_label'=>'1','amenities'=>['wifi','air-conditioning']]);
 verticalAssert($hotelRoomProfileId>0,'Hotel room must have an explicit room type profile.');
+verticalAssert((string)$bookingVerticalEngine->hotelRoomProfile($hotelContext,$hotelRoomResourceId)['room_type']==='standard','Hotel room profile must be readable in the same product/branch scope.');
 $bookingVerticalEngine->setHousekeeping($hotelContext,$hotelRoomResourceId,'clean','Initial room inspection');
 $hotelCustomerId=(new CustomerCRMService())->create($hotelContext,['display_name'=>'Hotel CRM Guest','phone'=>'09129990003']);
 $hotelBookingLinks=$bookingVerticalEngine->linkWorkflowBooking($hotelContext,$recordIds['hotel'],[
