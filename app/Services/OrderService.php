@@ -252,6 +252,18 @@ final class OrderService
             if((int)$order['discount']!==0)throw new \DomainException('سفارشی که تخفیف مالی دارد تا تعیین سیاست مالی قابل اصلاح نیست.');
             $menu=Database::one('SELECT id FROM menus WHERE id=? AND tenant_id=? AND saas_product_id=?',[(int)$order['menu_id'],$tenantId,$productId]);
             if(!$menu)throw new \DomainException('منوی سفارش دیگر متعلق به محصول انتخاب‌شده نیست.');
+            $existingLines=Database::all('SELECT product_id,name,unit_price,quantity,total FROM order_items WHERE order_id=? ORDER BY product_id,id FOR UPDATE',[$orderId]);
+            $existingMap=[];
+            foreach($existingLines as $existingLine)$existingMap[(int)$existingLine['product_id']]=(int)$existingLine['quantity'];
+            ksort($existingMap);$requestedMap=$wanted;ksort($requestedMap);
+            if($existingMap===$requestedMap){
+                $pdo->commit();
+                return ['ok'=>true,'idempotent_replay'=>true,'order'=>(new Order())->findForTenantProduct($orderId,$tenantId,$productId)??['id'=>$orderId]];
+            }
+            $beforeSnapshot=array_map(static fn(array $line):array=>[
+                'product_id'=>(int)$line['product_id'],'name'=>(string)$line['name'],
+                'unit_price'=>(int)$line['unit_price'],'quantity'=>(int)$line['quantity'],'total'=>(int)$line['total'],
+            ],$existingLines);
             $allowed=(int)Database::scalar(
                 'SELECT COUNT(DISTINCT p.id) FROM products p JOIN categories c ON c.id=p.category_id AND c.tenant_id=p.tenant_id
                  WHERE p.tenant_id=? AND c.menu_id=? AND c.is_active=1 AND p.id IN ('.implode(',',array_fill(0,count($wanted),'?')).')',
@@ -276,12 +288,19 @@ final class OrderService
                 'UPDATE orders SET subtotal=?,total=? WHERE id=? AND tenant_id=? AND saas_product_id=? AND branch_id=? AND status=\'pending\'',
                 [$subtotal,$subtotal,$orderId,$tenantId,$productId,$branchId]
             );
+            $afterSnapshot=array_map(static fn(array $line):array=>[
+                'product_id'=>$line['id'],'name'=>$line['name'],'unit_price'=>$line['unit'],
+                'quantity'=>$line['qty'],'total'=>$line['total'],
+            ],$lines);
             Database::run(
                 'INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',
-                [$tenantId,$actorUserId,'order.items.corrected','order',$orderId,json_encode(['product_id'=>$productId,'branch_id'=>$branchId,'line_count'=>count($lines),'subtotal'=>$subtotal],JSON_THROW_ON_ERROR)]
+                [$tenantId,$actorUserId,'order.items.corrected','order',$orderId,json_encode([
+                    'product_id'=>$productId,'branch_id'=>$branchId,
+                    'before'=>$beforeSnapshot,'after'=>$afterSnapshot,'subtotal'=>$subtotal,
+                ],JSON_THROW_ON_ERROR)]
             );
             $pdo->commit();
-            return ['ok'=>true,'order'=>(new Order())->findForTenantProduct($orderId,$tenantId,$productId)??['id'=>$orderId,'total'=>$subtotal]];
+            return ['ok'=>true,'idempotent_replay'=>false,'order'=>(new Order())->findForTenantProduct($orderId,$tenantId,$productId)??['id'=>$orderId,'total'=>$subtotal]];
         }catch(Throwable $error){
             if($pdo->inTransaction())$pdo->rollBack();
             if($error instanceof \DomainException)return ['ok'=>false,'error'=>$error->getMessage()];
