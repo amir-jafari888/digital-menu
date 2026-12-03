@@ -235,6 +235,12 @@ verticalAssert(($propertyParty['payload']['role']??'')==='owner','Property owner
 $lead=$domainEngine->create($realEstateContext,'real-estate','property-lead',['code'=>'LEAD-01','name'=>'Buyer Lead','phone'=>'09120000000','intent'=>'buy','budget_min'=>100000,'budget_max'=>500000,'source'=>'website']);
 $viewing=$domainEngine->create($realEstateContext,'real-estate','property-viewing',['code'=>'VIEW-01','scheduled_at'=>'2027-01-16 11:00:00','ends_at'=>'2027-01-16 12:00:00','lead_record_id'=>$lead['id'],'staff_profile_id'=>$realEstateStaff]);
 verticalAssert((int)$viewing['payload']['lead_record_id']===(int)$lead['id'],'Property viewing must bind to a real scoped lead.');
+$domainEngine->transition($realEstateContext,'real-estate','property-viewing',(int)$viewing['id'],'confirmed');
+$domainEngine->transition($realEstateContext,'real-estate','property-viewing',(int)$viewing['id'],'no_show');
+$viewingBookingStatus=(string)Database::scalar('SELECT status FROM bookings WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[(int)$viewing['payload']['booking_id'],$realEstateContext->tenantId,$realEstateContext->productId,$realEstateContext->branchId]);
+verticalAssert($viewingBookingStatus==='no_show','Property viewing no-show must synchronize its shared Resource Booking.');
+$contractRecord=$domainEngine->create($realEstateContext,'real-estate','property-contract-record',['code'=>'CONTRACT-REC-01','reference'=>'LEASE-REF-01','contract_type'=>'rent','starts_on'=>'2027-02-01','ends_on'=>'2028-01-31']);
+$domainEngine->transition($realEstateContext,'real-estate','property-contract-record',(int)$contractRecord['id'],'review_required');
 verticalExpect(DomainException::class,static function()use($domainEngine,$realEstateContext):void{$domainEngine->create($realEstateContext,'real-estate','property-viewing',['code'=>'VIEW-BAD','scheduled_at'=>'2027-01-16 11:00:00','ends_at'=>'2027-01-16 12:00:00','lead_record_id'=>999999,'staff_profile_id'=>1]);},'Property viewing must reject a lead outside the current scope.');
 
 $repairContext=$contexts['auto-repair'];
@@ -271,6 +277,9 @@ verticalAssert(($domainEngine->detail($cleaningContext,'cleaning','checklist-run
 $serviceCompanyContext=$contexts['service-company'];
 $catalog=$domainEngine->create($serviceCompanyContext,'service-company','service-catalog',['code'=>'SERVICE-CAT-01','name'=>'On-site inspection','duration_minutes'=>60,'price_minor'=>300000,'currency'=>'IRR']);
 $mission=$domainEngine->create($serviceCompanyContext,'service-company','service-mission',['code'=>'MISSION-01','reference'=>'MISSION-001','scheduled_at'=>'2027-01-17 09:00:00','ends_at'=>'2027-01-17 10:00:00','sla_due_at'=>'2027-01-17 12:00:00','team_staff_ids'=>[$serviceCompanyStaff],'service_catalog_id'=>$catalog['id'],'parent_record_id'=>$recordIds['service-company']]);
+$serviceEstimate=$domainEngine->create($serviceCompanyContext,'service-company','service-estimate',['code'=>'SERVICE-EST-01','reference'=>'SERVICE-EST-001','labor_minor'=>180000,'materials_minor'=>45000,'currency'=>'IRR','valid_until'=>'2027-01-25','parent_record_id'=>$recordIds['service-company']]);
+$domainEngine->transition($serviceCompanyContext,'service-company','service-estimate',(int)$serviceEstimate['id'],'submitted');
+$domainEngine->transition($serviceCompanyContext,'service-company','service-estimate',(int)$serviceEstimate['id'],'approved');
 verticalAssert((int)$mission['parent_record_id']===(int)$recordIds['service-company'],'Service mission must bind to a scoped service work order.');
 $domainEngine->transition($serviceCompanyContext,'service-company','service-mission',(int)$mission['id'],'scheduled');
 $domainEngine->transition($serviceCompanyContext,'service-company','service-mission',(int)$mission['id'],'assigned');
