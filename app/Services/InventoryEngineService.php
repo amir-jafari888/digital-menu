@@ -394,6 +394,7 @@ final class InventoryEngineService
         try{
             $reservation=Database::one('SELECT * FROM inventory_reservations WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? FOR UPDATE',[$id,$context->tenantId,$context->productId,$context->branchId]);
             if(!$reservation)throw new \DomainException('Reservation not found in current scope.');
+            if($reservation['status']===$status){$pdo->commit();return;}
             if($reservation['status']!== 'reserved')throw new \DomainException('Reservation has already been finalized.');
             $lines=Database::all('SELECT item_id,quantity FROM inventory_reservation_lines WHERE reservation_id=? ORDER BY item_id',[$id]);
             foreach($lines as $line){
