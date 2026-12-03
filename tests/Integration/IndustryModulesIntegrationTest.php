@@ -254,12 +254,14 @@ $tenantId = $tenantService->create($ownerId, 'Phase Three Salon', 'phase-three-s
 $tenantService->setStatus($tenantId, 'active', $ownerId);
 $context = TenantContext::resolve($ownerId, $tenantId, 0, $salonProductId);
 $planId = (new PlanService())->save(null, $salonProductId, 'phase-three-salon-plan', 'Phase Three Salon Plan', 'CI only', 1000, 10000);
-(new PlanService())->setEntitlements($planId, [
+$capabilityEntitlements=[];
+foreach(Database::all('SELECT DISTINCT ic.entitlement_key FROM product_modules pm JOIN module_capabilities mc ON mc.module_id=pm.module_id JOIN industry_capabilities ic ON ic.id=mc.capability_id WHERE pm.product_id=? AND pm.is_enabled=1 AND ic.entitlement_key IS NOT NULL',[$salonProductId]) as $capability){$capabilityEntitlements[(string)$capability['entitlement_key']]=true;}
+(new PlanService())->setEntitlements($planId, array_merge($capabilityEntitlements, [
     'salon.appointments.enabled' => true,
     'calendar.enabled' => false,
     'salon.appointments.capability' => false,
     'salon.reports.enabled' => false,
-]);
+]));
 (new PlanService())->setStatus($planId, 'published');
 $subscriptionService = new SubscriptionService();
 $subscriptionId = $subscriptionService->start($tenantId, $planId, 'monthly', $ownerId);
