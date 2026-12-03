@@ -40,7 +40,7 @@ final class Menu extends Model
     public function createForTenantProduct(int $tenantId,int $productId,string $name): int
     {
         $name=trim($name);
-        if($name===''||mb_strlen($name)>100)throw new \\InvalidArgumentException('Menu name must contain 1 to 100 characters.');
+        if($name===''||mb_strlen($name)>100)throw new \InvalidArgumentException('Menu name must contain 1 to 100 characters.');
         $pdo=Database::pdo();$pdo->beginTransaction();
         try {
             $product=Database::one(
@@ -48,11 +48,11 @@ final class Menu extends Model
                  WHERE p.id=? AND (p.industry_id=t.industry_id OR i.slug=\'other\') AND p.status<>\'disabled\' AND i.status<>\'disabled\' LIMIT 1 FOR UPDATE',
                 [$tenantId,$productId]
             );
-            if(!$product)throw new \\DomainException('Product is not available to this tenant.');
+            if(!$product)throw new \DomainException('Product is not available to this tenant.');
             $isDefault=(int)Database::scalar('SELECT COUNT(*) FROM menus WHERE tenant_id=? AND saas_product_id=?',[$tenantId,$productId])===0?1:0;
             $id=Database::insert('INSERT INTO menus(tenant_id,saas_product_id,name,is_default,is_published,qr_token) VALUES(?,?,?,?,1,?)',[$tenantId,$productId,$name,$isDefault,Security::randomToken(16)]);
             $pdo->commit();return $id;
-        } catch(\\Throwable $error) { if($pdo->inTransaction())$pdo->rollBack();throw $error; }
+        } catch(\Throwable $error) { if($pdo->inTransaction())$pdo->rollBack();throw $error; }
     }
 
     /** @return array<string,mixed>|null */
@@ -71,11 +71,11 @@ final class Menu extends Model
         $pdo=Database::pdo();$pdo->beginTransaction();
         try {
             $menu=Database::one('SELECT id FROM menus WHERE id=? AND tenant_id=? AND saas_product_id=? FOR UPDATE',[$menuId,$tenantId,$productId]);
-            if(!$menu)throw new \\DomainException('Menu is outside the selected product scope.');
+            if(!$menu)throw new \DomainException('Menu is outside the selected product scope.');
             Database::run('UPDATE menus SET is_default=0 WHERE tenant_id=? AND saas_product_id=?',[$tenantId,$productId]);
             Database::run('UPDATE menus SET is_default=1 WHERE id=? AND tenant_id=? AND saas_product_id=?',[$menuId,$tenantId,$productId]);
             $pdo->commit();
-        } catch(\\Throwable $error) { if($pdo->inTransaction())$pdo->rollBack();throw $error; }
+        } catch(\Throwable $error) { if($pdo->inTransaction())$pdo->rollBack();throw $error; }
     }
 
     /** @return array<string, mixed>|null */
