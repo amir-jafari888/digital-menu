@@ -86,8 +86,8 @@ final class PlanService
                 $moduleId=(int)$module['module_id'];
                 $requiredKeys=Database::all('SELECT feature_key FROM module_entitlements WHERE module_id=? AND is_required=1',[$moduleId]);
                 foreach($requiredKeys as $required) {
-                    if(!Database::scalar('SELECT plan_id FROM plan_entitlements WHERE plan_id=(SELECT id FROM plans WHERE id=?) AND feature_key=?',[$planId,(string)$required['feature_key']])) {
-                        throw new \\DomainException('Plan is missing required module entitlement: '.(string)$required['feature_key']);
+                    if(!Database::scalar('SELECT plan_id FROM plan_entitlements WHERE plan_id=? AND feature_key=?',[$planId,(string)$required['feature_key']])) {
+                        throw new \DomainException('Plan is missing required module entitlement: '.(string)$required['feature_key']);
                     }
                 }
                 $capabilityKeys=Database::all(
@@ -98,7 +98,7 @@ final class PlanService
                 );
                 foreach($capabilityKeys as $capability) {
                     if(!Database::scalar('SELECT plan_id FROM plan_entitlements WHERE plan_id=? AND feature_key=?',[$planId,(string)$capability['entitlement_key']])) {
-                        throw new \\DomainException('Plan is missing capability entitlement: '.(string)$capability['entitlement_key']);
+                        throw new \DomainException('Plan is missing capability entitlement: '.(string)$capability['entitlement_key']);
                     }
                 }
             }
