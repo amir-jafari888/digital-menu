@@ -135,11 +135,11 @@ final class EducationService
         $pdo->beginTransaction();
         try{
             $class=Database::one(
-                "SELECT id,capacity,status FROM education_classes
+                "SELECT id,capacity,status,booking_id FROM education_classes
                  WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? FOR UPDATE",
                 [$classId,$context->tenantId,$context->productId,$context->branchId]
             );
-            if(!$class||$class['status']!=='open')throw new \DomainException('Class is not open for enrollment.');
+            if(!$class||$class['status']!=='open'||(int)($class['booking_id']??0)<1)throw new \DomainException('Class must be open and linked to classroom/instructor Resources before enrollment.');
             $student=Database::one(
                 "SELECT id FROM education_students
                  WHERE id=? AND tenant_id=? AND product_id=? AND branch_id IN (0,?) AND status='active'",
