@@ -159,6 +159,34 @@ foreach(['apparel','pet-shop'] as $stockIndustry){
     $expectedStock=$stockIndustry==='apparel'?2.0:3.0;
     verticalAssert(abs((float)$updatedRecord['stock_qty']-$expectedStock)<0.001,'Vertical stock_qty projection must follow the shared inventory ledger.');
     verticalAssert((int)$service->linkInventoryItem($stockContext,$stockRecordId,$inventoryItemId)['inventory_item_id']===$inventoryItemId,'Repeating the same inventory link must be idempotent.');
+$commerceOrders=new \App\Services\IndustryCommerceOrderService();
+    $sale=$commerceOrders->createOrder($stockContext,'SALE-'.$stockIndustry,'sale-'.$stockIndustry.'-key-001',[['record_id'=>$stockRecordId,'quantity'=>'1.000']]);
+    $saleId=(int)$sale['order']['id'];
+    verticalAssert($saleId>0&&$sale['idempotent_replay']===false,'Apparel/pet-shop sale order must be created with a scoped inventory snapshot.');
+    $saleReplay=$commerceOrders->createOrder($stockContext,'SALE-'.$stockIndustry,'sale-'.$stockIndustry.'-key-001',[['record_id'=>$stockRecordId,'quantity'=>'1.000']]);
+    verticalAssert($saleReplay['idempotent_replay']===true,'Commerce order creation must be idempotent.');
+    $commerceOrders->transition($stockContext,$saleId,'confirmed');
+    $commerceOrders->transition($stockContext,$saleId,'fulfilled');
+    $afterSale=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$inventoryItemId]);
+    verticalAssert(abs($afterSale-($expectedStock-1.0))<0.001,'Fulfilling a commerce order must atomically post a sale movement.');
+    $firstReturn=$commerceOrders->returnItems($stockContext,$saleId,'RET-'.strtoupper($stockIndustry),'sale-return-'.$stockIndustry.'-key-01',[['order_line_id'=>(int)$sale['order']['lines'][0]['id'],'quantity'=>'0.500']]);
+    verticalAssert($firstReturn['idempotent_replay']===false&&$commerceOrders->detail($stockContext,$saleId)['status']==='partially_returned','Partial commerce returns must restore stock and retain a partial-return state.');
+    $returnBalance=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$inventoryItemId]);
+    $returnReplay=$commerceOrders->returnItems($stockContext,$saleId,'RET-'.strtoupper($stockIndustry),'sale-return-'.$stockIndustry.'-key-01',[['order_line_id'=>(int)$sale['order']['lines'][0]['id'],'quantity'=>'0.500']]);
+    verticalAssert($returnReplay['idempotent_replay']===true&&abs((float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$inventoryItemId])-$returnBalance)<0.001,'Commerce return replay must not add stock twice.');
+    $commerceOrders->returnItems($stockContext,$saleId,'RET2-'.strtoupper($stockIndustry),'sale-return-'.$stockIndustry.'-key-02',[['order_line_id'=>(int)$sale['order']['lines'][0]['id'],'quantity'=>'0.500']]);
+    verticalAssert($commerceOrders->detail($stockContext,$saleId)['status']==='returned'&&abs((float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$inventoryItemId])-$expectedStock)<0.001,'Full return must restore the original inventory balance.');
+    verticalExpect(DomainException::class,static function()use($commerceOrders,$stockContext,$saleId,$sale):void{
+        $commerceOrders->returnItems($stockContext,$saleId,'RET3-OVER','sale-return-over-'.$saleId,[['order_line_id'=>(int)$sale['order']['lines'][0]['id'],'quantity'=>'0.001']]);
+    },'Commerce returns must never exceed the originally fulfilled quantity.');
+    $oversell=$commerceOrders->createOrder($stockContext,'OVERSELL-'.$stockIndustry,'oversell-'.$stockIndustry.'-key-001',[['record_id'=>$stockRecordId,'quantity'=>'99.000']]);
+    $oversellId=(int)$oversell['order']['id'];
+    $commerceOrders->transition($stockContext,$oversellId,'confirmed');
+    verticalExpect(DomainException::class,static function()use($commerceOrders,$stockContext,$oversellId):void{
+        $commerceOrders->transition($stockContext,$oversellId,'fulfilled');
+    },'Commerce fulfillment must reject insufficient unreserved inventory.');
+    verticalAssert($commerceOrders->detail($stockContext,$oversellId)['status']==='confirmed'&&abs((float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$inventoryItemId])-$expectedStock)<0.001,'Failed fulfillment must roll back the order state and stock ledger.');
+    verticalAssert(($commerceOrders->detail($stockContext,$saleId)['lines'][0]['unit_price_snapshot']??null)===12500,'Commerce order lines must preserve the catalog price snapshot without inventing payment state.');
 $priceField='unit_price';
 $service->update($stockContext,$stockRecordId,[$priceField=>'12500']);
 verticalAssert((int)$service->detail($stockContext,$stockRecordId)[$priceField]===12500,'Linked apparel/pet-shop records must support scoped catalog detail and safe price updates.');
