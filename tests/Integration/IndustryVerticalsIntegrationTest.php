@@ -320,7 +320,7 @@ verticalExpect(DomainException::class,static function()use($service,$dispatchCon
         'starts_at'=>'2027-01-15 10:30:00','ends_at'=>'2027-01-15 11:30:00',
     ]);
 },'Shared staff resource must not be double-booked across branches.');
-verticalAssert((int)Database::scalar('SELECT COUNT(*) FROM staff_assignments WHERE tenant_id=? AND product_id=? AND staff_id=? AND status=\\'assigned\\'',[$contexts['service-company']->tenantId,$contexts['service-company']->productId,$crossBranchStaffId])===1,'Cross-branch dispatch must preserve one active assignment after a conflicting request.');
+verticalAssert((int)Database::scalar("SELECT COUNT(*) FROM staff_assignments WHERE tenant_id=? AND product_id=? AND staff_id=? AND status='assigned'",[$contexts['service-company']->tenantId,$contexts['service-company']->productId,$crossBranchStaffId])===1,'Cross-branch dispatch must preserve one active assignment after a conflicting request.');
 
 
 // A venue inquiry/quote does not reserve a space; the reservation transition does.
