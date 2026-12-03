@@ -199,7 +199,7 @@ final class Phase45DomainService
                 $membershipId=(int)$payload['membership_id'];
                 $duplicate=Database::scalar("SELECT id FROM industry_domain_records WHERE tenant_id=? AND product_id=? AND branch_id=? AND industry_slug='gym' AND record_kind='gym-class-enrollment' AND parent_record_id=? AND JSON_UNQUOTE(JSON_EXTRACT(payload_json,'$.membership_id'))=? AND status IN ('enrolled','attended') LIMIT 1",[$context->tenantId,$context->productId,$context->branchId,$parentId,(string)$membershipId]);
                 if($duplicate)throw new \DomainException('This member is already enrolled in the selected class session.');
-                if(!Database::scalar('SELECT id FROM gym_memberships WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status=?',[$membershipId,$context->tenantId,$context->productId,$context->branchId,'active']))throw new \DomainException('Active membership not found in the current scope.');
+                if(!Database::scalar('SELECT id FROM gym_memberships WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status=? AND starts_at<=CURRENT_DATE AND ends_at>=CURRENT_DATE',[$membershipId,$context->tenantId,$context->productId,$context->branchId,'active']))throw new \DomainException('Active membership not found for today in the current scope.');
                 Database::run('UPDATE industry_domain_records SET reserved_count=reserved_count+1,version=version+1 WHERE id=? AND reserved_count<capacity',[$parentId]);
             }
             if($kind==='wash-bay-assignment'){
