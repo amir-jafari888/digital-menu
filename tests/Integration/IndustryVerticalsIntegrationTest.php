@@ -542,6 +542,17 @@ $service->transition($contexts['photography'],$recordIds['photography'],'editing
 $service->transition($contexts['photography'],$recordIds['photography'],'review');
 $service->transition($contexts['photography'],$recordIds['photography'],'delivered');
 verticalAssert(($service->operationalLinks($contexts['photography'],$recordIds['photography'])['booking_status']??'')==='completed','Delivered photography projects must complete their shared booking.');
+$photoArchiveInput=$products['photography']['input'];
+$photoArchiveInput['code']='PHOTO-ARCHIVE-ACTIVE';
+$photoArchiveInput['package_id']=(int)Database::scalar('SELECT package_id FROM photography_projects WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=0',[$recordIds['photography'],$photoContext->tenantId,$photoContext->productId]);
+$photoArchiveInput['package_name']='Portrait';
+$photoArchiveInput['session_at']='2027-01-16 12:00:00';
+$photoArchiveId=$service->create($photoContext,$photoArchiveInput);
+$photoArchiveCustomerId=$verticalCrm->create($photoContext,['display_name'=>'Photography Archive Customer','phone'=>'09129990015']);
+$photoArchiveBooking=$bookingVerticalEngine->linkWorkflowBooking($photoContext,$photoArchiveId,['customer_id'=>$photoArchiveCustomerId,'code'=>'PHOTO-ARCHIVE-BOOK','title'=>'Portrait session to archive','starts_at'=>'2027-01-16 12:00:00','ends_at'=>'2027-01-16 13:00:00','idempotency_key'=>'photo-archive-book-01','resources'=>[['resource_id'=>$photoStudioResource,'capacity_units'=>1],['resource_id'=>$photoStaffResource,'capacity_units'=>1]]]);
+$service->transition($photoContext,$photoArchiveId,'booked');
+$service->transition($photoContext,$photoArchiveId,'archived');
+verticalAssert((string)Database::scalar('SELECT status FROM bookings WHERE id=? AND tenant_id=? AND product_id=?',[(int)$photoArchiveBooking['booking_id'],$photoContext->tenantId,$photoContext->productId])==='canceled','Archiving an active photography project must cancel and release its shared Resource booking.');
 $service->transition($contexts['service-company'],$recordIds['service-company'],'assigned');
 $service->transition($contexts['service-company'],$recordIds['service-company'],'in_progress');
 $service->transition($contexts['service-company'],$recordIds['service-company'],'completed');
