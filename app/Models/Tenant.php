@@ -10,9 +10,24 @@ final class Tenant extends Model
 {
     protected string $table = 'tenants';
     protected array $fillable = [
-        'name', 'slug', 'category', 'description', 'phone', 'address',
+        'name', 'slug', 'category', 'industry_id', 'description', 'phone', 'address',
         'logo', 'cover', 'status', 'plan_id', 'trial_ends_at',
     ];
+
+    /** Resolve the tenant's industry from its explicit legacy category when omitted. */
+    public function create(array $data): int
+    {
+        if (!isset($data['industry_id'])) {
+            $category = (string) ($data['category'] ?? 'cafe');
+            $industrySlug = $category === 'dessert' ? 'bakery' : $category;
+            $industryId = Database::scalar('SELECT id FROM industries WHERE slug = ? LIMIT 1', [$industrySlug]);
+            if ($industryId === null) {
+                throw new \\RuntimeException('The tenant industry is not registered.');
+            }
+            $data['industry_id'] = (int) $industryId;
+        }
+        return parent::create($data);
+    }
 
     /** @return array<string, mixed>|null */
     public function findBySlug(string $slug): ?array
