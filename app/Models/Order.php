@@ -10,7 +10,7 @@ final class Order extends Model
 {
     protected string $table = 'orders';
     protected array $fillable = [
-        'tenant_id', 'saas_product_id', 'menu_id', 'table_id', 'customer_id', 'code', 'type',
+        'tenant_id', 'saas_product_id', 'idempotency_key', 'request_hash', 'menu_id', 'table_id', 'customer_id', 'code', 'type',
         'status', 'subtotal', 'discount', 'total', 'points_earned', 'note',
         'placed_at', 'completed_at',
     ];
