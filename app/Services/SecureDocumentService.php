@@ -42,6 +42,7 @@ final class SecureDocumentService
         $hash=hash_file('sha256',$path);if($hash===false){@unlink($path);throw new \RuntimeException('Document integrity hash could not be calculated.');}
         $pdo=Database::pdo();$pdo->beginTransaction();
         try{
+            (new QuotaService())->assertCanCreate($context,'documents');
             Database::one('SELECT id FROM tenants WHERE id=? FOR UPDATE',[$context->tenantId]);
             $previous=Database::one('SELECT id,version_number FROM secure_documents WHERE tenant_id=? AND product_id=? AND branch_id=? AND subject_type=? AND subject_id=? ORDER BY version_number DESC LIMIT 1 FOR UPDATE',[$context->tenantId,$context->productId,$context->branchId,$subjectType,$subjectId]);
             $version=$previous?(int)$previous['version_number']+1:1;
