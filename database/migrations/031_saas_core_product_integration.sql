@@ -24,14 +24,14 @@ INSERT IGNORE INTO features(feature_key,name,value_type,description) VALUES
 
 -- A capability must not claim availability when it has no published provider.
 -- Product and module states are intentionally left untouched in development.
-UPDATE industry_capabilities ic
-SET ic.delivery_status='planned'
-WHERE ic.delivery_status='available'
+UPDATE industry_capabilities
+SET delivery_status='planned'
+WHERE delivery_status='available'
   AND NOT EXISTS (
       SELECT 1
       FROM module_capabilities mc
       JOIN modules m ON m.id=mc.module_id
-      WHERE mc.capability_id=ic.id
+      WHERE mc.capability_id=industry_capabilities.id
         AND mc.capability_mode IN ('provides','extends')
         AND m.status='published'
   );
