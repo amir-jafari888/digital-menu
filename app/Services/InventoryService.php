@@ -67,13 +67,15 @@ final class InventoryService
                 }
             }
     
-            return Database::insert(
+            $itemId=Database::insert(
                 'INSERT INTO inventory_items
                     (tenant_id,product_id,branch_id,warehouse_id,sku,name,unit,reorder_level,unit_cost,created_by)
                  VALUES(?,?,?,?,?,?,?,?,?,?)',
                 [$context->tenantId,$context->productId,$context->branchId,(int)$warehouseId,$sku,$name,$unit,$reorder,$cost,$context->userId]
             );
-        } catch (\\Throwable $error) {
+            $pdo->commit();
+            return $itemId;
+        } catch (\Throwable $error) {
             if($pdo->inTransaction())$pdo->rollBack();
             throw $error;
         }
