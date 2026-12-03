@@ -913,7 +913,7 @@ $otherCat=Database::insert('INSERT INTO categories(tenant_id,menu_id,name,is_act
 $otherItem=Database::insert('INSERT INTO products(tenant_id,category_id,name,price,is_available) VALUES(?,?,?,?,1)',[$tenantIds['restaurant'],$otherCat,'Menu-owned cake',300]);
 $cross=OrderService::place($tenantIds['restaurant'],['items'=>[['id'=>$otherItem,'qty'=>1]]],$menuId);
 phase4Assert(($cross['ok']??true)===false,'Product-owned menu must reject another menu items.');
-$menuModel=new \\App\\Models\\Menu();
+$menuModel=new \App\Models\Menu();
 $adminMenuId=$menuModel->createForTenantProduct($tenantIds['restaurant'],$productIds['restaurant'],'Admin product menu');
 phase4Assert($menuModel->findForTenantProduct($adminMenuId,$tenantIds['restaurant'],$productIds['restaurant'])!==null,'Admin-created menus must retain explicit SaaS product ownership.');
 $ownedMenus=$menuModel->forTenantProduct($tenantIds['restaurant'],$productIds['restaurant']);
