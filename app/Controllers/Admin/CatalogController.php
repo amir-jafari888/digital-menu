@@ -21,6 +21,7 @@ final class CatalogController extends BaseAdminController
     public static function products(): void
     {
         $tenantId = (int) self::tenantId();
+        $productId = self::productId();
 
         $filters = [
             'search'      => Request::query('q'),
@@ -28,12 +29,12 @@ final class CatalogController extends BaseAdminController
             'available'   => Request::query('available', '') === '' ? null : Request::query('available') === '1',
         ];
 
-        $products = (new Product())->forTenant($tenantId, $filters, 200);
-        $total    = (new Product())->countForTenant($tenantId, $filters);
+        $products = (new Product())->forTenantProduct($tenantId, $productId, $filters, 200);
+        $total    = (new Product())->countForTenantProduct($tenantId, $productId, $filters);
 
         self::render('products/index', [
             'products'   => $products,
-            'categories' => (new Category())->forTenant($tenantId),
+            'categories' => (new Category())->forTenantProduct($tenantId, $productId),
             'filters'    => $filters,
             'total'      => $total,
             'baseUrl'    => admin_url('products'),
@@ -43,6 +44,7 @@ final class CatalogController extends BaseAdminController
     public static function productCreate(): void
     {
         $tenantId = (int) self::tenantId();
+        $productId = self::productId();
         $categories = (new Category())->forTenant($tenantId);
 
         if ($categories === []) {
@@ -61,7 +63,8 @@ final class CatalogController extends BaseAdminController
     public static function productStore(): void
     {
         $tenantId = (int) self::tenantId();
-        $payload  = self::productPayload($tenantId);
+        $productId = self::productId();
+        $payload  = self::productPayload($tenantId, $productId);
 
         if (!$payload['ok']) {
             self::render('products/form', [
@@ -89,7 +92,8 @@ final class CatalogController extends BaseAdminController
     public static function productEdit(array $params): void
     {
         $tenantId = (int) self::tenantId();
-        $product  = (new Product())->findForTenant((int) $params['id'], $tenantId);
+        $productId = self::productId();
+        $product  = (new Product())->findForTenantProduct((int) $params['id'], $tenantId, $productId);
 
         if ($product === null) {
             self::flashError('محصول پیدا نشد.');
@@ -107,6 +111,7 @@ final class CatalogController extends BaseAdminController
     public static function productUpdate(array $params): void
     {
         $tenantId = (int) self::tenantId();
+        $productId = self::productId();
         $product  = (new Product())->findForTenant((int) $params['id'], $tenantId);
 
         if ($product === null) {
@@ -114,7 +119,7 @@ final class CatalogController extends BaseAdminController
             self::back(admin_url('products'));
         }
 
-        $payload = self::productPayload($tenantId);
+        $payload = self::productPayload($tenantId, $productId);
 
         if (!$payload['ok']) {
             self::render('products/form', [
@@ -145,6 +150,7 @@ final class CatalogController extends BaseAdminController
     public static function productToggle(array $params): void
     {
         $tenantId = (int) self::tenantId();
+        $productId = self::productId();
         $product  = (new Product())->findForTenant((int) $params['id'], $tenantId);
 
         if ($product === null) {
@@ -163,6 +169,7 @@ final class CatalogController extends BaseAdminController
     public static function productDelete(array $params): void
     {
         $tenantId = (int) self::tenantId();
+        $productId = self::productId();
         $product  = (new Product())->findForTenant((int) $params['id'], $tenantId);
 
         if ($product === null) {
@@ -186,16 +193,18 @@ final class CatalogController extends BaseAdminController
     public static function categories(): void
     {
         $tenantId = (int) self::tenantId();
+        $productId = self::productId();
 
         self::render('categories/index', [
             'categories' => (new Category())->forTenant($tenantId),
-            'menus'      => (new Menu())->forTenant($tenantId),
+            'menus'      => (new Menu())->forTenantProduct($tenantId, $productId),
         ], 'دسته‌بندی‌ها', 'categories');
     }
 
     public static function categoryStore(): void
     {
         $tenantId = (int) self::tenantId();
+        $productId = self::productId();
         $validated = Validator::validate(Request::all(), [
             'name'        => 'required|string|max:100',
             'description' => 'nullable|string|max:255',
@@ -214,7 +223,7 @@ final class CatalogController extends BaseAdminController
         }
 
         $menuId = (int) $validated['data']['menu_id'];
-        if (!(new Menu())->belongsToTenant($menuId, $tenantId)) {
+        if (!(new Menu())->belongsToTenantProduct($menuId, $tenantId, $productId)) {
             self::flashError('منوی انتخابی معتبر نیست.');
             self::back(admin_url('categories'));
         }
@@ -236,7 +245,8 @@ final class CatalogController extends BaseAdminController
     public static function categoryUpdate(array $params): void
     {
         $tenantId = (int) self::tenantId();
-        $category = (new Category())->findForTenant((int) $params['id'], $tenantId);
+        $productId = self::productId();
+        $category = (new Category())->findForTenantProduct((int) $params['id'], $tenantId, $productId);
 
         if ($category === null) {
             self::flashError('دسته‌بندی پیدا نشد.');
@@ -273,6 +283,7 @@ final class CatalogController extends BaseAdminController
     public static function categoryDelete(array $params): void
     {
         $tenantId = (int) self::tenantId();
+        $productId = self::productId();
         $category = (new Category())->findForTenant((int) $params['id'], $tenantId);
 
         if ($category === null) {
@@ -290,6 +301,7 @@ final class CatalogController extends BaseAdminController
     public static function menus(): void
     {
         $tenantId = (int) self::tenantId();
+        $productId = self::productId();
 
         self::render('menus/index', [
             'menus'  => (new Menu())->forTenant($tenantId),
@@ -301,6 +313,7 @@ final class CatalogController extends BaseAdminController
     public static function menuStore(): void
     {
         $tenantId = (int) self::tenantId();
+        $productId = self::productId();
         $name = mb_substr(trim(Request::string('name')), 0, 100);
 
         if ($name === '') {
@@ -309,8 +322,7 @@ final class CatalogController extends BaseAdminController
         }
 
         $menus = new Menu();
-        $isDefault = $menus->forTenant($tenantId) === [];
-        $id = $menus->createForTenant($tenantId, $name, $isDefault);
+        $id = $menus->createForTenantProduct($tenantId, $productId, $name);
 
         self::audit('menu.created', 'menu', $id, ['name' => $name]);
         self::flashOk('منو ساخته شد. آدرس QR آن در جدول منوها آمده است.');
@@ -320,6 +332,7 @@ final class CatalogController extends BaseAdminController
     public static function menuDefault(array $params): void
     {
         $tenantId = (int) self::tenantId();
+        $productId = self::productId();
         $menus = new Menu();
 
         if (!$menus->belongsToTenant((int) $params['id'], $tenantId)) {
@@ -327,7 +340,7 @@ final class CatalogController extends BaseAdminController
             self::back(admin_url('menus'));
         }
 
-        $menus->makeDefault($tenantId, (int) $params['id']);
+        $menus->makeDefaultForProduct($tenantId, $productId, (int) $params['id']);
         self::audit('menu.default', 'menu', (int) $params['id']);
         self::flashOk('منوی پیش‌فرض تغییر کرد.');
         self::back(admin_url('menus'));
@@ -336,9 +349,10 @@ final class CatalogController extends BaseAdminController
     public static function menuPublish(array $params): void
     {
         $tenantId = (int) self::tenantId();
-        $menu = (new Menu())->find((int) $params['id']);
+        $productId = self::productId();
+        $menu = (new Menu())->findForTenantProduct((int) $params['id'], $tenantId, $productId);
 
-        if ($menu === null || (int) $menu['tenant_id'] !== $tenantId) {
+        if ($menu === null) {
             self::flashError('منو پیدا نشد.');
             self::back(admin_url('menus'));
         }
@@ -408,7 +422,7 @@ final class CatalogController extends BaseAdminController
     /**
      * @return array{ok:bool, data?:array<string,mixed>, errors?:array<string,string>, old?:array<string,mixed>}
      */
-    private static function productPayload(int $tenantId): array
+    private static function productPayload(int $tenantId,int $productId): array
     {
         $validated = Validator::validate(Request::all(), [
             'name'             => 'required|string|max:160',
@@ -437,7 +451,7 @@ final class CatalogController extends BaseAdminController
         $data = $validated['data'];
         $categoryId = (int) $data['category_id'];
 
-        if (!(new Category())->belongsToTenant($categoryId, $tenantId)) {
+        if (!(new Category())->belongsToTenantProduct($categoryId, $tenantId, $productId)) {
             return ['ok' => false, 'errors' => ['category_id' => 'دسته‌بندی انتخابی مال این کسب‌وکار نیست.'], 'old' => Request::all()];
         }
 
