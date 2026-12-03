@@ -70,7 +70,7 @@ jobs:
           coverage: none
       - name: Import legacy baseline
         run: |
-          git fetch origin main --depth=1
+          git fetch origin 64d7401cfefca9eb9c775b48377c2fcae052512f --depth=1
           git show FETCH_HEAD:database.sql > /tmp/legacy-database.sql
           DB_CONTAINER="$(docker ps --filter "ancestor=${{ matrix.database }}" -q | head -n1)"
           test -n "$DB_CONTAINER"
@@ -90,7 +90,8 @@ jobs:
         run: |
           DB_CONTAINER="$(docker ps --filter "ancestor=${{ matrix.database }}" -q | head -n1)"
           query() { docker exec "$DB_CONTAINER" mysql -uroot -proot -N -e "$1" digital_menu; }
-          test "$(query "SELECT COUNT(*) FROM schema_migrations")" -eq 31
+          expected_migrations="$(find database/migrations -maxdepth 1 -type f -name '*.sql' | wc -l | tr -d ' ')"
+          test "$(query "SELECT COUNT(*) FROM schema_migrations")" -eq "$expected_migrations"
           test "$(query "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='travel_bookings' AND column_name IN ('departure_id','booking_id','idempotency_key','request_hash')")" -eq 4
           test "$(query "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='education_classes' AND column_name IN ('classroom_resource_id','instructor_resource_id','booking_id')")" -eq 3
           test "$(query "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='salon_staff' AND column_name='staff_profile_id'")" -eq 1
@@ -200,7 +201,8 @@ jobs:
           docker exec "$DB_CONTAINER" mysql -uroot -proot -e "ALTER TABLE orders DROP COLUMN saas_product_id" digital_menu
           docker exec "$DB_CONTAINER" mysql -uroot -proot -e "DROP TABLE IF EXISTS laundry_order_items; DROP TABLE IF EXISTS industry_commerce_return_lines; DROP TABLE IF EXISTS industry_commerce_returns; DROP TABLE IF EXISTS industry_commerce_order_lines; DROP TABLE IF EXISTS industry_commerce_orders; DROP TABLE IF EXISTS industry_material_consumption_lines; DROP TABLE IF EXISTS industry_material_consumptions; DROP TABLE IF EXISTS industry_material_recipe_lines; DROP TABLE IF EXISTS industry_material_recipe_headers; DROP TABLE IF EXISTS inventory_return_lines; DROP TABLE IF EXISTS inventory_returns" digital_menu
           php bin/migrate.php --apply
-          test "$(docker exec "$DB_CONTAINER" mysql -uroot -proot -N -e "SELECT COUNT(*) FROM schema_migrations" digital_menu)" -eq 31
+          expected_migrations="$(find database/migrations -maxdepth 1 -type f -name '*.sql' | wc -l | tr -d ' ')"
+          test "$(docker exec "$DB_CONTAINER" mysql -uroot -proot -N -e "SELECT COUNT(*) FROM schema_migrations" digital_menu)" -eq "$expected_migrations"
       - name: Run SaaS Core integration
         env:
           DB_HOST: 127.0.0.1

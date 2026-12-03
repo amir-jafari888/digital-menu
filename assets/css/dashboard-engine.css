@@ -1,0 +1,41 @@
+/* Dashboard Engine tokens are injected from validated server-side theme data. */
+.dashboard-engine {
+    --dashboard-sidebar-width: 264px;
+    min-width: 0;
+    color: var(--dashboard-on-surface, var(--md-sys-color-on-surface));
+    background: var(--dashboard-surface, var(--md-sys-color-background));
+}
+.dashboard-engine[data-sidebar="left"] { direction: ltr; }
+.dashboard-engine[data-sidebar="left"] .dashboard-engine__content { direction: rtl; }
+.dashboard-engine[data-content-width="normal"] .dashboard-engine__content { max-width: 1080px; }
+.dashboard-engine[data-content-width="wide"] .dashboard-engine__content { max-width: 1440px; }
+.dashboard-engine[data-content-width="full"] .dashboard-engine__content { max-width: none; }
+.dashboard-engine__content { width: 100%; margin-inline: auto; min-width: 0; }
+.dashboard-engine__grid {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 16px;
+}
+.dashboard-engine__widget { grid-column: span 6; min-width: 0; }
+.dashboard-engine__widget--full { grid-column: 1 / -1; }
+.dashboard-engine__state {
+    min-height: 120px;
+    display: grid;
+    place-items: center;
+    padding: 20px;
+    color: var(--md-sys-color-on-surface-variant);
+    text-align: center;
+}
+.dashboard-engine__state[hidden] { display: none; }
+@media (max-width: 760px) {
+    .dashboard-engine__grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+    .dashboard-engine__widget,
+    .dashboard-engine__widget--full { grid-column: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .dashboard-engine *, .dashboard-engine *::before, .dashboard-engine *::after {
+        scroll-behavior: auto !important;
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+    }
+}

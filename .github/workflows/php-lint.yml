@@ -6,12 +6,14 @@ on:
       - main
       - "phase-0/**"
       - "phase-1/**"
+      - "phase-2/**"
       - "phase-3/**"
       - "phase-4/**"
   pull_request:
     branches:
       - main
       - "phase-1/**"
+      - "phase-2/**"
       - "phase-3/**"
       - "phase-4/**"
   workflow_dispatch:
@@ -44,6 +46,10 @@ jobs:
           done
       - name: Run SaaS Core smoke tests
         run: php tests/Unit/SaaSCorePolicyTest.php
+      - name: Run Dashboard Engine unit tests
+        run: php tests/Unit/DashboardEngineTest.php
+      - name: Check Dashboard Engine JavaScript syntax
+        run: node --check assets/js/dashboard-engine.js
 
   migration-integration:
     name: Platform and industry migrations (${{ matrix.database }})
@@ -80,7 +86,7 @@ jobs:
           coverage: none
       - name: Load legacy baseline schema from main
         run: |
-          git fetch origin main --depth=1
+          git fetch origin 64d7401cfefca9eb9c775b48377c2fcae052512f --depth=1
           git show FETCH_HEAD:database.sql > /tmp/legacy-database.sql
       - name: Import legacy fixture into disposable database
         run: |
