@@ -51,7 +51,7 @@ Restaurant and cafe additionally have the existing recommended `inventory-ledger
 ## 4.6.2 — Capability and Entitlement
 
 - Module manifests continue to declare module entitlements and capabilities.
-- `industry_capabilities.entitlement_key` remains the capability-level commercial gate.
+- Every registered industry capability now has its own boolean `capability.<industry>.<capability-key>.enabled` feature and `industry_capabilities.entitlement_key` reference. Plan values remain unset until commercial packaging is approved.
 - `module_entitlements` remains the required module activation gate.
 - Feature types are boolean, integer or JSON. A feature type cannot be changed after a plan or subscription snapshot has used it.
 - JSON entitlement values are validated as object-shaped arrays.
