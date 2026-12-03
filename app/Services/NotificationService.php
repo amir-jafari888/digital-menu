@@ -38,7 +38,7 @@ final class NotificationService
             if((int)$existing['customer_id']!==$customerId||(int)$existing['template_id']!==(int)$template['id']||$existing['payload_json']!==$json)throw new \DomainException('Notification idempotency key was reused with a different payload.');
             return (int)$existing['id'];
         }
-        return Database::insert('INSERT INTO notification_outbox(tenant_id,product_id,branch_id,customer_id,template_id,channel,purpose,payload_json,rendered_subject,rendered_body,idempotency_key,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,$customerId,(int)$template['id'],$channel,$purpose,$json,$subject,$body,$idempotencyKey,$context->userId]);
+        return (new QuotaService())->run($context,'notifications_monthly',static fn(): int => Database::insert('INSERT INTO notification_outbox(tenant_id,product_id,branch_id,customer_id,template_id,channel,purpose,payload_json,rendered_subject,rendered_body,idempotency_key,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,$customerId,(int)$template['id'],$channel,$purpose,$json,$subject,$body,$idempotencyKey,$context->userId]));
     }
 
     /** Claims one message atomically. A transport adapter must deliver it and then call markSent/markFailed. */
