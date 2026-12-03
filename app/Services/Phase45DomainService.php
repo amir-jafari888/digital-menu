@@ -95,11 +95,14 @@ final class Phase45DomainService
         if(in_array($kind,['property-party','property-lead','property-viewing','property-contract-record','vehicle','repair-diagnostic','repair-estimate','gym-class','gym-class-session','gym-class-enrollment','wash-service','wash-bay','wash-bay-assignment','checklist-template','checklist-run','service-catalog','service-estimate','service-mission'],true)===false)throw new \DomainException('Unsupported domain record kind.');
         $pdo=Database::pdo();$pdo->beginTransaction();
         try{
-            if($parentId!==null)$this->lockParent($context,$industry,$parentId);
+            if($parentId!==null&&in_array($kind,['gym-class-session','gym-class-enrollment'],true))$this->lockParent($context,$industry,$parentId);
             if(in_array($kind,['gym-class','gym-class-session'],true)){
                 if(isset($payload['instructor_staff_id']))$this->assertScopedReference($context,'staff_profiles',(int)$payload['instructor_staff_id']);
                 if(isset($payload['room_resource_id']))$this->assertScopedReference($context,'resources',(int)$payload['room_resource_id']);
             }
+            if($kind==='repair-diagnostic'&&$parentId!==null&&!Database::scalar('SELECT id FROM auto_repair_work_orders WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$parentId,$context->tenantId,$context->productId,$context->branchId]))throw new \\DomainException('Repair diagnostic work order was not found in the current scope.');
+            if($kind==='checklist-run'&&$parentId!==null&&!Database::scalar('SELECT id FROM cleaning_requests WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$parentId,$context->tenantId,$context->productId,$context->branchId]))throw new \\DomainException('Checklist run cleaning request was not found in the current scope.');
+            if($kind==='service-mission'&&$parentId!==null&&!Database::scalar('SELECT id FROM service_work_orders WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$parentId,$context->tenantId,$context->productId,$context->branchId]))throw new \\DomainException('Service mission work order was not found in the current scope.');
             if($kind==='property-party'&&$parentId!==null){
                 if(!Database::scalar('SELECT id FROM real_estate_listings WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$parentId,$context->tenantId,$context->productId,$context->branchId]))throw new \\DomainException('Property party must reference a listing in the current scope.');
             }
