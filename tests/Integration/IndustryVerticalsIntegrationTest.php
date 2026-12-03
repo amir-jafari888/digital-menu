@@ -295,6 +295,34 @@ $service->transition($contexts['service-company'],$recordIds['service-company'],
 $service->transition($contexts['service-company'],$recordIds['service-company'],'completed');
 verticalAssert(($service->operationalLinks($contexts['service-company'],$recordIds['service-company'])['booking_status']??'')==='completed','Completed field service work must complete its shared booking.');
 
+// A tenant-wide contractor can be dispatched to one branch; an overlapping second-branch assignment must be rejected.
+$workforceEngine=new StaffWorkforceService();
+$crossBranchStaffId=$workforceEngine->createProfile($contexts['service-company'],[
+    'display_name'=>'Cross-branch field technician','job_title'=>'Field technician','employment_type'=>'contractor',
+]);
+$workforceEngine->addShift($contexts['service-company'],$crossBranchStaffId,5,'09:00','17:00');
+$dispatchBranchOne=(new BranchService())->create($contexts['service-company']->tenantId,'Dispatch Branch One','dispatch-branch-one');
+$dispatchBranchTwo=(new BranchService())->create($contexts['service-company']->tenantId,'Dispatch Branch Two','dispatch-branch-two');
+$dispatchContextOne=TenantContext::resolve($ownerId,$contexts['service-company']->tenantId,$dispatchBranchOne,$contexts['service-company']->productId);
+$dispatchContextTwo=TenantContext::resolve($ownerId,$contexts['service-company']->tenantId,$dispatchBranchTwo,$contexts['service-company']->productId);
+$dispatchRecordOne=$service->create($dispatchContextOne,['customer_name'=>'Branch One Customer','service_type'=>'Installation','service_location'=>'Branch One']);
+$dispatchRecordTwo=$service->create($dispatchContextTwo,['customer_name'=>'Branch Two Customer','service_type'=>'Installation','service_location'=>'Branch Two']);
+$dispatchCustomerOne=$verticalCrm->create($dispatchContextOne,['display_name'=>'Branch One CRM Customer','phone'=>'09129990021']);
+$dispatchCustomerTwo=$verticalCrm->create($dispatchContextTwo,['display_name'=>'Branch Two CRM Customer','phone'=>'09129990022']);
+$dispatchLinks=$service->linkOperationalReferences($dispatchContextOne,$dispatchRecordOne,[
+    'customer_id'=>$dispatchCustomerOne,'staff_id'=>$crossBranchStaffId,
+    'starts_at'=>'2027-01-15 10:00:00','ends_at'=>'2027-01-15 12:00:00',
+]);
+verticalAssert((int)($dispatchLinks['staff_assignment_id']??0)>0&&($dispatchLinks['booking_status']??'')==='confirmed','Tenant-wide workforce profile must be dispatchable to a permitted child branch.');
+verticalExpect(DomainException::class,static function()use($service,$dispatchContextTwo,$dispatchRecordTwo,$dispatchCustomerTwo,$crossBranchStaffId):void{
+    $service->linkOperationalReferences($dispatchContextTwo,$dispatchRecordTwo,[
+        'customer_id'=>$dispatchCustomerTwo,'staff_id'=>$crossBranchStaffId,
+        'starts_at'=>'2027-01-15 10:30:00','ends_at'=>'2027-01-15 11:30:00',
+    ]);
+},'Shared staff resource must not be double-booked across branches.');
+verticalAssert((int)Database::scalar('SELECT COUNT(*) FROM staff_assignments WHERE tenant_id=? AND product_id=? AND staff_id=? AND status=\\'assigned\\'',[$contexts['service-company']->tenantId,$contexts['service-company']->productId,$crossBranchStaffId])===1,'Cross-branch dispatch must preserve one active assignment after a conflicting request.');
+
+
 // A venue inquiry/quote does not reserve a space; the reservation transition does.
 $venueContext=$contexts['event-venue'];
 $service->transition($venueContext,$recordIds['event-venue'],'reserved');
