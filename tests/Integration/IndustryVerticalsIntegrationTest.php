@@ -264,6 +264,10 @@ verticalAssert((int)$mission['parent_record_id']===(int)$recordIds['service-comp
 $domainEngine->transition($serviceCompanyContext,'service-company','service-mission',(int)$mission['id'],'scheduled');
 $domainEngine->transition($serviceCompanyContext,'service-company','service-mission',(int)$mission['id'],'assigned');
 $domainEngine->transition($serviceCompanyContext,'service-company','service-mission',(int)$mission['id'],'in_progress');
+$missionBookingId=(int)$mission['payload']['booking_id'];
+$domainEngine->update($serviceCompanyContext,'service-company','service-mission',(int)$mission['id'],['scheduled_at'=>'2027-01-18 09:00:00','ends_at'=>'2027-01-18 10:00:00']);
+$missionBookingStart=(string)Database::scalar('SELECT starts_at FROM bookings WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$missionBookingId,$serviceCompanyContext->tenantId,$serviceCompanyContext->productId,$serviceCompanyContext->branchId]);
+verticalAssert($missionBookingStart==='2027-01-18 09:00:00','Mission rescheduling must move the shared Resource Booking atomically.');
 verticalExpect(DomainException::class,static function()use($domainEngine,$serviceCompanyContext,$mission):void{$domainEngine->transition($serviceCompanyContext,'service-company','service-mission',(int)$mission['id'],'completed');},'Service mission completion must require an explicit completion note.');
 $domainEngine->update($serviceCompanyContext,'service-company','service-mission',(int)$mission['id'],['completion_note'=>'Work completed and customer handover recorded.']);
 $domainEngine->transition($serviceCompanyContext,'service-company','service-mission',(int)$mission['id'],'completed');
