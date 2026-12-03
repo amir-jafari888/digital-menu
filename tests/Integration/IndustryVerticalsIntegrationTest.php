@@ -287,11 +287,14 @@ verticalExpect(DomainException::class,static function()use($service,$travelConte
 $travelResourceId=$resourceBookingEngine->createResource($travelContext,['resource_type'=>'travel-departure','code'=>'NORTH-DEP-RESOURCE','name'=>'North tour departure seats','capacity_units'=>3]);
 $travelTripId=$bookingVerticalEngine->createTrip($travelContext,['code'=>'NORTH-TRIP','title'=>'North Tour']);
 $travelDepartureId=$bookingVerticalEngine->createDeparture($travelContext,$travelTripId,['code'=>'NORTH-DEP-01','resource_id'=>$travelResourceId,'departure_at'=>'2027-01-15 08:00:00','arrival_at'=>'2027-01-15 12:00:00','capacity'=>3]);
+$bookingVerticalEngine->rescheduleDeparture($travelContext,$travelDepartureId,'2027-01-16 08:00:00','2027-01-16 12:00:00');
+verticalAssert((string)Database::scalar('SELECT departure_at FROM travel_departures WHERE id=?',[$travelDepartureId])==='2027-01-16 08:00:00','Unbooked departure may be rescheduled safely.');
 $travelCustomerId=$verticalCrm->create($travelContext,['display_name'=>'Test Lead','phone'=>'09120000001']);
 $travelPayload=['code'=>'TRAVEL-BOOK-001','lead_name'=>'Test Lead','contact_phone'=>'09120000001','customer_id'=>$travelCustomerId,'passenger_count'=>2,'idempotency_key'=>'travel-booking-001'];
 $travelFirst=$bookingVerticalEngine->bookDeparture($travelContext,$travelDepartureId,$travelPayload);
 $travelReplay=$bookingVerticalEngine->bookDeparture($travelContext,$travelDepartureId,$travelPayload);
 verticalAssert($travelFirst['idempotent_replay']===false&&$travelReplay['idempotent_replay']===true&&(int)$travelFirst['booking_id']===(int)$travelReplay['booking_id'],'Travel booking retry must replay the same passenger booking.');
+verticalExpect(DomainException::class,static function()use($bookingVerticalEngine,$travelContext,$travelDepartureId):void{$bookingVerticalEngine->rescheduleDeparture($travelContext,$travelDepartureId,'2027-01-17 08:00:00','2027-01-17 12:00:00');},'Departure cannot move after confirmed passenger commitments exist.');
 $travelManifest=$bookingVerticalEngine->manifest($travelContext,$travelDepartureId);
 verticalAssert((int)$travelManifest['allocated_capacity']===2&&(int)$travelManifest['remaining_capacity']===1&&count($travelManifest['passengers'])===1,'Travel departure manifest must expose scoped passenger and capacity totals.');
 $travelOverflow=$travelPayload;$travelOverflow['code']='TRAVEL-BOOK-002';$travelOverflow['idempotency_key']='travel-booking-002';
