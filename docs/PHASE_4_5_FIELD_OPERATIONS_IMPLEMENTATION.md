@@ -10,6 +10,12 @@ Branch: `phase-4.5/service-field-operations`
 - The existing booking-link API can allocate one or more real Resources through the shared Booking engine.
 - Workflow transitions synchronize linked Booking/Staff assignment terminal states and write audit/workflow history.
 
+### Gym member attendance
+- Dedicated check-in/check-out commands now use the membership row lock and append-only audit events.
+- Check-in validates active status and membership dates, rejects duplicate open visits, and atomically consumes a configured session allowance.
+- Check-out requires an open visit and rejects duplicate close operations.
+- HTTP endpoints are protected by authentication, CSRF and the existing product/branch context.
+
 ### New Phase 4.5 Inventory integration
 - Explicit material plans are now supported for Auto Repair, Car Wash, Cleaning and Service Company in addition to the previously supported Florist and Laundry flows.
 - Every material line references an active Inventory item in the exact tenant/product/branch and declares quantity in that item's base unit.
@@ -36,6 +42,6 @@ Financial settlement, pricing/tax/refund rules, legally binding contract terms, 
 
 ## Verification status
 
-- A focused integration assertion was added for Auto Repair material consumption through the shared Inventory ledger.
+- Integration assertions cover gym attendance/session limits and Auto Repair material consumption through the shared Inventory ledger.
 - CI is configured to run on pushes and pull requests targeting `phase-4.5/**`.
 - Final acceptance depends on the resulting PHP 8.1, MySQL 8.0 and MariaDB 10.11 workflow runs. No merge, production migration or deployment is performed by this change.
