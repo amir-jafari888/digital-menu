@@ -3614,3 +3614,10 @@ SET @menuchi_ddl = IF((SELECT COUNT(*) FROM information_schema.table_constraints
 PREPARE menuchi_stmt FROM @menuchi_ddl; EXECUTE menuchi_stmt; DEALLOCATE PREPARE menuchi_stmt;
 SET @menuchi_ddl = IF((SELECT COUNT(*) FROM information_schema.table_constraints WHERE constraint_schema=DATABASE() AND table_name='education_classes' AND constraint_name='fk_education_class_booking')=0,'ALTER TABLE education_classes ADD CONSTRAINT fk_education_class_booking FOREIGN KEY(booking_id) REFERENCES bookings(id) ON DELETE RESTRICT','DO 0');
 PREPARE menuchi_stmt FROM @menuchi_ddl; EXECUTE menuchi_stmt; DEALLOCATE PREPARE menuchi_stmt;
+
+SET @menuchi_ddl = IF((SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='salon_staff' AND column_name='staff_profile_id')=0,'ALTER TABLE salon_staff ADD COLUMN staff_profile_id BIGINT UNSIGNED NULL AFTER resource_id','DO 0');
+PREPARE menuchi_stmt FROM @menuchi_ddl; EXECUTE menuchi_stmt; DEALLOCATE PREPARE menuchi_stmt;
+SET @menuchi_ddl = IF((SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name='salon_staff' AND index_name='uq_salon_staff_profile')=0,'CREATE UNIQUE INDEX uq_salon_staff_profile ON salon_staff(staff_profile_id)','DO 0');
+PREPARE menuchi_stmt FROM @menuchi_ddl; EXECUTE menuchi_stmt; DEALLOCATE PREPARE menuchi_stmt;
+SET @menuchi_ddl = IF((SELECT COUNT(*) FROM information_schema.table_constraints WHERE constraint_schema=DATABASE() AND table_name='salon_staff' AND constraint_name='fk_salon_staff_profile')=0,'ALTER TABLE salon_staff ADD CONSTRAINT fk_salon_staff_profile FOREIGN KEY(staff_profile_id) REFERENCES staff_profiles(id) ON DELETE RESTRICT','DO 0');
+PREPARE menuchi_stmt FROM @menuchi_ddl; EXECUTE menuchi_stmt; DEALLOCATE PREPARE menuchi_stmt;
