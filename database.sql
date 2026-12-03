@@ -1417,7 +1417,7 @@ CREATE TABLE IF NOT EXISTS gym_memberships (
   product_id INT UNSIGNED NOT NULL,
   branch_id INT UNSIGNED NOT NULL DEFAULT 0,
   code VARCHAR(60) NOT NULL,
-  member_name VARCHAR(160) NOT NULL, phone VARCHAR(20) NOT NULL DEFAULT '', plan_name VARCHAR(120) NOT NULL, starts_at DATE NOT NULL, ends_at DATE NOT NULL, session_limit SMALLINT UNSIGNED NULL, sessions_used SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+  member_name VARCHAR(160) NOT NULL, phone VARCHAR(20) NOT NULL DEFAULT '', plan_name VARCHAR(120) NOT NULL, plan_record_id BIGINT UNSIGNED NULL, starts_at DATE NOT NULL, ends_at DATE NOT NULL, session_limit SMALLINT UNSIGNED NULL, sessions_used SMALLINT UNSIGNED NOT NULL DEFAULT 0,
   status ENUM('active','expired','suspended','canceled') NOT NULL DEFAULT 'active',
   created_by INT UNSIGNED NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -3762,6 +3762,8 @@ PREPARE menuchi_stmt FROM @menuchi_ddl; EXECUTE menuchi_stmt; DEALLOCATE PREPARE
 SET @menuchi_ddl = IF((SELECT COUNT(*) FROM information_schema.table_constraints WHERE constraint_schema=DATABASE() AND table_name='photography_projects' AND constraint_name='fk_photography_project_package')=0,'ALTER TABLE photography_projects ADD CONSTRAINT fk_photography_project_package FOREIGN KEY(package_id) REFERENCES photography_packages(id) ON DELETE RESTRICT','DO 0');
 PREPARE menuchi_stmt FROM @menuchi_ddl; EXECUTE menuchi_stmt; DEALLOCATE PREPARE menuchi_stmt;
 
+ALTER TABLE gym_memberships ADD KEY idx_gym_membership_plan(tenant_id,product_id,branch_id,plan_record_id);
+ALTER TABLE gym_memberships ADD CONSTRAINT fk_gym_membership_plan FOREIGN KEY(plan_record_id) REFERENCES industry_domain_records(id) ON DELETE RESTRICT;
 -- Phase 4.5 typed sub-workflows (canonical schema replay).
 CREATE TABLE IF NOT EXISTS industry_domain_records (
  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
