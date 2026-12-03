@@ -153,7 +153,7 @@ if (Request::isPost()) {
                 [$tenantId]
             );
             if ($saasProductId < 1) {
-                throw new \\RuntimeException('No active SaaS Product is registered for this tenant industry.');
+                throw new \RuntimeException('No active SaaS Product is registered for this tenant industry.');
             }
             (new Menu())->createForTenantProduct($tenantId, $saasProductId, 'منوی اصلی');
 
