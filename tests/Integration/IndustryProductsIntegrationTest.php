@@ -42,7 +42,7 @@ function phase4Expect(string $exception,callable $callback,string $message):void
     throw new RuntimeException($message);
 }
 
-function phase4ConcurrentRace(string $action,TenantContext $context,int $targetId,?string $startsAt=null,?string $endsAt=null): array
+function phase4ConcurrentRace(string $action,TenantContext $context,int $targetId,?string $startsAt=null,?string $endsAt=null,?int $secondaryId=null): array
 {
     if(!function_exists('proc_open'))throw new RuntimeException('proc_open is required for independent-connection concurrency tests.');
     Database::pdo()->exec("CREATE TABLE IF NOT EXISTS test_inventory_concurrency_barriers (barrier_id VARCHAR(64) NOT NULL PRIMARY KEY,released TINYINT(1) NOT NULL DEFAULT 0) ENGINE=InnoDB");
@@ -55,6 +55,11 @@ function phase4ConcurrentRace(string $action,TenantContext $context,int $targetI
         $command=[PHP_BINARY,__DIR__.'/InventoryConcurrencyWorker.php',$action,(string)$context->tenantId,(string)$context->productId,(string)$context->userId,(string)$context->branchId,(string)$targetId,$barrier,$key];
         if($action==='booking') {
             $command[]=(string)$startsAt;$command[]=(string)$endsAt;$command[]='RACE-'.strtoupper(substr($barrier,0,12)).'-'.$i;
+        }
+        if($action==='order') {
+            if($secondaryId===null||$secondaryId<1)throw new InvalidArgumentException('Order concurrency requires a catalog product ID.');
+            $command[]=(string)$secondaryId;
+            $command[]='order-idempotency-'.$barrier;
         }
         $pipes=[];
         $process=proc_open($command,[0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']],$pipes,__DIR__);
@@ -80,7 +85,8 @@ function phase4ConcurrentRace(string $action,TenantContext $context,int $targetI
     Database::run('DELETE FROM test_inventory_concurrency_barriers WHERE barrier_id=?',[$barrier]);
     if($started!==4)throw new RuntimeException('All four independent concurrency workers did not reach the synchronized start barrier.');
     $exits=array_column($results,'exit');sort($exits);
-    if($exits!==[0,10,10,10])throw new RuntimeException('Expected exactly one successful operation and three conflicts across four independent workers: '.json_encode($results));
+    $expectedExits=$action==='order'?[0,0,0,0]:[0,10,10,10];
+    if($exits!==$expectedExits)throw new RuntimeException('Unexpected independent-worker concurrency outcome: '.json_encode($results));
     return $results;
 }
 
@@ -936,6 +942,11 @@ $retryInput=['items'=>[['id'=>$itemId,'qty'=>1]],'idempotency_key'=>'order-retry
 $retryFirst=OrderService::place($tenantIds['restaurant'],$retryInput,$menuId);
 $retrySecond=OrderService::place($tenantIds['restaurant'],$retryInput,$menuId);
 phase4Assert(($retryFirst['ok']??false)===true&&($retryFirst['idempotent_replay']??true)===false&&($retrySecond['idempotent_replay']??false)===true&&(int)$retryFirst['order']['id']===(int)$retrySecond['order']['id'],'Public order retries with the same product-scoped idempotency key must return the original order.');
+$orderRaceResults=phase4ConcurrentRace('order',$contexts['restaurant'],$menuId,null,null,$itemId);
+$orderRacePayloads=array_map(static fn(array $result):array=>json_decode((string)$result['stdout'],true)??[],$orderRaceResults);
+$orderRaceIds=array_values(array_unique(array_map(static fn(array $result):int=>(int)($result['order_id']??0),$orderRacePayloads)));
+phase4Assert(count($orderRaceIds)===1&&$orderRaceIds[0]>0&&count(array_filter($orderRacePayloads,static fn(array $result):bool=>(bool)($result['idempotent_replay']??false)))===3,'Four concurrent identical public order requests must converge on one order with three safe replays.');
+phase4Assert((int)Database::scalar('SELECT COUNT(*) FROM order_items WHERE order_id=?',[$orderRaceIds[0]])===1,'Concurrent idempotent order retries must not duplicate order lines.');
 $changedRetryInput=$retryInput;$changedRetryInput['items']=[['id'=>$itemId,'qty'=>2]];
 $changedRetry=OrderService::place($tenantIds['restaurant'],$changedRetryInput,$menuId);
 phase4Assert(($changedRetry['ok']??true)===false,'An idempotency key must reject a changed order payload.');
