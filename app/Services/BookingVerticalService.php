@@ -161,6 +161,7 @@ final class BookingVerticalService
             $roomCode=strtoupper(trim((string)$record['room_code']));
             $matches=array_values(array_filter($resolved,static fn(array $r):bool=>$r['resource_type']==='hotel-room'&&strtoupper((string)$r['code'])===$roomCode));
             if(count($matches)!==1)throw new \DomainException('Hotel reservations require the matching hotel-room Resource, not a free-text room label.');
+            $this->hotelRoomResource($context,(int)$matches[0]['id']);
             if((int)$record['guest_count']>(int)$matches[0]['capacity_units'])throw new \DomainException('Guest count exceeds the selected room Resource capacity.');
             $roomAllocation=array_values(array_filter($resources,static fn(array $allocation):bool=>(int)($allocation['resource_id']??0)===(int)$matches[0]['id']));
             if(count($roomAllocation)!==1||(int)($roomAllocation[0]['capacity_units']??0)!==(int)$record['guest_count'])throw new \DomainException('Hotel booking must reserve exactly the guest capacity units.');
@@ -429,7 +430,12 @@ final class BookingVerticalService
         if(!$resource)throw new \DomainException('Active hotel-room Resource not found in current scope.');
         $profile=Database::one("SELECT id,room_type,bed_configuration,floor_label,amenities_json FROM hotel_room_profiles WHERE resource_id=? AND tenant_id=? AND product_id=? AND branch_id IN (0,?) AND status='active'",[$resourceId,$context->tenantId,$context->productId,$context->branchId]);
         if(!$profile)throw new \DomainException('Hotel room Resource must have an active room type/profile before booking or housekeeping.');
-        return array_merge($resource,$profile);
+        $resource['room_profile_id']=(int)$profile['id'];
+        $resource['room_type']=(string)$profile['room_type'];
+        $resource['bed_configuration']=(string)$profile['bed_configuration'];
+        $resource['floor_label']=(string)$profile['floor_label'];
+        $resource['amenities_json']=(string)$profile['amenities_json'];
+        return $resource;
     }
 
     private function authorize(TenantContext $context,string $permission): void
