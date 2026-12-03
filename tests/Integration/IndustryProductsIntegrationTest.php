@@ -913,7 +913,19 @@ $otherCat=Database::insert('INSERT INTO categories(tenant_id,menu_id,name,is_act
 $otherItem=Database::insert('INSERT INTO products(tenant_id,category_id,name,price,is_available) VALUES(?,?,?,?,1)',[$tenantIds['restaurant'],$otherCat,'Menu-owned cake',300]);
 $cross=OrderService::place($tenantIds['restaurant'],['items'=>[['id'=>$otherItem,'qty'=>1]]],$menuId);
 phase4Assert(($cross['ok']??true)===false,'Product-owned menu must reject another menu items.');
-$legacy=Database::insert('INSERT INTO menus(tenant_id,name,is_default,is_published,qr_token) VALUES(?,?,0,1,?)',[$tenantIds['restaurant'],'Legacy unassigned menu',bin2hex(random_bytes(16))]);
+$menuModel=new \\App\\Models\\Menu();
+$adminMenuId=$menuModel->createForTenantProduct($tenantIds['restaurant'],$productIds['restaurant'],'Admin product menu');
+phase4Assert($menuModel->findForTenantProduct($adminMenuId,$tenantIds['restaurant'],$productIds['restaurant'])!==null,'Admin-created menus must retain explicit SaaS product ownership.');
+$ownedMenus=$menuModel->forTenantProduct($tenantIds['restaurant'],$productIds['restaurant']);
+phase4Assert(count($ownedMenus)>=3,'Product menu listing must include only menus owned by the selected product.');
+$publicMenu=$menuModel->publishedByQr((string)Database::scalar('SELECT qr_token FROM menus WHERE id=?',[$menuId]));
+phase4Assert($publicMenu!==null&&(int)$publicMenu['saas_product_id']===$productIds['restaurant'],'Public QR lookup must resolve an explicitly product-owned menu.');
+$legacyQr=bin2hex(random_bytes(16));
+$legacy=Database::insert('INSERT INTO menus(tenant_id,name,is_default,is_published,qr_token) VALUES(?,?,0,1,?)',[$tenantIds['restaurant'],'Legacy unassigned menu',$legacyQr]);
+phase4Assert($menuModel->publishedByQr($legacyQr)===null,'Unassigned legacy menus must not remain publicly orderable.');
+$legacyOrder=OrderService::place($tenantIds['restaurant'],['items'=>[['id'=>$itemId,'qty'=>1]]],$legacy);
+phase4Assert(($legacyOrder['ok']??true)===false,'New orders must not be created against unassigned legacy menus.');
+
 $menuService->assignExisting($contexts['restaurant'],$legacy);
 phase4Assert((int)Database::scalar('SELECT saas_product_id FROM menus WHERE id=?',[$legacy])===$productIds['restaurant'],'Explicit legacy assignment must persist selected product.');
 phase4Expect(DomainException::class,static function()use($menuService,$contexts,$legacy):void{$menuService->assignExisting($contexts['cafe'],$legacy);},'Menu ownership cannot move across SaaS products.');
