@@ -31,7 +31,7 @@ Branch: `phase-4.4/booking-capacity-verticals`
 - Capacity is enforced by the shared Resource Booking engine using passenger count as capacity units; passenger lead identity must match an active CRM customer.
 - Booking creation is idempotent and stores a payload hash; reusing a key with changed payload is rejected.
 - Canceling a confirmed passenger booking releases shared capacity.
-- Departure lifecycle supports close/reopen, depart, cancel (only after active bookings are resolved) and complete; completion closes confirmed passenger bookings.
+- Departure lifecycle supports close/reopen, depart, cancel (only after active bookings are resolved) and complete; completion closes confirmed passenger bookings. Departure rescheduling is allowed only before confirmed/paid passenger commitments exist.
 - A branch-scoped passenger manifest reports booked passenger counts and remaining capacity.
 - Legacy `travel_bookings` rows remain unassigned; no `trip_name`-based backfill was attempted.
 
@@ -62,6 +62,7 @@ Branch: `phase-4.4/booking-capacity-verticals`
 - `POST /tenant/products/{productId}/travel/departures/{departureId}/bookings`
 - `POST /tenant/products/{productId}/travel/bookings/{bookingId}/cancel`
 - `POST /tenant/products/{productId}/travel/departures/{departureId}/transition`
+- `POST /tenant/products/{productId}/travel/departures/{departureId}/reschedule`
 - `GET /tenant/products/{productId}/travel/departures/{departureId}/manifest`
 - `GET|POST /tenant/products/{productId}/hotel/rooms/{resourceId}/housekeeping`
 - `POST /tenant/products/{productId}/education/students/{studentId}/customer`
