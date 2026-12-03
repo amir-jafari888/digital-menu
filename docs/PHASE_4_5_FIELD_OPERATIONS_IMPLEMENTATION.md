@@ -1,47 +1,74 @@
 # Phase 4.5 — Service & Field Operations Implementation Notes
 
-Branch: `phase-4.5/service-field-operations`
+Branch: phase-4.5/service-field-operations
 
-## Implemented in this engineering slice
+## Implemented in this slice
 
-### Shared operational links already available on the phase base
-- Generic vertical workflow records for Gym, Real Estate, Auto Repair, Car Wash, Cleaning and Service Company remain scoped by tenant/product/branch.
-- The existing operational-reference API can link a workflow record to an explicit CRM customer and Staff profile/assignment.
-- The existing booking-link API can allocate one or more real Resources through the shared Booking engine.
-- Workflow transitions synchronize linked Booking/Staff assignment terminal states and write audit/workflow history.
+### Shared foundation
+- Generic vertical workflow records remain tenant/product/branch scoped and reuse the existing CRM, Staff, Resource, Booking, Inventory and audit services.
+- New typed sub-domain records use a server-side kind/field/type/status allow-list; JSON is only the storage envelope, not an unvalidated free-form API.
+- New API surface supports scoped list/create/update/transition operations with authentication, CSRF on writes, ModuleAccess/Permission enforcement and consistent conflict/validation responses.
+- Additive migration 030_phase_4_5_domain_workflows.sql adds the typed domain store and gym membership-plan relation; canonical database.sql includes the same schema and replay-safe constraints.
 
-### Gym member attendance
-- Dedicated check-in/check-out commands now use the membership row lock and append-only audit events.
-- Check-in validates active status and membership dates, rejects duplicate open visits, and atomically consumes a configured session allowance.
-- Check-out requires an open visit and rejects duplicate close operations.
-- HTTP endpoints are protected by authentication, CSRF and the existing product/branch context.
+### Gym
+- Typed membership plans define name, duration and session allowance; memberships can reference a real active plan and must match its name, dates and session allowance.
+- Class and class-session records support instructor/room references, explicit time range and capacity.
+- Enrollment is capacity-checked under a row lock, rejects duplicate member enrollment, and releases capacity on cancellation.
+- Canceling a class session closes active enrollments and its shared Resource Booking atomically; completing a class with unresolved enrollments is rejected.
+- Existing member check-in/out validates membership status/date, prevents duplicate open visits and consumes a configured visit allowance atomically.
 
-### New Phase 4.5 Inventory integration
-- Explicit material plans are now supported for Auto Repair, Car Wash, Cleaning and Service Company in addition to the previously supported Florist and Laundry flows.
-- Every material line references an active Inventory item in the exact tenant/product/branch and declares quantity in that item's base unit.
-- Recipe changes are rejected after processing starts or after consumption has been posted.
-- Starting Auto Repair (`in_progress`), Car Wash (`washing`), Cleaning (`in_progress`) or Service Company (`in_progress`) consumes the configured plan in the same transaction as the workflow transition.
-- Jobs without a configured material plan remain usable; no part quantity is inferred from free text.
-- Stock availability, reserved quantity, ledger movement, consumption snapshot and audit event are checked/posted atomically. Repeated transitions cannot consume the same recipe twice.
-- The existing material-plan GET/POST API routes now accept the four additional industry slugs through the service allow-list.
+### Real estate
+- Typed owner/co-owner/beneficiary/representative relationship records can reference a scoped property listing.
+- Lead pipeline records support sale/rent/buy/lease intent, budget range and lifecycle.
+- Viewings must reference a real scoped lead and Staff profile; their time range is allocated through shared Resource Booking, with completion/cancellation/no-show synchronization.
+- Contract records can reference an active Secure Document in the same tenant/product/branch and enforce document-view permission. This is metadata/document linkage only; it does not create or approve legally binding contract clauses.
 
-## Explicitly not accepted yet
+### Auto repair
+- Vehicle identity/history records and structured diagnostics are available as scoped domain records.
+- Repair estimates record explicit labor/parts minor-unit amounts and currency, and have submit/approve/reject lifecycle.
+- Only one estimate per work order may be approved at a time. Approval is an internal workflow state, not customer e-signature or financial settlement.
+- Explicit additional-cost notes can be recorded against a scoped repair order without posting a payment or ledger transaction.
+- Explicit Inventory material plans for repair work orders consume through the shared Inventory ledger atomically when work starts.
 
-This slice does **not** complete the whole Stage 4.5 scope. The following domain capabilities still require implementation and dedicated acceptance tests:
-- Gym class/session capacity, instructor assignment, member check-in/out and attendance.
-- Real-estate owner/beneficiary relationships, lead pipeline, viewing lifecycle and controlled contract/document workflow.
-- Auto-repair vehicle identity/history, structured diagnostics, customer estimate approval and technician workflow beyond generic work-order transitions.
-- Car-wash service catalog, wash-bay lifecycle/queue dispatch and operational closeout.
-- Cleaning team/checklist templates, checklist execution and customer completion approval.
-- Service-company service catalog, estimate approval and explicit mission lifecycle.
-- Stage-wide tests for reschedule, cancellation, no-show, reassignment, additional cost, completion, Tenant/Product/Branch isolation and concurrency.
+### Car wash
+- Service catalog records carry explicit duration and price/currency metadata.
+- Wash-bay records must reference real shared Resources.
+- Bay assignments require a scoped queue record, active bay, Staff profile and time range. Bay and operator Resources are reserved through shared Booking; assignment lifecycle synchronizes the queue and Booking.
+- Additional-cost notes are recorded without inferring tax, settlement or payment rules.
+- Explicit Inventory material plans are supported where configured.
 
-## Owner/environment gates
+### Cleaning
+- Checklist templates have stable item keys and labels; checklist runs must use the exact active template item set.
+- Checklist execution updates only completion flags; template items cannot be added, removed or renamed in a run.
+- Submission is rejected until every item is complete; approval is a tenant-side operational approval, not a customer portal signature.
+- Runs bind to a real cleaning request and Staff profile. Optional material plans post through shared Inventory at work start.
 
-Financial settlement, pricing/tax/refund rules, legally binding contract terms, document retention and external provider credentials remain blocked until their policy/environment inputs are approved. This implementation does not invent those rules.
+### Service company
+- Typed service catalog, estimates and mission records are available.
+- Estimates have explicit currency and minor-unit values with submit/approve/reject lifecycle; this does not post payments or ledger entries.
+- Missions bind to a scoped service work order, active catalog item and real Staff profiles.
+- Scheduled missions reserve Staff Resources through shared Booking; rescheduling updates the shared Booking, and completion/cancellation synchronizes its terminal state.
+- Completion requires an explicit completion note.
+- Additional-cost notes are recorded without inventing settlement policy; explicit material plans use shared Inventory.
+
+## Verification added
+- Gym plan-to-membership validation, class capacity, duplicate enrollment, cancellation cascade and Booking synchronization.
+- Real-estate party/lead/viewing/contract metadata, lead scope and viewing no-show synchronization.
+- Repair vehicle/diagnostic/estimate and additional-cost records.
+- Car-wash catalog/bay dispatch and Booking/queue completion synchronization.
+- Cleaning template/run exact-item validation, incomplete-submission rejection and approval lifecycle.
+- Service catalog/estimate/mission lifecycle, required completion note and shared Booking reschedule.
+- Tenant and Branch isolation assertions for domain records.
+- CI migration-count and canonical-schema checks updated for migration 030.
+
+## Explicitly not accepted / owner and environment gates
+- Legal contract clauses, signatures and binding approval policy.
+- Customer-authenticated approval/signature for repair and service estimates or cleaning completion; current approvals are internal authorized workflow states.
+- Currency policy, tax, discount, payment, refund, commission, settlement and financial-ledger posting.
+- Document retention/deletion schedule and external provider credentials.
+- True customer-facing portals/notifications for these approvals.
+- Final cross-vertical stress/concurrency and complete end-to-end acceptance beyond the specific new assertions above.
 
 ## Verification status
-
-- Integration assertions cover gym attendance/session limits and Auto Repair material consumption through the shared Inventory ledger.
-- CI is configured to run on pushes and pull requests targeting `phase-4.5/**`.
-- Final acceptance depends on the resulting PHP 8.1, MySQL 8.0 and MariaDB 10.11 workflow runs. No merge, production migration or deployment is performed by this change.
+- PHP 8.1 lint and MySQL 8.0/MariaDB 10.11 integration runs are required on the final HEAD. Results are recorded in PR #9; a green syntax job alone is not stage acceptance.
+- No merge, production migration or deployment is performed by this branch.
