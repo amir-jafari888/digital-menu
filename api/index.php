@@ -2139,6 +2139,16 @@ $router->get('/tenant/products/{productId}/travel/departures/{departureId}/manif
     } catch (DomainException $e) { Response::error($e->getMessage(),404); }
 });
 
+$router->post('/tenant/products/{productId}/education/students/{studentId}/customer', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+        Response::ok((new EducationService())->linkStudentCustomer($context,(int)$params['studentId'],Request::int('customer_id')));
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+});
+
 $router->fallback(static function (): void {
     Response::error('مسیر API پیدا نشد.', 404);
 });
