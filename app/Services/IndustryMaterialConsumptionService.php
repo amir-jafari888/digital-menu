@@ -32,7 +32,7 @@ final class IndustryMaterialConsumptionService
         $normalized=[];
         foreach($lines as $line) {
             if(!is_array($line))throw new \\InvalidArgumentException('Invalid material plan line.');
-            if(!is_scalar($line['inventory_item_id']??null)||!is_scalar($line['quantity_per_basis']??null))throw new \\InvalidArgumentException('Material item and quantity must be scalar values.');
+            if(!is_scalar($line['inventory_item_id']??null)||!is_scalar($line['quantity_per_basis']??null))throw new \InvalidArgumentException('Material item and quantity must be scalar values.');
             $itemId=(int)$line['inventory_item_id'];
             $quantity=trim((string)$line['quantity_per_basis']);
             if($itemId<1||!preg_match('/^\\d{1,9}(?:\\.\\d{1,3})?$/',$quantity)||(float)$quantity<=0) {
