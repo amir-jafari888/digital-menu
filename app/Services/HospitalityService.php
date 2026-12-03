@@ -120,6 +120,7 @@ final class HospitalityService
             if ($current === 'queued' && $nextStatus === 'preparing') {
                 (new InventoryRecipeService())->consumeForKitchenTicket($context,$ticketId);
             }
+            $this->syncOrderStatus($context,(int)$ticket['order_id'],$nextStatus);
             Database::run(
                 "UPDATE hospitality_kitchen_tickets
                  SET status=?,
