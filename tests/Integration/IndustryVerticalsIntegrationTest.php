@@ -218,6 +218,8 @@ verticalExpect(DomainException::class,static function()use($service,$contexts,$r
 $resourceBookingEngine=new ResourceBookingService();
 $bookingVerticalEngine=new BookingVerticalService();
 $travelContext=$contexts['travel-agency'];
+$legacyTravelInput=$products['travel-agency']['input'];$legacyTravelInput['code']='LEGACY-TRIP-TEXT';
+verticalExpect(DomainException::class,static function()use($service,$travelContext,$legacyTravelInput):void{$service->create($travelContext,$legacyTravelInput);},'Travel workflow must reject trip-name-only records without a persisted Trip/Departure.');
 $travelResourceId=$resourceBookingEngine->createResource($travelContext,['resource_type'=>'travel-departure','code'=>'NORTH-DEP-RESOURCE','name'=>'North tour departure seats','capacity_units'=>3]);
 $travelTripId=$bookingVerticalEngine->createTrip($travelContext,['code'=>'NORTH-TRIP','title'=>'North Tour']);
 $travelDepartureId=$bookingVerticalEngine->createDeparture($travelContext,$travelTripId,['code'=>'NORTH-DEP-01','resource_id'=>$travelResourceId,'departure_at'=>'2027-01-15 08:00:00','arrival_at'=>'2027-01-15 12:00:00','capacity'=>3]);
