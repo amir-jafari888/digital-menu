@@ -330,7 +330,7 @@
 - [x] کنترل Branch membership و Product context در مرز API مشترک؛ ممیزی کامل تمام Queryها و منابع داده در 4.7 ادامه دارد.
 - [x] مستندات API Authorization، Quota Contract و Setup Guide برای ۲۱ محصول ثبت شد.
 - [x] هیچ Product، Industry، Module یا Plan به‌صورت خودکار Published نشده است.
-- [ ] اجرای CI نهایی روی آخرین HEAD و رفع همه خطاهای احتمالی.
+- [x] اجرای CI نهایی روی HEAD `8e7eadac5100cd624367e0a7c3468311d8012869`؛ PHP 8.1، MySQL 8.0 و MariaDB 10.11 همگی موفق شدند (Run `47158062559`).
 
 **معیار خروج:** تمام ۲۱ Composition معتبر باشند؛ Routeهای محصول‌محور از Product/Subscription gate عبور کنند؛ Module/Permission در سرویس enforce شود؛ سهمیه‌های پشتیبانی‌شده اتمیک باشند؛ اسناد با رفتار واقعی هم‌راستا باشند؛ و تمام CIهای آخرین HEAD موفق شوند.
 
