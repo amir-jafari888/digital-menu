@@ -150,6 +150,53 @@ $pdo->commit();
         }
     }
 
+    /**
+     * Keep the customer order and kitchen ticket in one transaction.
+     * A kitchen transition cannot silently operate on an incompatible order state.
+     */
+    private function syncOrderStatus(TenantContext $context,int $orderId,string $ticketStatus): void
+    {
+        $order=Database::one(
+            'SELECT id,status,customer_id,points_earned,total FROM orders
+             WHERE id=? AND tenant_id=? AND saas_product_id=? AND branch_id=? FOR UPDATE',
+            [$orderId,$context->tenantId,$context->productId,$context->branchId]
+        );
+        if(!$order)throw new \DomainException('Kitchen ticket order is not owned by the selected product and branch.');
+        $current=(string)$order['status'];
+        $target=match($ticketStatus){
+            'preparing'=>'preparing',
+            'ready'=>'ready',
+            'served'=>'completed',
+            'canceled'=>'canceled',
+            default=>null,
+        };
+        if($target===null)return;
+        if($current===$target)return;
+        if($ticketStatus==='preparing'&&$current==='pending')$steps=['confirmed','preparing'];
+        elseif($ticketStatus==='preparing'&&$current==='confirmed')$steps=['preparing'];
+        elseif($ticketStatus==='ready'&&$current==='preparing')$steps=['ready'];
+        elseif($ticketStatus==='served'&&$current==='ready')$steps=['completed'];
+        elseif($ticketStatus==='canceled'&&in_array($current,['pending','confirmed','preparing','ready'],true))$steps=['canceled'];
+        else throw new \DomainException('Order status is not compatible with the requested kitchen transition.');
+
+        foreach($steps as $next){
+            $changed=Database::run(
+                'UPDATE orders SET status=?,completed_at=? WHERE id=? AND tenant_id=? AND saas_product_id=? AND branch_id=? AND status=?',
+                [$next,$next==='completed'?date('Y-m-d H:i:s'):null,$orderId,$context->tenantId,$context->productId,$context->branchId,$current]
+            )->rowCount();
+            if($changed!==1)throw new \DomainException('Order changed concurrently while its kitchen ticket was transitioning.');
+            Database::run(
+                'INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',
+                [$context->tenantId,$context->userId,'order.status.changed','order',$orderId,json_encode(['product_id'=>$context->productId,'branch_id'=>$context->branchId,'from'=>$current,'to'=>$next,'source'=>'kitchen_ticket'],JSON_THROW_ON_ERROR)]
+            );
+            $current=$next;
+        }
+        if($current==='completed'&&(int)($order['customer_id']??0)>0&&(int)$order['points_earned']===0){
+            $points=LoyaltyService::awardForOrder($context->tenantId,(int)$order['customer_id'],$orderId,(int)$order['total']);
+            if($points>0)Database::run('UPDATE orders SET points_earned=? WHERE id=? AND tenant_id=? AND saas_product_id=? AND branch_id=?',[$points,$orderId,$context->tenantId,$context->productId,$context->branchId]);
+        }
+    }
+
     public function events(TenantContext $context, int $ticketId): array
     {
         $this->authorize($context, 'hospitality.kitchen.view');
