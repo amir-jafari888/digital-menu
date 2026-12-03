@@ -53,9 +53,10 @@ Branch: phase-4.5/service-field-operations
 
 ## Verification added
 - Gym plan-to-membership validation, explicit renewal, class capacity, duplicate enrollment, cancellation cascade, Booking synchronization and a four-worker last-seat enrollment race proving only one admission succeeds.
+- A four-worker wash-bay dispatch race proves that one bay and operator cannot be double-assigned.
 - Real-estate party/lead/viewing/contract metadata, lead scope and viewing no-show synchronization.
 - Repair vehicle/diagnostic/estimate and additional-cost records.
-- Car-wash catalog/bay dispatch and Booking/queue completion synchronization.
+- Car-wash catalog/bay dispatch and Booking/queue completion synchronization, plus a four-worker same-bay race proving exclusive bay/operator allocation.
 - Cleaning template/run exact-item validation, incomplete-submission rejection and approval lifecycle.
 - Service catalog/estimate/mission lifecycle, required completion note, shared Booking reschedule and Staff reassignment.
 - Tenant and Branch isolation assertions for domain records; membership date validation is enforced before class enrollment.
