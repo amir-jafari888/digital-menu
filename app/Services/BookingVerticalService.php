@@ -158,6 +158,16 @@ final class BookingVerticalService
         return Database::all('SELECT d.id,d.code,d.departure_at,d.arrival_at,d.capacity,d.status,r.code AS resource_code,r.name AS resource_name,(SELECT COALESCE(SUM(b.capacity_units),0) FROM booking_resources b JOIN bookings k ON k.id=b.booking_id WHERE b.resource_id=d.resource_id AND b.tenant_id=d.tenant_id AND b.product_id=d.product_id AND k.status IN (\'pending\',\'confirmed\')) AS allocated_capacity FROM travel_departures d JOIN resources r ON r.id=d.resource_id WHERE d.trip_id=? AND d.tenant_id=? AND d.product_id=? AND d.branch_id=? ORDER BY d.departure_at,d.id',[$tripId,$context->tenantId,$context->productId,$context->branchId]);
     }
 
+    public function manifest(TenantContext $context,int $departureId): array
+    {
+        $this->authorize($context,'industry.travel-agency.view');
+        $departure=Database::one('SELECT d.id,d.code,d.departure_at,d.arrival_at,d.capacity,d.status,t.code AS trip_code,t.title AS trip_title FROM travel_departures d JOIN travel_trips t ON t.id=d.trip_id WHERE d.id=? AND d.tenant_id=? AND d.product_id=? AND d.branch_id=?',[$departureId,$context->tenantId,$context->productId,$context->branchId]);
+        if(!$departure)throw new \DomainException('Departure not found in current scope.');
+        $passengers=Database::all("SELECT id,code,lead_name,contact_phone,passenger_count,status,created_at FROM travel_bookings WHERE departure_id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status<>'canceled' ORDER BY id",[$departureId,$context->tenantId,$context->productId,$context->branchId]);
+        $allocated=array_sum(array_map(static fn(array $row):int=>(int)$row['passenger_count'],$passengers));
+        return ['departure'=>$departure,'passengers'=>$passengers,'allocated_capacity'=>$allocated,'remaining_capacity'=>max(0,(int)$departure['capacity']-$allocated)];
+    }
+
     public function bookDeparture(TenantContext $context,int $departureId,array $input): array
     {
         $this->authorize($context,'industry.travel-agency.manage');
