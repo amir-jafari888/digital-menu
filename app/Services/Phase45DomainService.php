@@ -335,21 +335,21 @@ final class Phase45DomainService
     public function reassignMissionStaff(TenantContext $context,int $missionId,array $staffIds): array
     {
         $config=$this->authorize($context,'service-company','service-mission','manage');
-        if($missionId<1||$staffIds===[]||count($staffIds)>20)throw new \\InvalidArgumentException('A mission and 1-20 replacement staff profiles are required.');
+        if($missionId<1||$staffIds===[]||count($staffIds)>20)throw new \InvalidArgumentException('A mission and 1-20 replacement staff profiles are required.');
         $staffIds=array_values(array_unique(array_map('intval',$staffIds)));
         foreach($staffIds as $staffId)$this->assertScopedReference($context,'staff_profiles',$staffId);
         $pdo=Database::pdo();$pdo->beginTransaction();
         try{
             $row=Database::one("SELECT * FROM industry_domain_records WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND industry_slug='service-company' AND record_kind='service-mission' FOR UPDATE",[$missionId,$context->tenantId,$context->productId,$context->branchId]);
-            if(!$row)throw new \\DomainException('Service mission not found in current scope.');
-            if(!in_array((string)$row['status'],['requested','scheduled','assigned','in_progress','blocked'],true))throw new \\DomainException('A terminal mission cannot be reassigned.');
+            if(!$row)throw new \DomainException('Service mission not found in current scope.');
+            if(!in_array((string)$row['status'],['requested','scheduled','assigned','in_progress','blocked'],true))throw new \DomainException('A terminal mission cannot be reassigned.');
             $payload=json_decode((string)$row['payload_json'],true,512,JSON_THROW_ON_ERROR);
             $oldBookingId=(int)($payload['booking_id']??0);
             if($oldBookingId>0){
                 (new ResourceBookingService())->transitionBooking($context,$oldBookingId,'canceled','Service mission staff reassignment');
                 $payload['team_staff_ids']=$staffIds;
                 $newBookingId=$this->createSharedBookingIfRequired($context,'service-company','service-mission',(string)$row['code'].'-R'.(int)$row['version'],$payload);
-                if($newBookingId===null)throw new \\DomainException('Scheduled mission could not rebuild its shared Resource Booking.');
+                if($newBookingId===null)throw new \DomainException('Scheduled mission could not rebuild its shared Resource Booking.');
                 $payload['booking_id']=$newBookingId;
             }else{
                 $payload['team_staff_ids']=$staffIds;
@@ -358,7 +358,7 @@ final class Phase45DomainService
             $this->audit($context,'service-company','service-mission',$missionId,'industry.domain.staff_reassigned',['staff_ids'=>$staffIds,'previous_booking_id'=>$oldBookingId,'booking_id'=>(int)($payload['booking_id']??0)]);
             $pdo->commit();
             return $this->detail($context,'service-company','service-mission',$missionId);
-        }catch(\\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+        }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
     }
 
     public function detail(TenantContext $context,string $industry,string $kind,int $id): array
