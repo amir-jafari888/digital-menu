@@ -264,7 +264,6 @@ final class OrderService
                 [$tenantId,$actorUserId,'order.items.corrected','order',$orderId,json_encode(['product_id'=>$productId,'branch_id'=>$branchId,'line_count'=>count($lines),'subtotal'=>$subtotal],JSON_THROW_ON_ERROR)]
             );
             $pdo->commit();
-            \App\Models\AuditLog::record('order.items.corrected',$actorUserId,$tenantId,['line_count'=>count($lines),'total'=>$subtotal],'order',$orderId);
             return ['ok'=>true,'order'=>(new Order())->findForTenantProduct($orderId,$tenantId,$productId)??['id'=>$orderId,'total'=>$subtotal]];
         }catch(Throwable $error){
             if($pdo->inTransaction())$pdo->rollBack();
