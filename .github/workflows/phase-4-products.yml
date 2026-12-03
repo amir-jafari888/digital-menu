@@ -296,6 +296,7 @@ jobs:
           test "$(query "SELECT COUNT(*) FROM photography_projects")" -eq 0
           test "$(query "SELECT COUNT(*) FROM event_bookings")" -eq 0
           test "$(query "SELECT COUNT(*) FROM service_work_orders")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM industry_domain_records")" -eq 0
           test "$(query "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='digital_menu_canonical' AND table_name='orders' AND column_name='branch_id'")" -eq 1
           test "$(query "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='digital_menu_canonical' AND table_name='dining_tables' AND column_name='branch_id'")" -eq 1
           test "$(query "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='digital_menu_canonical' AND table_name='salon_commissions' AND column_name='branch_id'")" -eq 1
