@@ -48,15 +48,17 @@ final class OrderService
         $wanted = [];
         foreach ($rawItems as $line) {
             if (!is_array($line)) {
-                continue;
+                return ['ok' => false, 'error' => 'یکی از اقلام سفارش نامعتبر است.'];
             }
             $id  = (int) ($line['id'] ?? $line['product_id'] ?? 0);
             $qty = (int) ($line['qty'] ?? $line['quantity'] ?? 0);
-            if ($id <= 0 || $qty <= 0) {
-                continue;
+            if ($id <= 0 || $qty <= 0 || $qty > self::MAX_QTY_PER_LINE) {
+                return ['ok' => false, 'error' => 'شناسه یا تعداد یکی از اقلام سفارش معتبر نیست.'];
             }
-            $qty = min($qty, self::MAX_QTY_PER_LINE);
             $wanted[$id] = ($wanted[$id] ?? 0) + $qty;
+            if ($wanted[$id] > self::MAX_QTY_PER_LINE) {
+                return ['ok' => false, 'error' => 'تعداد یک قلم سفارش بیش از حد مجاز است.'];
+            }
         }
 
         if ($wanted === []) {
@@ -222,6 +224,7 @@ final class OrderService
             $id=(int)($line['id']??$line['product_id']??0);$qty=(int)($line['qty']??$line['quantity']??0);
             if($id<1||$qty<1||$qty>self::MAX_QTY_PER_LINE)return ['ok'=>false,'error'=>'شناسه یا تعداد قلم سفارش معتبر نیست.'];
             $wanted[$id]=($wanted[$id]??0)+$qty;
+            if($wanted[$id]>self::MAX_QTY_PER_LINE)return ['ok'=>false,'error'=>'تعداد یک قلم سفارش بیش از حد مجاز است.'];
         }
         if($wanted===[]||array_sum($wanted)>self::MAX_TOTAL_QTY)return ['ok'=>false,'error'=>'تعداد اقلام سفارش از محدوده مجاز خارج است.'];
         $pdo=Database::pdo();$pdo->beginTransaction();
