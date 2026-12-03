@@ -249,6 +249,59 @@ final class IndustryVerticalService
         return Database::one('SELECT l.production_recipe_id,r.recipe_code,r.recipe_name,l.production_batch_id,b.batch_code,b.batch_quantity FROM industry_record_links l LEFT JOIN inventory_production_recipes r ON r.id=l.production_recipe_id AND r.tenant_id=l.tenant_id AND r.product_id=l.product_id AND r.branch_id=l.branch_id LEFT JOIN inventory_production_batches b ON b.id=l.production_batch_id AND b.tenant_id=l.tenant_id AND b.product_id=l.product_id AND b.branch_id=l.branch_id WHERE l.tenant_id=? AND l.product_id=? AND l.branch_id=? AND l.industry_slug=? AND l.record_id=?',[$context->tenantId,$context->productId,$context->branchId,'bakery',$recordId]);
     }
 
+    /**
+     * Explicit legacy stock import. Each record requires a caller-supplied base unit and confirmation.
+     * Existing inventory SKUs are never overwritten or silently linked.
+     */
+    public function backfillLegacyInventory(TenantContext $context,array $unitsByRecord,int $limit=100,int $afterId=0,bool $confirm=false): array
+    {
+        $definition=$this->definition($context);
+        if(!in_array($definition['industry'],['apparel','pet-shop'],true))throw new \DomainException('Legacy stock backfill is supported only for apparel and pet-shop stock records.');
+        $this->authorize($context,$definition,'manage');
+        (new ModuleAccessService())->requirePermission($context,'inventory-ledger','inventory.manage');
+        if(!$confirm)throw new \InvalidArgumentException('Explicit confirmation is required before importing legacy stock balances.');
+        if($limit<1||$limit>100||$afterId<0)throw new \InvalidArgumentException('Invalid legacy stock backfill page.');
+        foreach($unitsByRecord as $recordId=>$unit){
+            if((int)$recordId<1||!is_string($unit)||trim($unit)==='')throw new \InvalidArgumentException('Each legacy record requires an explicit inventory base unit.');
+        }
+        $nameColumn=$definition['industry']==='apparel'?'product_name':'item_name';
+        $rows=Database::all('SELECT id,sku,'.$nameColumn.' AS item_name,stock_qty FROM '.$definition['table'].' WHERE tenant_id=? AND product_id=? AND branch_id=? AND id>? ORDER BY id LIMIT '.$limit,[$context->tenantId,$context->productId,$context->branchId,$afterId]);
+        $result=['processed'=>count($rows),'linked'=>0,'already_linked'=>0,'skipped'=>[],'next_cursor'=>count($rows)===$limit?(int)$rows[count($rows)-1]['id']:null];
+        foreach($rows as $candidate){
+            $recordId=(int)$candidate['id'];
+            $pdo=Database::pdo();$pdo->beginTransaction();
+            try{
+                $record=Database::one('SELECT id,sku,'.$nameColumn.' AS item_name,stock_qty FROM '.$definition['table'].' WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? FOR UPDATE',[$recordId,$context->tenantId,$context->productId,$context->branchId]);
+                if(!$record)throw new \DomainException('Legacy stock record disappeared from the selected scope.');
+                $existingLink=Database::one('SELECT inventory_item_id FROM industry_inventory_links WHERE tenant_id=? AND product_id=? AND branch_id=? AND industry_slug=? AND record_id=? FOR UPDATE',[$context->tenantId,$context->productId,$context->branchId,$definition['industry'],$recordId]);
+                if($existingLink){$pdo->commit();$result['already_linked']++;continue;}
+                $unit=trim((string)($unitsByRecord[$recordId]??''));
+                if($unit==='')throw new \DomainException('An explicit inventory base unit is required for this legacy record.');
+                $sku=strtoupper(trim((string)$record['sku']));$name=trim((string)$record['item_name']);$quantity=(float)($record['stock_qty']??0);
+                if(!preg_match('/^[A-Z0-9][A-Z0-9._-]{1,79}$/',$sku)||$name===''||$quantity<0||$quantity>999999999.999)throw new \DomainException('Legacy SKU, item name or stock balance is invalid.');
+                $existingItem=Database::one('SELECT id FROM inventory_items WHERE tenant_id=? AND product_id=? AND branch_id=? AND sku=? LIMIT 1 FOR UPDATE',[$context->tenantId,$context->productId,$context->branchId,$sku]);
+                if($existingItem)throw new \DomainException('An inventory item with this SKU already exists; reconcile it manually instead of importing a duplicate.');
+                $inventory=new InventoryService();
+                $itemId=$inventory->createItem($context,['sku'=>$sku,'name'=>$name,'unit'=>$unit,'unit_cost'=>'0.00']);
+                if($quantity>0){
+                    $inventory->moveStock($context,$itemId,'adjustment',number_format($quantity,3,'.',''),0,'Legacy stock backfill; historical unit valuation unavailable.','legacy_stock_backfill',$recordId,'legacy-backfill:'.$context->productId.':'.$definition['industry'].':'.$recordId);
+                }
+                $this->linkInventoryItem($context,$recordId,$itemId);
+                $pdo->commit();$result['linked']++;
+            }catch(\InvalidArgumentException|\DomainException $error){
+                if($pdo->inTransaction())$pdo->rollBack();
+                $result['skipped'][]=['record_id'=>$recordId,'reason'=>$error->getMessage()];
+            }catch(\PDOException $error){
+                if($pdo->inTransaction())$pdo->rollBack();
+                $result['skipped'][]=['record_id'=>$recordId,'reason'=>'database_conflict'];
+            }catch(\Throwable $error){
+                if($pdo->inTransaction())$pdo->rollBack();
+                throw $error;
+            }
+        }
+        return $result;
+    }
+
     public function linkInventoryItem(TenantContext $context,int $recordId,int $inventoryItemId): array
     {
         $definition=$this->definition($context);
@@ -257,7 +310,7 @@ final class IndustryVerticalService
         (new ModuleAccessService())->requirePermission($context,'inventory-ledger','inventory.manage');
         $this->assertScopedRecord($context,$definition,$recordId);
         $nameColumn=$definition['industry']==='apparel'?'product_name':'item_name';
-        $pdo=Database::pdo();$pdo->beginTransaction();
+        $pdo=Database::pdo();$ownsTransaction=!$pdo->inTransaction();if($ownsTransaction)$pdo->beginTransaction();
         try{
             $record=Database::one('SELECT id,sku,'.$nameColumn.' AS item_name FROM '.$definition['table'].' WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? FOR UPDATE',[$recordId,$context->tenantId,$context->productId,$context->branchId]);
             $item=Database::one('SELECT id,sku,quantity_on_hand FROM inventory_items WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND is_active=1 FOR UPDATE',[$inventoryItemId,$context->tenantId,$context->productId,$context->branchId]);
@@ -266,15 +319,15 @@ final class IndustryVerticalService
             $existing=Database::one('SELECT id,inventory_item_id FROM industry_inventory_links WHERE tenant_id=? AND product_id=? AND branch_id=? AND industry_slug=? AND record_id=? FOR UPDATE',[$context->tenantId,$context->productId,$context->branchId,$definition['industry'],$recordId]);
             if($existing){
                 if((int)$existing['inventory_item_id']!==$inventoryItemId)throw new \DomainException('This vertical record is already linked to another inventory item.');
-                $pdo->commit();return $this->inventoryLink($context,$recordId)??[];
+                if($ownsTransaction)$pdo->commit();return $this->inventoryLink($context,$recordId)??[];
             }
             if(Database::scalar('SELECT id FROM industry_inventory_links WHERE inventory_item_id=?',[$inventoryItemId]))throw new \DomainException('Inventory item is already linked to another vertical record.');
             Database::insert('INSERT INTO industry_inventory_links(tenant_id,product_id,branch_id,industry_slug,record_id,inventory_item_id,created_by) VALUES(?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,$definition['industry'],$recordId,$inventoryItemId,$context->userId]);
             Database::run('UPDATE '.$definition['table'].' SET stock_qty=? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$item['quantity_on_hand'],$recordId,$context->tenantId,$context->productId,$context->branchId]);
             Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'industry.inventory.linked',$definition['table'],$recordId,json_encode(['inventory_item_id'=>$inventoryItemId,'branch_id'=>$context->branchId],JSON_THROW_ON_ERROR)]);
-            $pdo->commit();
+            if($ownsTransaction)$pdo->commit();
             return $this->inventoryLink($context,$recordId)??[];
-        }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+        }catch(\Throwable $e){if($ownsTransaction&&$pdo->inTransaction())$pdo->rollBack();throw $e;}
     }
 
     public function inventoryLink(TenantContext $context,int $recordId): ?array

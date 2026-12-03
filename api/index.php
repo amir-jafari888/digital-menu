@@ -1793,6 +1793,19 @@ $router->post('/tenant/products/{productId}/industry-workflow/{recordId}/links/p
     catch (PDOException $e) { Response::error('Production recipe link conflicts with an existing record.',409); }
 });
 
+$router->post('/tenant/products/{productId}/industry-workflow/inventory/backfill', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+        $confirmation=Request::input('confirm',false);
+        $confirmed=$confirmation===true||$confirmation===1||$confirmation==='1';
+        $result=(new IndustryVerticalService())->backfillLegacyInventory($context,Request::input('units_by_record',[]),(int)Request::input('limit',100),(int)Request::input('after_id',0),$confirmed);
+        Response::ok(['backfill'=>$result]);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+});
+
 $router->get('/tenant/products/{productId}/industry-workflow/{recordId}/links/inventory', static function (array $params): void {
     if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
     try {

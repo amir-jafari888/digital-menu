@@ -100,7 +100,8 @@ final class InventoryService
         }
 
         $pdo = Database::pdo();
-        $pdo->beginTransaction();
+        $ownsTransaction = !$pdo->inTransaction();
+        if ($ownsTransaction) $pdo->beginTransaction();
         try {
             $item = Database::one(
                 'SELECT id,unit,quantity_on_hand,reserved_quantity,unit_cost FROM inventory_items
@@ -150,7 +151,7 @@ final class InventoryService
                     if (!hash_equals((string)$existing['payload_hash'],$payloadHash)) throw new \DomainException('Stock movement idempotency key was reused with different content.');
                     $current = (string)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$itemId,$context->tenantId,$context->productId,$context->branchId]);
                     $this->syncIndustryStockProjection($context,$itemId,$current);
-                    $pdo->commit();
+                    if ($ownsTransaction) $pdo->commit();
                     return ['item_id'=>$itemId,'quantity_on_hand'=>$current,'movement_type'=>$type,'idempotent_replay'=>true];
                 }
             }
@@ -178,11 +179,11 @@ final class InventoryService
                  VALUES(?,?,'inventory.stock.moved','inventory_item',?,?)",
                 [$context->tenantId,$context->userId,$itemId,json_encode(['product_id'=>$context->productId,'branch_id'=>$context->branchId,'type'=>$type,'delta'=>$delta,'balance'=>$next],JSON_THROW_ON_ERROR)]
             );
-            $pdo->commit();
+            if ($ownsTransaction) $pdo->commit();
 
             return ['item_id'=>$itemId,'quantity_on_hand'=>number_format($next,3,'.',''),'movement_type'=>$type,'movement_id'=>$movementId,'idempotent_replay'=>false];
         } catch (\Throwable $error) {
-            if ($pdo->inTransaction()) {
+            if ($ownsTransaction && $pdo->inTransaction()) {
                 $pdo->rollBack();
             }
             throw $error;

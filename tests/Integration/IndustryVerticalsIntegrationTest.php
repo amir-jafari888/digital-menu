@@ -32,7 +32,7 @@ verticalAssert($ownerId>0,'Canonical owner fixture is missing.');
 
 $products=[
     'gym'=>['slug'=>'gym-management','status'=>'active','next'=>'suspended','input'=>['member_name'=>'Test Member','plan_name'=>'Monthly','starts_at'=>'2027-01-01','ends_at'=>'2027-01-31']],
-    'apparel'=>['slug'=>'apparel-management','status'=>'active','next'=>'inactive','input'=>['product_name'=>'T-Shirt','sku'=>'TSHIRT-M-BLACK']],
+    'apparel'=>['slug'=>'apparel-management','status'=>'active','next'=>'inactive','input'=>['product_name'=>'T-Shirt','sku'=>'TSHIRT-M-BLACK','stock_qty'=>'4.000']],
     'real-estate'=>['slug'=>'real-estate-management','status'=>'draft','next'=>'active','input'=>['title'=>'Apartment 12','property_type'=>'apartment','city'=>'Tehran']],
     'travel-agency'=>['slug'=>'travel-agency-management','status'=>'pending','next'=>'confirmed','input'=>['trip_name'=>'North Tour','lead_name'=>'Test Lead','departure_at'=>'2027-01-15 08:00:00','capacity'=>20]],
     'hotel'=>['slug'=>'hotel-management','status'=>'pending','next'=>'confirmed','input'=>['room_code'=>'101','guest_name'=>'Test Guest','starts_at'=>'2027-01-15 14:00:00','ends_at'=>'2027-01-17 12:00:00']],
@@ -139,13 +139,26 @@ foreach(['apparel','pet-shop'] as $stockIndustry){
     $stockRecord=$service->list($stockContext,10)[0];
     $sku=(string)$stockRecord['sku'];
     $name=$stockIndustry==='apparel'?(string)$stockRecord['product_name']:(string)$stockRecord['item_name'];
-    $inventoryItemId=$inventoryBridge->createItem($stockContext,['sku'=>$sku,'name'=>$name,'unit'=>'unit']);
-    $inventoryBridge->moveStock($stockContext,$inventoryItemId,'purchase','5.000',null,'Opening stock for linked vertical record',null,null,'vertical-open-'.$stockIndustry.'-001');
-    $link=$service->linkInventoryItem($stockContext,$stockRecordId,$inventoryItemId);
-    verticalAssert((int)$link['inventory_item_id']===$inventoryItemId&&abs((float)$link['quantity_on_hand']-5.0)<0.001,'Vertical inventory link must expose the ledger balance.');
+    if($stockIndustry==='apparel'){
+        verticalExpect(InvalidArgumentException::class,static function()use($service,$stockContext,$stockRecordId):void{
+            $service->backfillLegacyInventory($stockContext,[$stockRecordId=>'unit'],100,0,false);
+        },'Legacy stock import must require explicit confirmation.');
+        $backfill=$service->backfillLegacyInventory($stockContext,[$stockRecordId=>'unit'],100,0,true);
+        $link=$service->inventoryLink($stockContext,$stockRecordId);
+        $inventoryItemId=(int)$link['inventory_item_id'];
+        verticalAssert($backfill['linked']===1&&abs((float)$link['quantity_on_hand']-4.0)<0.001,'Confirmed legacy apparel stock backfill must import the supplied base unit and opening balance.');
+        $backfillReplay=$service->backfillLegacyInventory($stockContext,[$stockRecordId=>'unit'],100,0,true);
+        verticalAssert($backfillReplay['linked']===0&&$backfillReplay['already_linked']===1,'Legacy stock backfill must be idempotent for an already linked vertical record.');
+    }else{
+        $inventoryItemId=$inventoryBridge->createItem($stockContext,['sku'=>$sku,'name'=>$name,'unit'=>'unit']);
+        $inventoryBridge->moveStock($stockContext,$inventoryItemId,'purchase','5.000',null,'Opening stock for linked vertical record',null,null,'vertical-open-'.$stockIndustry.'-001');
+        $link=$service->linkInventoryItem($stockContext,$stockRecordId,$inventoryItemId);
+        verticalAssert((int)$link['inventory_item_id']===$inventoryItemId&&abs((float)$link['quantity_on_hand']-5.0)<0.001,'Vertical inventory link must expose the ledger balance.');
+    }
     $inventoryBridge->moveStock($stockContext,$inventoryItemId,'consumption','2.000',null,'Linked vertical stock consumption',null,null,'vertical-use-'.$stockIndustry.'-001');
     $updatedRecord=$service->list($stockContext,10)[0];
-    verticalAssert(abs((float)$updatedRecord['stock_qty']-3.0)<0.001,'Vertical stock_qty projection must follow the shared inventory ledger.');
+    $expectedStock=$stockIndustry==='apparel'?2.0:3.0;
+    verticalAssert(abs((float)$updatedRecord['stock_qty']-$expectedStock)<0.001,'Vertical stock_qty projection must follow the shared inventory ledger.');
     verticalAssert((int)$service->linkInventoryItem($stockContext,$stockRecordId,$inventoryItemId)['inventory_item_id']===$inventoryItemId,'Repeating the same inventory link must be idempotent.');
 }
 $apparelBranchId=(new BranchService())->create($contexts['apparel']->tenantId,'Apparel inventory child','apparel-inventory-child');
