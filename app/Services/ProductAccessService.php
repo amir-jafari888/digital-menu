@@ -46,11 +46,11 @@ final class ProductAccessService
         } else {
             $composition = (new RegistryService())->validateProductComposition($context->productId);
             if (!$composition['valid']) {
-                throw new \\DomainException('Product composition is invalid: '.implode('; ', $composition['errors']));
+                throw new \DomainException('Product composition is invalid: '.implode('; ', $composition['errors']));
             }
             foreach ($composition['modules'] as $module) {
                 if ($module['status'] !== 'published') {
-                    throw new \\DomainException('Every module in a published product composition must be published.');
+                    throw new \DomainException('Every module in a published product composition must be published.');
                 }
             }
         }
