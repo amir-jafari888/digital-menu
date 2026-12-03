@@ -86,3 +86,18 @@ CREATE TABLE IF NOT EXISTS hotel_room_housekeeping (
  CONSTRAINT fk_hotel_housekeeping_resource FOREIGN KEY(resource_id) REFERENCES resources(id) ON DELETE CASCADE,
  CONSTRAINT fk_hotel_housekeeping_actor FOREIGN KEY(updated_by) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+SET @menuchi_ddl = IF((SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='education_classes' AND column_name='classroom_resource_id')=0,'ALTER TABLE education_classes ADD COLUMN classroom_resource_id BIGINT UNSIGNED NULL AFTER capacity','DO 0');
+PREPARE menuchi_stmt FROM @menuchi_ddl; EXECUTE menuchi_stmt; DEALLOCATE PREPARE menuchi_stmt;
+SET @menuchi_ddl = IF((SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='education_classes' AND column_name='instructor_resource_id')=0,'ALTER TABLE education_classes ADD COLUMN instructor_resource_id BIGINT UNSIGNED NULL AFTER classroom_resource_id','DO 0');
+PREPARE menuchi_stmt FROM @menuchi_ddl; EXECUTE menuchi_stmt; DEALLOCATE PREPARE menuchi_stmt;
+SET @menuchi_ddl = IF((SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='education_classes' AND column_name='booking_id')=0,'ALTER TABLE education_classes ADD COLUMN booking_id BIGINT UNSIGNED NULL AFTER instructor_resource_id','DO 0');
+PREPARE menuchi_stmt FROM @menuchi_ddl; EXECUTE menuchi_stmt; DEALLOCATE PREPARE menuchi_stmt;
+SET @menuchi_ddl = IF((SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name='education_classes' AND index_name='uq_education_class_booking')=0,'CREATE UNIQUE INDEX uq_education_class_booking ON education_classes(booking_id)','DO 0');
+PREPARE menuchi_stmt FROM @menuchi_ddl; EXECUTE menuchi_stmt; DEALLOCATE PREPARE menuchi_stmt;
+SET @menuchi_ddl = IF((SELECT COUNT(*) FROM information_schema.table_constraints WHERE constraint_schema=DATABASE() AND table_name='education_classes' AND constraint_name='fk_education_classroom_resource')=0,'ALTER TABLE education_classes ADD CONSTRAINT fk_education_classroom_resource FOREIGN KEY(classroom_resource_id) REFERENCES resources(id) ON DELETE RESTRICT','DO 0');
+PREPARE menuchi_stmt FROM @menuchi_ddl; EXECUTE menuchi_stmt; DEALLOCATE PREPARE menuchi_stmt;
+SET @menuchi_ddl = IF((SELECT COUNT(*) FROM information_schema.table_constraints WHERE constraint_schema=DATABASE() AND table_name='education_classes' AND constraint_name='fk_education_instructor_resource')=0,'ALTER TABLE education_classes ADD CONSTRAINT fk_education_instructor_resource FOREIGN KEY(instructor_resource_id) REFERENCES resources(id) ON DELETE RESTRICT','DO 0');
+PREPARE menuchi_stmt FROM @menuchi_ddl; EXECUTE menuchi_stmt; DEALLOCATE PREPARE menuchi_stmt;
+SET @menuchi_ddl = IF((SELECT COUNT(*) FROM information_schema.table_constraints WHERE constraint_schema=DATABASE() AND table_name='education_classes' AND constraint_name='fk_education_class_booking')=0,'ALTER TABLE education_classes ADD CONSTRAINT fk_education_class_booking FOREIGN KEY(booking_id) REFERENCES bookings(id) ON DELETE RESTRICT','DO 0');
+PREPARE menuchi_stmt FROM @menuchi_ddl; EXECUTE PREPARE menuchi_stmt; DEALLOCATE PREPARE menuchi_stmt;
