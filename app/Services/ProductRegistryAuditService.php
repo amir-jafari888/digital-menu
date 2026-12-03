@@ -79,8 +79,9 @@ final class ProductRegistryAuditService
             if ($capability['delivery_status'] === 'available' && (int) $capability['published_provider_count'] < 1) {
                 $capabilityErrors[] = $capability['industry_slug'].':'.$capability['capability_key'].' claims availability without a published provider';
             }
-            if ($capability['entitlement_key'] !== null
-                && !Database::scalar('SELECT feature_key FROM features WHERE feature_key=?', [(string) $capability['entitlement_key']])) {
+            if ($capability['entitlement_key'] === null) {
+                $capabilityErrors[] = $capability['industry_slug'].':'.$capability['capability_key'].' has no capability entitlement gate';
+            } elseif (!Database::scalar('SELECT feature_key FROM features WHERE feature_key=?', [(string) $capability['entitlement_key']])) {
                 $capabilityErrors[] = $capability['industry_slug'].':'.$capability['capability_key'].' references an unknown entitlement';
             }
         }
