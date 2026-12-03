@@ -49,7 +49,15 @@ final class IndustryMaterialConsumptionService
         try {
             $record=Database::one('SELECT id,status'.($industry==='laundry'?',item_count':'').' FROM '.$definition['table'].' WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? FOR UPDATE',[$recordId,$context->tenantId,$context->productId,$context->branchId]);
             if(!$record)throw new DomainException('Operational record not found in the selected scope.');
-            $allowed=$industry==='florist'?['pending','confirmed']:['received','sorting'];
+            $allowed=match($industry){
+                'florist'=>['pending','confirmed'],
+                'laundry'=>['received','sorting'],
+                'auto-repair'=>['received','inspecting','awaiting_approval','approved'],
+                'car-wash'=>['queued'],
+                'cleaning'=>['requested','scheduled','assigned'],
+                'service-company'=>['requested','scheduled','assigned'],
+                default=>[],
+            };
             if(!in_array((string)$record['status'],$allowed,true))throw new DomainException('Material plan can only be changed before processing starts.');
             foreach($normalized as $itemId=>$quantity) {
                 if(!Database::scalar('SELECT id FROM inventory_items WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND is_active=1 FOR UPDATE',[$itemId,$context->tenantId,$context->productId,$context->branchId])) {
