@@ -129,6 +129,7 @@ jobs:
           test "$(query "SELECT COUNT(*) FROM industry_commerce_order_lines")" -eq 0
           test "$(query "SELECT COUNT(*) FROM industry_commerce_returns")" -eq 0
           test "$(query "SELECT COUNT(*) FROM industry_commerce_return_lines")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM laundry_order_items")" -eq 0
           test "$(query "SELECT COUNT(*) FROM petshop_catalog_items")" -eq 0
           test "$(query "SELECT COUNT(*) FROM clinic_appointments")" -eq 0
           test "$(query "SELECT COUNT(*) FROM veterinary_appointments")" -eq 0
@@ -149,7 +150,7 @@ jobs:
           test "$(query "SELECT COUNT(*) FROM plans WHERE product_id IS NOT NULL")" -eq 3
           test "$(query "SELECT COUNT(*) FROM subscriptions WHERE product_id IS NOT NULL")" -eq 1
           test "$(query "SELECT COUNT(*) FROM tenants WHERE industry_id IS NOT NULL")" -eq 1
-          test "$(query "SELECT COUNT(*) FROM schema_migrations")" -eq 24
+          test "$(query "SELECT COUNT(*) FROM schema_migrations")" -eq 25
       - name: Verify Phase 4 migration is safely resumable
         env:
           DB_HOST: 127.0.0.1
@@ -164,7 +165,7 @@ jobs:
           DB_CONTAINER="$(docker ps --filter "ancestor=${{ matrix.database }}" -q | head -n1)"
           docker exec "$DB_CONTAINER" mysql -uroot -proot -e "DELETE FROM schema_migrations WHERE migration IN ('003_industry_products.sql','004_industry_verticals.sql')" digital_menu
           php bin/migrate.php --apply
-          test "$(docker exec "$DB_CONTAINER" mysql -uroot -proot -N -e "SELECT COUNT(*) FROM schema_migrations" digital_menu)" -eq 24
+          test "$(docker exec "$DB_CONTAINER" mysql -uroot -proot -N -e "SELECT COUNT(*) FROM schema_migrations" digital_menu)" -eq 25
       - name: Run SaaS Core integration tests
         env:
           DB_HOST: 127.0.0.1
