@@ -742,6 +742,8 @@ $orderId=(int)$placedKitchenOrder['order']['id'];
 Database::run('INSERT INTO order_items(order_id,product_id,name,unit_price,quantity,total) VALUES(?,?,?,?,?,?)',[$orderId,$catalogProductId,'Espresso CI Product',90000,2,180000]);
 $hospitality=new HospitalityService();
 $ticketId=$hospitality->createTicket($contexts['restaurant'],$orderId);
+$directKitchenOrderUpdate=OrderService::updateStatus($orderId,$tenantIds['restaurant'],'confirmed',$ownerId,$productIds['restaurant'],0);
+phase4Assert(($directKitchenOrderUpdate['ok']??true)===false,'Direct order status changes must be blocked after a Kitchen Ticket exists.');
 $queuedEdit=OrderService::updateItems($orderId,$tenantIds['restaurant'],$productIds['restaurant'],0,[['id'=>$catalogProductId,'qty'=>1]],$ownerId);
 phase4Assert(($queuedEdit['ok']??true)===false,'Order items must be frozen after a kitchen ticket is created.');
 $foreignProductOrderId=Database::insert(
