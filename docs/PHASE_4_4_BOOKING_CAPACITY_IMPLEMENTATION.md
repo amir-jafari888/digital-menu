@@ -95,7 +95,12 @@ These are intentionally not guessed or silently defaulted:
 
 ## Verification status
 
-- PHP syntax and policy tests passed on the first Phase 4.4 CI run.
-- Migration 028 applied successfully on MySQL 8.0 and MariaDB 10.11.
-- The first migration-replay run failed only because the workflow assertion still expected 27 migrations after adding migration 028; the assertion was corrected to 28.
-- Full integration and canonical-schema checks must be rerun after the current test and workflow updates. Do not treat this branch as accepted until both database matrices are green.
+- PHP 8.1 syntax and policy tests: passed.
+- MySQL 8.0 integration and migration replay: passed.
+- MariaDB 10.11 integration and migration replay: passed.
+- Canonical schema imported twice on both database engines: passed.
+- Migration count and additive schema assertions for migrations 028 and 029: passed.
+- Phase 4.4 integration tests cover catalog contracts, CRM/Staff links, overlap protection, idempotency, travel capacity/lifecycle, hotel housekeeping, education transfers, and atomic rescheduling.
+- CI run: `47134763612`.
+
+The PR remains Draft and has not been merged. Owner decisions listed above remain acceptance blockers.
