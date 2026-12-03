@@ -183,6 +183,27 @@ final class SalonService
         }
     }
 
+    public function rescheduleAppointment(TenantContext $context,int $appointmentId,string $startsAt): void
+    {
+        $this->authorize($context,'salon.appointments.manage');
+        $starts=$this->dateTime($startsAt);
+        if($starts<new \DateTimeImmutable())throw new \InvalidArgumentException('Salon appointments can only be moved to a future time.');
+        $pdo=Database::pdo();$pdo->beginTransaction();
+        try{
+            $appointment=Database::one('SELECT a.id,a.status,a.booking_id,a.starts_at,a.ends_at,s.duration_minutes FROM salon_appointments a JOIN salon_services s ON s.id=a.service_id AND s.tenant_id=a.tenant_id AND s.product_id=a.product_id WHERE a.id=? AND a.tenant_id=? AND a.product_id=? AND a.branch_id=? FOR UPDATE',[$appointmentId,$context->tenantId,$context->productId,$context->branchId]);
+            if(!$appointment)throw new \DomainException('Appointment not found in selected scope.');
+            if(!in_array($appointment['status'],['pending','confirmed'],true)||(int)($appointment['booking_id']??0)<1)throw new \DomainException('Only active appointments with a shared Booking can be rescheduled.');
+            $ends=$starts->modify('+'.(int)$appointment['duration_minutes'].' minutes');
+            $startValue=$starts->format('Y-m-d H:i:s');$endValue=$ends->format('Y-m-d H:i:s');
+            if($appointment['starts_at']===$startValue&&$appointment['ends_at']===$endValue){$pdo->commit();return;}
+            (new ResourceBookingService())->rescheduleBooking($context,(int)$appointment['booking_id'],$startValue,$endValue);
+            Database::run('UPDATE salon_appointments SET starts_at=?,ends_at=? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$startValue,$endValue,$appointmentId,$context->tenantId,$context->productId,$context->branchId]);
+            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'salon.appointment.rescheduled','salon_appointment',$appointmentId,json_encode(['from'=>$appointment['starts_at'],'to'=>$startValue],JSON_THROW_ON_ERROR)]);
+            (new WorkflowReportingService())->recordTransition($context,'salon_appointment',$appointmentId,'rescheduled',(string)$appointment['starts_at'],$startValue,'');
+            $pdo->commit();
+        }catch(\Throwable $error){if($pdo->inTransaction())$pdo->rollBack();throw $error;}
+    }
+
     public function transitionAppointment(TenantContext $context,int $appointmentId,string $nextStatus): void
     {
         $this->authorize($context,'salon.appointments.manage');
