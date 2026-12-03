@@ -855,6 +855,14 @@ $commissions=$salon->commissions($contexts['salon']);
 phase4Assert(count($commissions)===1&&(int)$commissions[0]['commission_amount']===150000,'Completed salon appointments must create the expected commission.');
 $salon->transitionAppointment($contexts['salon'],$appointmentId,'completed');
 phase4Assert(count($salon->commissions($contexts['salon']))===1,'Completing an appointment twice must not duplicate commission.');
+$noShowAppointmentInput=$appointmentInput;
+$noShowAppointmentInput['idempotency_key']='salon-no-show-0001';
+$noShowAppointmentInput['starts_at']=$starts->modify('+4 hours')->format('Y-m-d H:i:s');
+$noShowAppointmentId=$salon->bookAppointment($contexts['salon'],$noShowAppointmentInput);
+$salon->transitionAppointment($contexts['salon'],$noShowAppointmentId,'no_show');
+$noShowBookingId=(int)Database::scalar('SELECT booking_id FROM salon_appointments WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=0',[$noShowAppointmentId,$tenantIds['salon'],$productIds['salon']]);
+phase4Assert($noShowBookingId>0&&(string)Database::scalar('SELECT status FROM bookings WHERE id=? AND tenant_id=? AND product_id=?',[$noShowBookingId,$tenantIds['salon'],$productIds['salon']])==='no_show','Salon no-show must synchronize the shared Booking and release staff capacity.');
+phase4Expect(DomainException::class,static function()use($salon,$contexts,$noShowAppointmentId,$starts):void{$salon->rescheduleAppointment($contexts['salon'],$noShowAppointmentId,$starts->modify('+5 hours')->format('Y-m-d H:i:s'));},'A salon appointment marked no-show must not be rescheduled as active.');
 $salonBranchId=(new BranchService())->create($tenantIds['salon'],'Salon Branch','salon-branch');
 $salonBranchContext=TenantContext::resolve($ownerId,$tenantIds['salon'],$salonBranchId,$productIds['salon']);
 phase4Expect(DomainException::class,static function()use($customerEngine,$salonBranchContext,$customerId):void{
