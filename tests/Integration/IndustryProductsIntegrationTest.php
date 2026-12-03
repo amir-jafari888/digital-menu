@@ -536,6 +536,47 @@ $privateDocumentId=Database::insert('INSERT INTO secure_documents(tenant_id,prod
 $resolvedDocument=$secureDocumentService->resolveForDownload($contexts['salon'],$privateDocumentId);
 phase4Assert($resolvedDocument['path']===$privatePath&&$resolvedDocument['name']==='private-fixture.txt'&&hash_file('sha256',$resolvedDocument['path'])===hash('sha256',$privateBytes),'Private document download must authorize scope and verify stored content integrity.');
 
+// Exercise real multipart HTTP upload and authenticated HTTP download against a private root.
+$httpDocRoot=sys_get_temp_dir().'/menuchi-http-public-'.bin2hex(random_bytes(6));
+$httpUploadPath=sys_get_temp_dir().'/menuchi-http-upload-'.bin2hex(random_bytes(6)).'.txt';
+$httpDownloadPath=sys_get_temp_dir().'/menuchi-http-download-'.bin2hex(random_bytes(6)).'.txt';
+phase4Assert(mkdir($httpDocRoot,0700,true),'HTTP test document root must be created.');
+$httpBytes='Real HTTP multipart upload and private download fixture';
+phase4Assert(file_put_contents($httpUploadPath,$httpBytes)!==false,'HTTP upload fixture must be written.');
+$httpPort=random_int(18000,28000);
+putenv('SECURE_TEST_USER_ID='.$ownerId);
+putenv('SECURE_TEST_TENANT_ID='.$tenantIds['salon']);
+putenv('SECURE_TEST_PRODUCT_ID='.$productIds['salon']);
+putenv('SECURE_TEST_BRANCH_ID=0');
+$serverPipes=[];
+$server=proc_open([PHP_BINARY,'-S','127.0.0.1:'.$httpPort,'-t',$httpDocRoot,__DIR__.'/SecureDocumentHttpRouter.php'],[0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']],$serverPipes,__DIR__);
+if(!is_resource($server))throw new RuntimeException('Secure document HTTP test server could not start.');
+fclose($serverPipes[0]);
+$serverReady=false;
+for($attempt=0;$attempt<40;$attempt++){
+    $socket=@fsockopen('127.0.0.1',$httpPort,$socketError,$socketMessage,0.1);
+    if(is_resource($socket)){fclose($socket);$serverReady=true;break;}
+    usleep(100000);
+}
+if(!$serverReady){proc_terminate($server);proc_close($server);throw new RuntimeException('Secure document HTTP test server did not become ready.');}
+$uploadPipes=[];
+$uploadProcess=proc_open(['curl','--fail','--silent','--show-error','-F','document=@'.$httpUploadPath.';type=text/plain','http://127.0.0.1:'.$httpPort.'/upload'],[0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']],$uploadPipes,__DIR__);
+fclose($uploadPipes[0]);$uploadJson=stream_get_contents($uploadPipes[1]);$uploadError=stream_get_contents($uploadPipes[2]);fclose($uploadPipes[1]);fclose($uploadPipes[2]);$uploadExit=proc_close($uploadProcess);
+if($uploadExit!==0){proc_terminate($server);proc_close($server);throw new RuntimeException('Real HTTP document upload failed: '.$uploadError.' '.$uploadJson);}
+$uploadResult=json_decode($uploadJson,true);
+$httpDocumentId=(int)($uploadResult['document_id']??0);
+phase4Assert($httpDocumentId>0,'Real HTTP upload must persist a secure document record.');
+$downloadProcess=proc_open(['curl','--fail','--silent','--show-error','--output',$httpDownloadPath,'http://127.0.0.1:'.$httpPort.'/download?document_id='.$httpDocumentId],[0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']],$downloadPipes,__DIR__);
+fclose($downloadPipes[0]);$downloadStdout=stream_get_contents($downloadPipes[1]);$downloadError=stream_get_contents($downloadPipes[2]);fclose($downloadPipes[1]);fclose($downloadPipes[2]);$downloadExit=proc_close($downloadProcess);
+proc_terminate($server);$serverStdout=stream_get_contents($serverPipes[1]);$serverStderr=stream_get_contents($serverPipes[2]);fclose($serverPipes[1]);fclose($serverPipes[2]);proc_close($server);
+if($downloadExit!==0)throw new RuntimeException('Real HTTP private document download failed: '.$downloadError.' '.$downloadStdout.' '.$serverStderr);
+phase4Assert(file_get_contents($httpDownloadPath)===$httpBytes,'HTTP download must return the exact uploaded bytes after private storage integrity verification.');
+$httpDocument=$secureDocumentService->resolveForDownload($contexts['salon'],$httpDocumentId);
+phase4Assert($httpDocument['mime']==='text/plain'&&$httpDocument['size']===strlen($httpBytes),'HTTP-uploaded document metadata must match the detected content.');
+@unlink($httpDocument['path']);@unlink($httpUploadPath);@unlink($httpDownloadPath);@rmdir($httpDocRoot);
+putenv('SECURE_TEST_USER_ID');putenv('SECURE_TEST_TENANT_ID');putenv('SECURE_TEST_PRODUCT_ID');putenv('SECURE_TEST_BRANCH_ID');
+
+
 $signedLink=$secureDocumentService->createSignedDownload($contexts['salon'],$privateDocumentId,120);
 phase4Assert(strlen($signedLink['token'])===64&&str_contains($signedLink['download_path'],$signedLink['token']),'Signed document link must return a strong opaque token and relative download path.');
 $signedDocument=$secureDocumentService->resolveSignedDownload($signedLink['token']);
