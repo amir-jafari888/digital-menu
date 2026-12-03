@@ -44,15 +44,25 @@ final class IndustryCommerceOrderService
                 if(!hash_equals((string)$existing['payload_hash'],$payloadHash))throw new DomainException('Commerce order idempotency key was reused with a different payload.');
                 $orderId=(int)$existing['id'];$pdo->commit();return ['order'=>$this->detail($context,$orderId),'idempotent_replay'=>true];
             }
-            $orderId=Database::insert("INSERT INTO industry_commerce_orders(tenant_id,product_id,branch_id,industry_slug,code,status,idempotency_key,payload_hash,created_by) VALUES(?,?,?,?,?,'draft',?,?,?)",[$context->tenantId,$context->productId,$context->branchId,$definition['industry'],$code,$idempotencyKey,$payloadHash,$context->userId]);
+            $prepared=[];$warehouseId=null;
             foreach($normalized as $recordId=>$quantity) {
                 $record=Database::one('SELECT id,'.$definition['name_column'].' AS item_name,sku,unit_price,status FROM '.$definition['table'].' WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? FOR UPDATE',[$recordId,$context->tenantId,$context->productId,$context->branchId]);
                 if(!$record||(string)$record['status']!=='active')throw new DomainException('Commerce order item is missing, inactive or outside the selected scope.');
-                $link=Database::one('SELECT l.inventory_item_id,i.sku,i.name,i.quantity_on_hand,i.reserved_quantity FROM industry_inventory_links l JOIN inventory_items i ON i.id=l.inventory_item_id AND i.tenant_id=l.tenant_id AND i.product_id=l.product_id AND i.branch_id=l.branch_id WHERE l.tenant_id=? AND l.product_id=? AND l.branch_id=? AND l.industry_slug=? AND l.record_id=? AND i.is_active=1 FOR UPDATE',[$context->tenantId,$context->productId,$context->branchId,$definition['industry'],$recordId]);
+                $link=Database::one('SELECT l.inventory_item_id,i.sku,i.name,i.warehouse_id,i.quantity_on_hand,i.reserved_quantity FROM industry_inventory_links l JOIN inventory_items i ON i.id=l.inventory_item_id AND i.tenant_id=l.tenant_id AND i.product_id=l.product_id AND i.branch_id=l.branch_id WHERE l.tenant_id=? AND l.product_id=? AND l.branch_id=? AND l.industry_slug=? AND l.record_id=? AND i.is_active=1 FOR UPDATE',[$context->tenantId,$context->productId,$context->branchId,$definition['industry'],$recordId]);
                 if(!$link)throw new DomainException('Every sellable apparel/pet-shop item must be linked to an active Inventory Ledger item.');
                 if(strtoupper((string)$record['sku'])!==strtoupper((string)$link['sku']))throw new DomainException('Catalog SKU and linked Inventory SKU do not match.');
                 if((float)$record['unit_price']<0)throw new DomainException('Catalog price snapshot is invalid.');
-                Database::run('INSERT INTO industry_commerce_order_lines(order_id,tenant_id,product_id,branch_id,record_id,inventory_item_id,sku_snapshot,item_name_snapshot,unit_price_snapshot,quantity) VALUES(?,?,?,?,?,?,?,?,?,?)',[$orderId,$context->tenantId,$context->productId,$context->branchId,$recordId,(int)$link['inventory_item_id'],(string)$record['sku'],(string)$record['item_name'],(int)$record['unit_price'],number_format($quantity,3,'.','')]);
+                $lineWarehouse=(int)$link['warehouse_id'];
+                if($lineWarehouse<1)throw new DomainException('Commerce item must belong to an active inventory warehouse.');
+                if($warehouseId===null)$warehouseId=$lineWarehouse;
+                elseif($warehouseId!==$lineWarehouse)throw new DomainException('A commerce order must use one warehouse; split lines by warehouse.');
+                $prepared[]=['record_id'=>(int)$recordId,'quantity'=>$quantity,'record'=>$record,'link'=>$link];
+            }
+            if($warehouseId===null)throw new DomainException('Commerce order has no inventory warehouse.');
+            $orderId=Database::insert("INSERT INTO industry_commerce_orders(tenant_id,product_id,branch_id,warehouse_id,industry_slug,code,status,idempotency_key,payload_hash,created_by) VALUES(?,?,?,?,?,?,'draft',?,?,?)",[$context->tenantId,$context->productId,$context->branchId,$warehouseId,$definition['industry'],$code,$idempotencyKey,$payloadHash,$context->userId]);
+            foreach($prepared as $line) {
+                $record=$line['record'];$link=$line['link'];
+                Database::run('INSERT INTO industry_commerce_order_lines(order_id,tenant_id,product_id,branch_id,record_id,inventory_item_id,sku_snapshot,item_name_snapshot,unit_price_snapshot,quantity) VALUES(?,?,?,?,?,?,?,?,?,?)',[$orderId,$context->tenantId,$context->productId,$context->branchId,$line['record_id'],(int)$link['inventory_item_id'],(string)$record['sku'],(string)$record['item_name'],(int)$record['unit_price'],number_format((float)$line['quantity'],3,'.','')]);
             }
             Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'industry.commerce.order.created','industry_commerce_order',$orderId,json_encode(['industry'=>$definition['industry'],'line_count'=>count($normalized)],JSON_THROW_ON_ERROR)]);
             $pdo->commit();
