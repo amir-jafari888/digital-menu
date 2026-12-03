@@ -2054,6 +2054,39 @@ $router->post('/tenant/products/{productId}/hotel/rooms/{resourceId}/housekeepin
     catch (DomainException $e) { Response::error($e->getMessage(),409); }
 });
 
+// Education: bind class sessions to actual classroom/instructor Resources.
+$router->post('/tenant/products/{productId}/education/classes/{classId}/booking', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+        Response::ok(['booking'=>(new EducationService())->linkClassBooking($context,(int)$params['classId'],Request::all())],201);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('Class resource allocation conflicts with an existing booking.',409); }
+});
+$router->post('/tenant/products/{productId}/education/classes/{classId}/transition', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+        (new EducationService())->transitionClass($context,(int)$params['classId'],Request::string('status'),Request::string('reason'));
+        Response::ok(['updated'=>true]);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+});
+$router->post('/tenant/products/{productId}/education/enrollments/{enrollmentId}/transfer', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+        $id=(new EducationService())->transferEnrollment($context,(int)$params['enrollmentId'],Request::int('target_class_id'));
+        Response::ok(['enrollment_id'=>$id]);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('Enrollment transfer conflicts with an existing class enrollment.',409); }
+});
+
 $router->fallback(static function (): void {
     Response::error('مسیر API پیدا نشد.', 404);
 });
