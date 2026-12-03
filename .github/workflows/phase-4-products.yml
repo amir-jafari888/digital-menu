@@ -79,7 +79,7 @@ jobs:
         run: |
           DB_CONTAINER="$(docker ps --filter "ancestor=${{ matrix.database }}" -q | head -n1)"
           query() { docker exec "$DB_CONTAINER" mysql -uroot -proot -N -e "$1" digital_menu; }
-          test "$(query "SELECT COUNT(*) FROM schema_migrations")" -eq 23
+          test "$(query "SELECT COUNT(*) FROM schema_migrations")" -eq 24
           test "$(query "SELECT COUNT(*) FROM inventory_items")" -eq 0
           test "$(query "SELECT COUNT(*) FROM inventory_warehouses")" -eq 0
           test "$(query "SELECT COUNT(*) FROM inventory_reservations")" -eq 0
@@ -94,6 +94,10 @@ jobs:
           test "$(query "SELECT COUNT(*) FROM industry_material_recipe_lines")" -eq 0
           test "$(query "SELECT COUNT(*) FROM industry_material_consumptions")" -eq 0
           test "$(query "SELECT COUNT(*) FROM industry_material_consumption_lines")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM industry_commerce_orders")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM industry_commerce_order_lines")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM industry_commerce_returns")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM industry_commerce_return_lines")" -eq 0
           test "$(query "SELECT COUNT(*) FROM inventory_recipe_headers")" -eq 0
           test "$(query "SELECT COUNT(*) FROM inventory_recipe_lines")" -eq 0
           test "$(query "SELECT COUNT(*) FROM inventory_recipe_consumptions")" -eq 0
@@ -143,11 +147,11 @@ jobs:
           MIGRATIONS_BACKUP_CONFIRMED: "1"
         run: |
           DB_CONTAINER="$(docker ps --filter "ancestor=${{ matrix.database }}" -q | head -n1)"
-          docker exec "$DB_CONTAINER" mysql -uroot -proot -e "DELETE FROM schema_migrations WHERE migration IN ('003_industry_products.sql','004_industry_verticals.sql','012_inventory_recipe_consumption.sql','013_salon_shared_engine_bridge.sql','014_industry_record_links.sql','015_customer_crm_tags_timeline.sql','016_industry_inventory_links.sql','017_resource_booking_buffers_recurring.sql','018_inventory_production_engine.sql','019_secure_document_signed_links.sql','020_notification_event_routes.sql','021_bakery_production_links.sql','022_inventory_returns.sql','023_industry_material_consumption.sql')" digital_menu
+          docker exec "$DB_CONTAINER" mysql -uroot -proot -e "DELETE FROM schema_migrations WHERE migration IN ('003_industry_products.sql','004_industry_verticals.sql','012_inventory_recipe_consumption.sql','013_salon_shared_engine_bridge.sql','014_industry_record_links.sql','015_customer_crm_tags_timeline.sql','016_industry_inventory_links.sql','017_resource_booking_buffers_recurring.sql','018_inventory_production_engine.sql','019_secure_document_signed_links.sql','020_notification_event_routes.sql','021_bakery_production_links.sql','022_inventory_returns.sql','023_industry_material_consumption.sql','024_industry_commerce_orders.sql')" digital_menu
           docker exec "$DB_CONTAINER" mysql -uroot -proot -e "ALTER TABLE industry_record_links DROP FOREIGN KEY fk_industry_record_production_recipe, DROP FOREIGN KEY fk_industry_record_production_batch, DROP INDEX idx_industry_record_production_recipe, DROP INDEX uq_industry_record_production_batch, DROP COLUMN production_batch_id, DROP COLUMN production_recipe_id" digital_menu
-          docker exec "$DB_CONTAINER" mysql -uroot -proot -e "DROP TABLE IF EXISTS industry_material_consumption_lines; DROP TABLE IF EXISTS industry_material_consumptions; DROP TABLE IF EXISTS industry_material_recipe_lines; DROP TABLE IF EXISTS industry_material_recipe_headers; DROP TABLE IF EXISTS inventory_return_lines; DROP TABLE IF EXISTS inventory_returns" digital_menu
+          docker exec "$DB_CONTAINER" mysql -uroot -proot -e "DROP TABLE IF EXISTS industry_commerce_return_lines; DROP TABLE IF EXISTS industry_commerce_returns; DROP TABLE IF EXISTS industry_commerce_order_lines; DROP TABLE IF EXISTS industry_commerce_orders; DROP TABLE IF EXISTS industry_material_consumption_lines; DROP TABLE IF EXISTS industry_material_consumptions; DROP TABLE IF EXISTS industry_material_recipe_lines; DROP TABLE IF EXISTS industry_material_recipe_headers; DROP TABLE IF EXISTS inventory_return_lines; DROP TABLE IF EXISTS inventory_returns" digital_menu
           php bin/migrate.php --apply
-          test "$(docker exec "$DB_CONTAINER" mysql -uroot -proot -N -e "SELECT COUNT(*) FROM schema_migrations" digital_menu)" -eq 23
+          test "$(docker exec "$DB_CONTAINER" mysql -uroot -proot -N -e "SELECT COUNT(*) FROM schema_migrations" digital_menu)" -eq 24
       - name: Run SaaS Core integration
         env:
           DB_HOST: 127.0.0.1
