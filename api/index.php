@@ -2149,6 +2149,67 @@ $router->post('/tenant/products/{productId}/education/students/{studentId}/custo
     catch (DomainException $e) { Response::error($e->getMessage(),409); }
 });
 
+$router->get('/tenant/products/{productId}/clinic/services', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    try {$context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));Response::ok(['services'=>(new BookingVerticalService())->clinicServices($context)]);}
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/clinic/services', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);Csrf::assert();
+    try {$context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));Response::ok(['service_id'=>(new BookingVerticalService())->createClinicService($context,Request::all())],201);}
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+    catch (PDOException $e) { Response::error('Clinic service code already exists.',409); }
+});
+$router->get('/tenant/products/{productId}/veterinary/services', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    try {$context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));Response::ok(['services'=>(new BookingVerticalService())->veterinaryServices($context)]);}
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/veterinary/services', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);Csrf::assert();
+    try {$context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));Response::ok(['service_id'=>(new BookingVerticalService())->createVeterinaryService($context,Request::all())],201);}
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+    catch (PDOException $e) { Response::error('Veterinary service code already exists.',409); }
+});
+$router->get('/tenant/products/{productId}/event-venue/packages', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    try {$context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));Response::ok(['packages'=>(new BookingVerticalService())->eventVenuePackages($context)]);}
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/event-venue/packages', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);Csrf::assert();
+    try {$context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));Response::ok(['package_id'=>(new BookingVerticalService())->createEventVenuePackage($context,Request::all())],201);}
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+    catch (PDOException $e) { Response::error('Event package code already exists.',409); }
+});
+$router->get('/tenant/products/{productId}/photography/packages', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    try {$context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));Response::ok(['packages'=>(new BookingVerticalService())->photographyPackages($context)]);}
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/photography/packages', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);Csrf::assert();
+    try {$context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));Response::ok(['package_id'=>(new BookingVerticalService())->createPhotographyPackage($context,Request::all())],201);}
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+    catch (PDOException $e) { Response::error('Photography package code already exists.',409); }
+});
+$router->get('/tenant/products/{productId}/hotel/rooms/{resourceId}/profile', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    try {$context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));Response::ok(['profile'=>(new BookingVerticalService())->hotelRoomProfile($context,(int)$params['resourceId'])]);}
+    catch (DomainException $e) { Response::error($e->getMessage(),404); }
+});
+$router->post('/tenant/products/{productId}/hotel/rooms/{resourceId}/profile', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);Csrf::assert();
+    try {$context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));Response::ok(['profile_id'=>(new BookingVerticalService())->registerHotelRoomProfile($context,(int)$params['resourceId'],Request::all())],201);}
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('Hotel room profile already exists.',409); }
+});
+
 $router->fallback(static function (): void {
     Response::error('مسیر API پیدا نشد.', 404);
 });
