@@ -27,9 +27,11 @@ final class SubscriptionService {
         $pdo=Database::pdo();$pdo->beginTransaction();
         try{
             Database::one('SELECT id FROM tenants WHERE id=? FOR UPDATE',[$tenantId]);
-            $composition=(new RegistryService())->validateProductComposition((int)$plan['product_id']);
-            if(!$composition['valid'])throw new \\DomainException('Product composition is invalid: '.implode('; ',$composition['errors']));
-            foreach($composition['modules'] as $module)if($module['status']!=='published')throw new \\DomainException('Every product module must be published before subscription start.');
+            if($plan['product_industry_slug']!=='other') {
+                $composition=(new RegistryService())->validateProductComposition((int)$plan['product_id']);
+                if(!$composition['valid'])throw new \\DomainException('Product composition is invalid: '.implode('; ',$composition['errors']));
+                foreach($composition['modules'] as $module)if($module['status']!=='published')throw new \\DomainException('Every product module must be published before subscription start.');
+            }
             $current=Database::all("SELECT id,plan_id,status FROM subscriptions WHERE tenant_id=? AND product_id=? AND status IN ('trial','active') FOR UPDATE",[$tenantId,(int)$plan['product_id']]);
             if($current!==[])throw new \\DomainException('An active subscription already exists for this product. Cancel it explicitly before starting another subscription; automatic replacement is disabled.');
             $sid=Database::insert("INSERT INTO subscriptions(tenant_id,product_id,plan_id,billing,price,starts_at,ends_at,status) VALUES(?,?,?,?,?,?,?,'active')",[$tenantId,(int)$plan['product_id'],$planId,$billing,$price,$start,$end]);
