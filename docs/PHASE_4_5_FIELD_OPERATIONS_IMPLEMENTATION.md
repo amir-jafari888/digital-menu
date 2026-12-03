@@ -15,7 +15,7 @@ Branch: phase-4.5/service-field-operations
 - Class and class-session records support instructor/room references, explicit time range and capacity.
 - Enrollment is capacity-checked under a row lock, rejects duplicate member enrollment, and releases capacity on cancellation.
 - Canceling a class session closes active enrollments and its shared Resource Booking atomically; completing a class with unresolved enrollments is rejected.
-- Existing member check-in/out validates membership status/date, prevents duplicate open visits and consumes a configured visit allowance atomically.
+- Explicit renewal applies an active selected plan and caller-supplied start date, recalculates expiry, resets session allowance and audits the change. Existing member check-in/out validates membership status/date, prevents duplicate open visits and consumes a configured visit allowance atomically.
 
 ### Real estate
 - Typed owner/co-owner/beneficiary/representative relationship records can reference a scoped property listing.
@@ -52,7 +52,7 @@ Branch: phase-4.5/service-field-operations
 - Additional-cost notes are recorded without inventing settlement policy; explicit material plans use shared Inventory.
 
 ## Verification added
-- Gym plan-to-membership validation, class capacity, duplicate enrollment, cancellation cascade and Booking synchronization.
+- Gym plan-to-membership validation, explicit renewal, class capacity, duplicate enrollment, cancellation cascade and Booking synchronization.
 - Real-estate party/lead/viewing/contract metadata, lead scope and viewing no-show synchronization.
 - Repair vehicle/diagnostic/estimate and additional-cost records.
 - Car-wash catalog/bay dispatch and Booking/queue completion synchronization.
