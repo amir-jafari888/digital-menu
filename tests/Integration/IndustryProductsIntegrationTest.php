@@ -893,6 +893,8 @@ phase4Expect(DomainException::class,static function()use($salon,$salonBranchCont
 
 $education=new EducationService();
 $studentId=$education->createStudent($contexts['education'],['student_code'=>'STU-001','full_name'=>'Student One','phone'=>'09121111111']);
+$educationCustomerId=$customerEngine->create($contexts['education'],['display_name'=>'Student One','phone'=>'09121111111']);
+$education->linkStudentCustomer($contexts['education'],$studentId,$educationCustomerId);
 $courseId=$education->createCourse($contexts['education'],['code'=>'php-basics','title'=>'PHP Basics','duration_weeks'=>4,'price'=>2000000]);
 $education->setCourseStatus($contexts['education'],$courseId,'published');
 $classStart=(new DateTimeImmutable('+3 days'))->setTime(9,0,0);
