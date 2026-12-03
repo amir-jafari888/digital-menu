@@ -70,7 +70,7 @@ final class ProductRegistryAuditService
              LEFT JOIN module_capabilities mc ON mc.capability_id=ic.id
              LEFT JOIN modules m ON m.id=mc.module_id
              WHERE i.slug<>'other'
-             GROUP BY i.slug,ic.id,ic.capability_key,ic.delivery_status,ic.entitlement_key
+             GROUP BY i.slug,i.sort_order,ic.id,ic.sort_order,ic.capability_key,ic.delivery_status,ic.entitlement_key
              ORDER BY i.sort_order,ic.sort_order,ic.id"
         );
 
