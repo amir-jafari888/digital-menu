@@ -160,6 +160,28 @@ $router->put('/tenant/products/{productId}/modules/{slug}/settings', static func
 // Phase 4: product-scoped operational APIs. The dashboard UI remains deferred.
 // ---------------------------------------------------------------------------
 
+// Product-owned menus; legacy tenant menus are never auto-assigned.
+$router->get('/tenant/products/{productId}/menus', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try {(new AuthorizationService())->require($context,'menu.view');Response::ok(['menus'=>(new \App\Services\MenuProductService())->list($context)]);}
+    catch(DomainException $e){Response::error($e->getMessage(),403);}
+});
+$router->post('/tenant/products/{productId}/menus', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();$context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try {(new AuthorizationService())->require($context,'menu.manage');$id=(new \App\Services\MenuProductService())->create($context,Request::string('name'));Response::ok(['menu_id'=>$id],201);}
+    catch(InvalidArgumentException $e){Response::error($e->getMessage(),422);}
+    catch(DomainException $e){Response::error($e->getMessage(),403);}
+});
+$router->put('/tenant/products/{productId}/menus/{menuId}/ownership', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();$context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try {(new AuthorizationService())->require($context,'menu.manage');(new \App\Services\MenuProductService())->assignExisting($context,(int)$params['menuId']);Response::ok(['assigned'=>true]);}
+    catch(InvalidArgumentException $e){Response::error($e->getMessage(),422);}
+    catch(DomainException $e){Response::error($e->getMessage(),409);}
+});
+
 // Inventory ledger
 
 $router->get('/tenant/products/{productId}/inventory/production-recipes', static function (array $params): void {

@@ -66,8 +66,18 @@ final class OrderService
             return ['ok' => false, 'error' => 'تعداد کل اقلام سفارش بیش از حد مجاز است.'];
         }
 
-        if ($menuId !== null && !(new Menu())->belongsToTenant($menuId, $tenantId)) {
-            return ['ok' => false, 'error' => 'منوی انتخابی معتبر نیست.'];
+        $menuProductId = null;
+        if ($menuId !== null) {
+            $menu = Database::one('SELECT id, saas_product_id FROM menus WHERE id = ? AND tenant_id = ? LIMIT 1', [$menuId, $tenantId]);
+            if ($menu === null) return ['ok' => false, 'error' => 'منوی انتخابی معتبر نیست.'];
+            $menuProductId = $menu['saas_product_id'] !== null ? (int) $menu['saas_product_id'] : null;
+            if ($menuProductId !== null) {
+                $allowedCount = (int) Database::scalar(
+                    'SELECT COUNT(DISTINCT p.id) FROM products p JOIN categories c ON c.id = p.category_id AND c.tenant_id = p.tenant_id WHERE p.tenant_id = ? AND c.menu_id = ? AND p.id IN (' . implode(',', array_fill(0, count($wanted), '?')) . ')',
+                    array_merge([$tenantId, $menuId], array_keys($wanted))
+                );
+                if ($allowedCount !== count($wanted)) return ['ok' => false, 'error' => 'یکی از اقلام سفارش متعلق به منوی انتخاب‌شده نیست.'];
+            }
         }
 
         if ($tableId !== null) {
@@ -158,10 +168,10 @@ final class OrderService
             $code = self::uniqueOrderCode();
             $orderId = Database::insert(
                 'INSERT INTO orders
-                    (tenant_id, branch_id, menu_id, table_id, customer_id, code, type, status,
+                    (tenant_id, branch_id, menu_id, saas_product_id, table_id, customer_id, code, type, status,
                      subtotal, discount, total, points_earned, note, placed_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, \'pending\', ?, 0, ?, 0, ?, NOW())',
-                [$tenantId, $branchId, $menuId, $tableId, $customerId, $code, $type, $subtotal, $subtotal, $note]
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, \'pending\', ?, 0, ?, 0, ?, NOW())',
+                [$tenantId, $branchId, $menuId, $menuProductId, $tableId, $customerId, $code, $type, $subtotal, $subtotal, $note]
             );
 
             foreach ($lines as $line) {

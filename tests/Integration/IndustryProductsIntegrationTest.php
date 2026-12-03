@@ -27,6 +27,8 @@ use App\Services\RestaurantService;
 use App\Services\SalonService;
 use App\Services\SubscriptionService;
 use App\Services\TenantService;
+use App\Services\MenuProductService;
+use App\Services\OrderService;
 
 function phase4Assert(bool $condition,string $message):void
 {
@@ -883,6 +885,25 @@ phase4Expect(DomainException::class,static function()use($crmEngine,$otherContex
 },'Customer interaction timeline must not cross tenant scope.');
 $crmEngine->removeTag($contexts['restaurant'],$crmCustomerId,$vipTagId);
 phase4Assert(count($crmEngine->customerTags($contexts['restaurant'],$crmCustomerId))===0,'Customer tag removal must affect only the scoped assignment.');
+
+// Product-owned menu/order isolation. Legacy ownership is never inferred.
+$menuService=new MenuProductService();
+$menuId=$menuService->create($contexts['restaurant'],'Restaurant primary menu');
+$catId=Database::insert('INSERT INTO categories(tenant_id,menu_id,name,is_active) VALUES(?,?,?,1)',[$tenantIds['restaurant'],$menuId,'Hot drinks']);
+$itemId=Database::insert('INSERT INTO products(tenant_id,category_id,name,price,is_available) VALUES(?,?,?,?,1)',[$tenantIds['restaurant'],$catId,'Menu-owned espresso',250]);
+$placed=OrderService::place($tenantIds['restaurant'],['items'=>[['id'=>$itemId,'qty'=>1]]],$menuId);
+phase4Assert(($placed['ok']??false)===true,'Product-owned menu must accept its own items.');
+$stored=Database::one('SELECT saas_product_id,menu_id FROM orders WHERE id=?',[(int)$placed['order']['id']]);
+phase4Assert((int)$stored['saas_product_id']===$productIds['restaurant']&&(int)$stored['menu_id']===$menuId,'New order must inherit SaaS product ownership from its menu.');
+$otherMenu=$menuService->create($contexts['restaurant'],'Restaurant second menu');
+$otherCat=Database::insert('INSERT INTO categories(tenant_id,menu_id,name,is_active) VALUES(?,?,?,1)',[$tenantIds['restaurant'],$otherMenu,'Desserts']);
+$otherItem=Database::insert('INSERT INTO products(tenant_id,category_id,name,price,is_available) VALUES(?,?,?,?,1)',[$tenantIds['restaurant'],$otherCat,'Menu-owned cake',300]);
+$cross=OrderService::place($tenantIds['restaurant'],['items'=>[['id'=>$otherItem,'qty'=>1]]],$menuId);
+phase4Assert(($cross['ok']??true)===false,'Product-owned menu must reject another menu items.');
+$legacy=Database::insert('INSERT INTO menus(tenant_id,name,is_default,is_published,qr_token) VALUES(?,?,0,1,?)',[$tenantIds['restaurant'],'Legacy unassigned menu',bin2hex(random_bytes(16))]);
+$menuService->assignExisting($contexts['restaurant'],$legacy);
+phase4Assert((int)Database::scalar('SELECT saas_product_id FROM menus WHERE id=?',[$legacy])===$productIds['restaurant'],'Explicit legacy assignment must persist selected product.');
+phase4Expect(DomainException::class,static function()use($menuService,$contexts,$legacy):void{$menuService->assignExisting($contexts['cafe'],$legacy);},'Menu ownership cannot move across SaaS products.');
 
 Database::pdo()->exec('DROP TABLE IF EXISTS test_inventory_concurrency_workers');
 Database::pdo()->exec('DROP TABLE IF EXISTS test_inventory_concurrency_barriers');

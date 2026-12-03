@@ -3489,3 +3489,11 @@ CREATE TABLE IF NOT EXISTS laundry_order_items (
  CONSTRAINT fk_laundry_order_item_order FOREIGN KEY(order_id) REFERENCES laundry_orders(id) ON DELETE CASCADE,
  CONSTRAINT fk_laundry_order_item_creator FOREIGN KEY(created_by) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Phase 4.3: product ownership columns; NULL preserves unclassified legacy records.
+ALTER TABLE menus ADD COLUMN saas_product_id INT UNSIGNED NULL AFTER tenant_id;
+CREATE INDEX idx_menus_saas_product ON menus(tenant_id,saas_product_id,is_default);
+ALTER TABLE menus ADD CONSTRAINT fk_menus_saas_product FOREIGN KEY(saas_product_id) REFERENCES saas_products(id) ON DELETE RESTRICT;
+ALTER TABLE orders ADD COLUMN saas_product_id INT UNSIGNED NULL AFTER tenant_id;
+CREATE INDEX idx_orders_saas_product ON orders(tenant_id,saas_product_id,status,placed_at);
+ALTER TABLE orders ADD CONSTRAINT fk_orders_saas_product FOREIGN KEY(saas_product_id) REFERENCES saas_products(id) ON DELETE RESTRICT;
