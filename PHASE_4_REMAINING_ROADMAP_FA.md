@@ -248,6 +248,8 @@
 - [x] مالکیت صریح Menu و Order به SaaS Product؛ شناسه `order_items.product_id` همچنان شناسه کالای کاتالوگ است.
 - [x] پنل کاتالوگ، دسته‌بندی و منو در محدوده Product؛ منوی عمومی فقط وقتی قابل سفارش است که مالکیت Product معتبر و فعال داشته باشد.
 - [x] عدم انتساب خودکار داده‌های Legacy؛ منوی قدیمی دارای سفارش تاریخی از انتساب خودکار رد می‌شود.
+- [x] ثبت سفارش عمومی با idempotency key و request hash؛ retry یکسان همان سفارش را برمی‌گرداند و payload متفاوت با همان کلید رد می‌شود.
+- [x] اصلاح اقلام سفارش با replay امن و snapshot قبل/بعد در Audit؛ اصلاح بعد از تأیید یا ایجاد Kitchen Ticket مسدود است.
 - [x] سفارش رستوران/کافه از منوی محصول‌محور، اعتبارسنجی کامل اقلام و رد سبد ناقص/نامعتبر.
 - [x] اصلاح اتمیک اقلام سفارش در وضعیت pending، جلوگیری از اصلاح پس از تأیید یا ورود به صف آشپزخانه، و ثبت snapshot قبل/بعد در Audit.
 - [x] Idempotency اصلاح سفارش با replay امن؛ retry یک اصلاح یکسان قیمت snapshot را تغییر نمی‌دهد.
@@ -257,7 +259,7 @@
 - [x] Florist: Material Plan صریح، مصرف اتمیک per-order و تحویل.
 - [x] Laundry: پذیرش و برچسب‌گذاری اقلام، پردازش مرحله‌ای، کنترل کیفیت، Rework، مصرف per-item و تحویل قلم‌به‌قلم.
 - [x] اتصال‌ها و تست‌های Integration موجود برای CRM، Staff، Resource/Booking، Inventory، Workflow و Notification در سناریوهای محصولات.
-- [x] تست‌های Integration و Migration روی MySQL 8.0 و MariaDB 10.11 و تست PHP 8.1 Syntax/Policy در Commit `53a37f8a6384f911d286df5f757c04cbebe6c4a7`.
+- [x] تست‌های Integration و Migration روی MySQL 8.0 و MariaDB 10.11 و تست PHP 8.1 Syntax/Policy در Commit `179bbf20caac3045639f54cd94d89faad3d69667`.
 
 **Owner / Environment Gates — خارج از اختیار پیاده‌سازی خودکار:**
 - [ ] قرارداد مالی: currency، tax، rounding، discount، invoice، payment، refund، settlement و commission. در حال حاضر Financial Engine و قرارداد مالی قابل اتکایی در این محدوده وجود ندارد؛ هیچ محاسبه مالی فرضی اضافه نشده است.
