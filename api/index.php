@@ -1922,7 +1922,7 @@ $router->post('/tenant/products/{productId}/industry-workflow/{recordId}/links/b
     Csrf::assert();
     try {
         $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
-        $links=(new IndustryVerticalService())->linkBooking($context,(int)$params['recordId'],Request::all());
+        $links=(new BookingVerticalService())->linkWorkflowBooking($context,(int)$params['recordId'],Request::all());
         Response::ok(['links'=>$links],201);
     } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
     catch (DomainException $e) { Response::error($e->getMessage(),409); }
@@ -1979,6 +1979,78 @@ $router->post('/tenant/products/{productId}/industry-workflow/{recordId}/links/i
     } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
     catch (DomainException $e) { Response::error($e->getMessage(),409); }
     catch (PDOException $e) { Response::error('Inventory link conflicts with an existing record.',409); }
+});
+
+// Phase 4.4: explicit Trip/Departure capacity and Hotel room operations.
+$router->get('/tenant/products/{productId}/travel/trips', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+        Response::ok(['trips'=>(new BookingVerticalService())->trips($context)]);
+    } catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/travel/trips', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+        Response::ok(['trip_id'=>(new BookingVerticalService())->createTrip($context,Request::all())],201);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+    catch (PDOException $e) { Response::error('Trip code conflicts with an existing record.',409); }
+});
+$router->get('/tenant/products/{productId}/travel/trips/{tripId}/departures', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+        Response::ok(['departures'=>(new BookingVerticalService())->departures($context,(int)$params['tripId'])]);
+    } catch (DomainException $e) { Response::error($e->getMessage(),404); }
+});
+$router->post('/tenant/products/{productId}/travel/trips/{tripId}/departures', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+        Response::ok(['departure_id'=>(new BookingVerticalService())->createDeparture($context,(int)$params['tripId'],Request::all())],201);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('Departure conflicts with an existing trip or Resource.',409); }
+});
+$router->post('/tenant/products/{productId}/travel/departures/{departureId}/bookings', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+        Response::ok((new BookingVerticalService())->bookDeparture($context,(int)$params['departureId'],Request::all()),201);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('Departure capacity or idempotency constraint rejected the booking.',409); }
+});
+$router->post('/tenant/products/{productId}/travel/bookings/{bookingId}/cancel', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+        (new BookingVerticalService())->cancelDepartureBooking($context,(int)$params['bookingId'],Request::string('reason'));
+        Response::ok(['canceled'=>true]);
+    } catch (DomainException $e) { Response::error($e->getMessage(),409); }
+});
+$router->get('/tenant/products/{productId}/hotel/rooms/{resourceId}/housekeeping', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+        Response::ok(['housekeeping'=>(new BookingVerticalService())->housekeeping($context,(int)$params['resourceId'])]);
+    } catch (DomainException $e) { Response::error($e->getMessage(),404); }
+});
+$router->post('/tenant/products/{productId}/hotel/rooms/{resourceId}/housekeeping', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+        (new BookingVerticalService())->setHousekeeping($context,(int)$params['resourceId'],Request::string('status'),Request::string('note'));
+        Response::ok(['updated'=>true]);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
 });
 
 $router->fallback(static function (): void {
