@@ -96,12 +96,37 @@ final class Phase45DomainService
         $pdo=Database::pdo();$pdo->beginTransaction();
         try{
             if($parentId!==null)$this->lockParent($context,$industry,$parentId);
+            if(in_array($kind,['gym-class','gym-class-session'],true)){
+                if(isset($payload['instructor_staff_id']))$this->assertScopedReference($context,'staff_profiles',(int)$payload['instructor_staff_id']);
+                if(isset($payload['room_resource_id']))$this->assertScopedReference($context,'resources',(int)$payload['room_resource_id']);
+            }
+            if($kind==='property-party'&&$parentId!==null){
+                if(!Database::scalar('SELECT id FROM real_estate_listings WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$parentId,$context->tenantId,$context->productId,$context->branchId]))throw new \\DomainException('Property party must reference a listing in the current scope.');
+            }
+            if($kind==='property-viewing'&&isset($payload['staff_profile_id']))$this->assertScopedReference($context,'staff_profiles',(int)$payload['staff_profile_id']);
+            if($kind==='repair-diagnostic'&&isset($payload['technician_staff_id']))$this->assertScopedReference($context,'staff_profiles',(int)$payload['technician_staff_id']);
+            if($kind==='wash-bay'&&isset($payload['resource_id']))$this->assertScopedReference($context,'resources',(int)$payload['resource_id']);
+            if($kind==='wash-bay-assignment'){
+                $this->assertScopedReference($context,'staff_profiles',(int)($payload['staff_profile_id']??0));
+                if(!Database::scalar('SELECT id FROM car_wash_queue WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[(int)($payload['queue_record_id']??0),$context->tenantId,$context->productId,$context->branchId]))throw new \\DomainException('Wash queue record not found in the current scope.');
+            }
+            if($kind==='checklist-run'){
+                $template=Database::one("SELECT id,payload_json,status FROM industry_domain_records WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND industry_slug='cleaning' AND record_kind='checklist-template'",[(int)($payload['template_record_id']??0),$context->tenantId,$context->productId,$context->branchId]);
+                if(!$template||(string)$template['status']!=='active')throw new \\DomainException('An active checklist template in the current scope is required.');
+                $this->assertScopedReference($context,'staff_profiles',(int)($payload['assigned_staff_id']??0));
+            }
+            if($kind==='service-mission'){
+                $catalog=Database::one("SELECT id,status FROM industry_domain_records WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND industry_slug='service-company' AND record_kind='service-catalog'",[(int)($payload['service_catalog_id']??0),$context->tenantId,$context->productId,$context->branchId]);
+                if(!$catalog||(string)$catalog['status']!=='active')throw new \\DomainException('An active service catalog item in the current scope is required.');
+                foreach(($payload['team_staff_ids']??[]) as $staffId)$this->assertScopedReference($context,'staff_profiles',(int)$staffId);
+                if(isset($payload['scheduled_at'],$payload['sla_due_at'])&&$payload['sla_due_at']<$payload['scheduled_at'])throw new \\InvalidArgumentException('Mission SLA cannot precede its scheduled time.');
+            }
             if($kind==='property-viewing'){
                 $leadId=(int)($payload['lead_record_id']??0);
                 if(!Database::scalar("SELECT id FROM industry_domain_records WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND industry_slug='real-estate' AND record_kind='property-lead'",[$leadId,$context->tenantId,$context->productId,$context->branchId]))throw new \\DomainException('Viewing must reference a lead in the current scope.');
             }
             if($kind==='property-contract-record'&&isset($payload['document_id'])){
-                if(!Database::scalar('SELECT id FROM uploaded_files WHERE id=? AND tenant_id=?',[(int)$payload['document_id'],$context->tenantId]))throw new \\DomainException('Contract document is not available in the current tenant.');
+                if(!Database::scalar('SELECT id FROM secure_documents WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status='active'',[(int)$payload['document_id'],$context->tenantId,$context->productId,$context->branchId]))throw new \\DomainException('Contract document is not available in the current tenant.');
             }
             if($kind==='repair-estimate'||$kind==='service-estimate'){
                 if($parentId===null)throw new \\InvalidArgumentException('Estimate must be linked to its work order.');
@@ -223,6 +248,12 @@ final class Phase45DomainService
     {
         $row=Database::one('SELECT id FROM industry_domain_records WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND industry_slug=? FOR UPDATE',[$parentId,$context->tenantId,$context->productId,$context->branchId,$industry]);
         if(!$row)throw new \DomainException('Parent domain record not found in the current scope.');
+    }
+
+    private function assertScopedReference(TenantContext $context,string $table,int $id): void
+    {
+        if($id<1||!in_array($table,['staff_profiles','resources'],true))throw new \\InvalidArgumentException('Invalid shared resource reference.');
+        if(!Database::scalar('SELECT id FROM '.$table.' WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$id,$context->tenantId,$context->productId,$context->branchId]))throw new \\DomainException('Referenced Staff or Resource record is not available in the current scope.');
     }
 
     private function audit(TenantContext $context,string $industry,string $kind,int $id,string $event,array $data): void
