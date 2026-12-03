@@ -275,6 +275,9 @@ final class IndustryVerticalService
                 $batch=(new InventoryProductionService())->produce($context,$recipeId,$record['quantity'],'BAKERY-'.$recordId,'bakery-order:'.$context->productId.':'.$recordId);
                 Database::run('UPDATE industry_record_links SET production_batch_id=?,updated_at=NOW() WHERE tenant_id=? AND product_id=? AND branch_id=? AND industry_slug=? AND record_id=?',[(int)$batch['batch_id'],$context->tenantId,$context->productId,$context->branchId,'bakery',$recordId]);
             }
+            if($definition['industry']==='laundry'){
+                (new LaundryItemService())->assertParentTransition($context,$recordId,$nextStatus);
+            }
             if(($definition['industry']==='florist'&&$nextStatus==='preparing')||($definition['industry']==='laundry'&&$nextStatus==='washing')){
                 (new IndustryMaterialConsumptionService())->consumeForRecord($context,$definition['industry'],$recordId);
             }
