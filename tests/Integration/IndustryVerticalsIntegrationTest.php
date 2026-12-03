@@ -354,6 +354,14 @@ verticalAssert(($service->operationalLinks($contexts['florist'],$recordIds['flor
 $laundryContext=$contexts['laundry'];$laundryRecordId=$recordIds['laundry'];
 $service->update($laundryContext,$laundryRecordId,['due_at'=>'2027-01-16 12:00:00']);
 verticalAssert(($service->detail($laundryContext,$laundryRecordId)['due_at']??'')==='2027-01-16 12:00:00','Laundry intake details must be editable before washing starts.');
+$laundryItemEngine=new \App\Services\LaundryItemService();
+$laundryItems=$laundryItemEngine->addItems($laundryContext,$laundryRecordId,[
+    ['label_code'=>'LAUNDRY-ITEM-001','item_type'=>'shirt','color'=>'white','condition_notes'=>'Collar stain'],
+    ['label_code'=>'LAUNDRY-ITEM-002','item_type'=>'trousers','color'=>'black'],
+    ['label_code'=>'LAUNDRY-ITEM-003','item_type'=>'jacket','color'=>'navy'],
+]);
+verticalAssert(count($laundryItems)===3,'Laundry intake must register each accepted garment with a unique traceable label.');
+foreach($laundryItems as $item)$laundryItemEngine->transitionItem($laundryContext,$laundryRecordId,(int)$item['id'],'sorted');
 $laundryChem=$inventoryBridge->createItem($laundryContext,['sku'=>'LAUNDRY-DETERGENT','name'=>'Laundry detergent','unit'=>'liter']);
 $inventoryBridge->moveStock($laundryContext,$laundryChem,'purchase','5.000',null,'Laundry detergent opening stock',null,null,'laundry-chem-open-01');
 verticalExpect(DomainException::class,static function()use($service,$laundryContext,$laundryRecordId):void{
@@ -362,14 +370,25 @@ verticalExpect(DomainException::class,static function()use($service,$laundryCont
 $laundryPlan=$materialEngine->saveRecipe($laundryContext,'laundry',$laundryRecordId,['lines'=>[['inventory_item_id'=>$laundryChem,'quantity_per_basis'=>'0.100']]]);
 verticalAssert($laundryPlan>0,'Laundry material plan must be saved with explicit per-item quantities.');
 $service->transition($laundryContext,$laundryRecordId,'washing');
+verticalExpect(DomainException::class,static function()use($service,$laundryContext,$laundryRecordId):void{
+    $service->transition($laundryContext,$laundryRecordId,'drying');
+},'Laundry parent workflow must not advance until every tagged item has completed washing.');
+foreach($laundryItems as $item)$laundryItemEngine->transitionItem($laundryContext,$laundryRecordId,(int)$item['id'],'washing');
 $service->transition($laundryContext,$laundryRecordId,'washing');
 $laundryBalance=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$laundryChem]);
 verticalAssert(abs($laundryBalance-4.700)<0.001,'Laundry material consumption must multiply the explicit per-item rate by the three accepted garments exactly once.');
 verticalAssert((int)($materialEngine->recipe($laundryContext,'laundry',$laundryRecordId)['consumption']['id']??0)>0,'Laundry material consumption must be auditable.');
 $service->transition($laundryContext,$laundryRecordId,'drying');
-$service->transition($contexts['laundry'],$recordIds['laundry'],'ironing');
-$service->transition($contexts['laundry'],$recordIds['laundry'],'ready');
-$service->transition($contexts['laundry'],$recordIds['laundry'],'delivered');
+foreach($laundryItems as $item)$laundryItemEngine->transitionItem($laundryContext,$laundryRecordId,(int)$item['id'],'drying');
+$service->transition($laundryContext,$laundryRecordId,'ironing');
+foreach($laundryItems as $item){
+    $laundryItemEngine->transitionItem($laundryContext,$laundryRecordId,(int)$item['id'],'ironing');
+    $laundryItemEngine->transitionItem($laundryContext,$laundryRecordId,(int)$item['id'],'quality_check');
+    $laundryItemEngine->transitionItem($laundryContext,$laundryRecordId,(int)$item['id'],'ready');
+}
+$service->transition($laundryContext,$laundryRecordId,'ready');
+foreach($laundryItems as $item)$laundryItemEngine->transitionItem($laundryContext,$laundryRecordId,(int)$item['id'],'delivered');
+$service->transition($laundryContext,$laundryRecordId,'delivered');
 verticalAssert(($service->operationalLinks($contexts['laundry'],$recordIds['laundry'])['booking_status']??'')==='completed','Delivered laundry orders must complete their shared booking.');
 $service->transition($contexts['photography'],$recordIds['photography'],'shooting');
 $service->transition($contexts['photography'],$recordIds['photography'],'editing');
