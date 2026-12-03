@@ -121,17 +121,6 @@ final class Menu extends Model
         );
     }
 
-    public function createForTenant(int $tenantId, string $name, bool $isDefault = false): int
-    {
-        return $this->create([
-            'tenant_id'    => $tenantId,
-            'name'         => $name,
-            'is_default'   => $isDefault ? 1 : 0,
-            'is_published' => 1,
-            'qr_token'     => Security::randomToken(16),
-        ]);
-    }
-
     public function makeDefault(int $tenantId, int $menuId): void
     {
         $pdo = Database::pdo();
