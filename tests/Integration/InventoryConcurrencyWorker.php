@@ -57,6 +57,13 @@ try {
         ]);
         exit(0);
     }
+    if($action==='gym-enrollment') {
+        $membershipId=(int)($argv[9]??0);
+        (new Phase45DomainService())->create($context,'gym','gym-class-enrollment',[
+            'code'=>strtoupper($workerKey),'membership_id'=>$membershipId,'parent_record_id'=>(int)$targetId,
+        ]);
+        exit(0);
+    }
     if($action==='travel-booking') {
         $customerId=(int)($argv[9]??0);
         $customer=Database::one("SELECT id,display_name,phone FROM customer_profiles WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status='active'",[$customerId,$context->tenantId,$context->productId,$context->branchId]);
