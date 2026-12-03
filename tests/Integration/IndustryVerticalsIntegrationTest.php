@@ -350,6 +350,20 @@ $service->transition($hotelContext,$recordIds['hotel'],'checked_in');
 $service->transition($hotelContext,$recordIds['hotel'],'checked_out');
 verticalAssert((string)Database::scalar('SELECT status FROM hotel_room_housekeeping WHERE resource_id=?',[$hotelRoomResourceId])==='dirty','Guest checkout must automatically return the room to dirty housekeeping state.');
 
+$bookingVerticalEngine->setHousekeeping($hotelContext,$hotelRoomResourceId,'cleaning','Prepare room for next guest');
+$bookingVerticalEngine->setHousekeeping($hotelContext,$hotelRoomResourceId,'inspected','Room inspection passed');
+$hotelNoShowInput=$products['hotel']['input'];
+$hotelNoShowInput['code']='VERT-HOTEL-NOSHOW';
+$hotelNoShowInput['room_code']='101';
+$hotelNoShowInput['starts_at']='2027-01-18 14:00:00';
+$hotelNoShowInput['ends_at']='2027-01-19 12:00:00';
+$hotelNoShowId=$service->create($hotelContext,$hotelNoShowInput);
+$hotelNoShowCustomerId=$verticalCrm->create($hotelContext,['display_name'=>'Hotel No-show Guest','phone'=>'09129990004']);
+$hotelNoShowBooking=$bookingVerticalEngine->linkWorkflowBooking($hotelContext,$hotelNoShowId,['code'=>'HOTEL-NOSHOW-BOOK','title'=>'Hotel no-show stay','starts_at'=>'2027-01-18 14:00:00','ends_at'=>'2027-01-19 12:00:00','idempotency_key'=>'hotel-no-show-book-01','customer_id'=>$hotelNoShowCustomerId,'resources'=>[['resource_id'=>$hotelRoomResourceId,'capacity_units'=>1]]]);
+$service->transition($hotelContext,$hotelNoShowId,'confirmed');
+$service->transition($hotelContext,$hotelNoShowId,'no_show');
+verticalAssert((string)Database::scalar('SELECT status FROM bookings WHERE id=? AND tenant_id=? AND product_id=?',[(int)$hotelNoShowBooking['booking_id'],$hotelContext->tenantId,$hotelContext->productId])==='no_show','Hotel no-show must synchronize the shared Booking and release room capacity.');
+
 // Clinic and veterinary conflicts are tested through their shared Staff Resource bookings.
 
 // Verify Resource/Booking consumers across the sales, service, care and creative verticals.
