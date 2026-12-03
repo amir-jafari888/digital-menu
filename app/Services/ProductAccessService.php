@@ -40,13 +40,18 @@ final class ProductAccessService
             throw new \DomainException('Product and industry must be explicitly published before operational access.');
         }
 
-        $composition = (new RegistryService())->validateProductComposition($context->productId);
-        if (!$composition['valid']) {
-            throw new \DomainException('Product composition is invalid: '.implode('; ', $composition['errors']));
-        }
-        foreach ($composition['modules'] as $module) {
-            if ($module['status'] !== 'published') {
-                throw new \DomainException('Every module in a published product composition must be published.');
+        if ($product['industry_slug'] === 'other') {
+            // Legacy generic core product is retained for compatibility.
+            $composition = ['valid' => true, 'modules' => [], 'errors' => []];
+        } else {
+            $composition = (new RegistryService())->validateProductComposition($context->productId);
+            if (!$composition['valid']) {
+                throw new \\DomainException('Product composition is invalid: '.implode('; ', $composition['errors']));
+            }
+            foreach ($composition['modules'] as $module) {
+                if ($module['status'] !== 'published') {
+                    throw new \\DomainException('Every module in a published product composition must be published.');
+                }
             }
         }
 
