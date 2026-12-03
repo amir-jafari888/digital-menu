@@ -230,23 +230,23 @@ final class OrderService
                 'SELECT id,menu_id,status,discount FROM orders WHERE id=? AND tenant_id=? AND saas_product_id=? AND branch_id=? FOR UPDATE',
                 [$orderId,$tenantId,$productId,$branchId]
             );
-            if(!$order)throw new \\DomainException('سفارش در محدوده محصول و شعبه انتخاب‌شده پیدا نشد.');
-            if((string)$order['status']!=='pending')throw new \\DomainException('اصلاح اقلام فقط پیش از تأیید سفارش مجاز است.');
-            if((int)$order['discount']!==0)throw new \\DomainException('سفارشی که تخفیف مالی دارد تا تعیین سیاست مالی قابل اصلاح نیست.');
+            if(!$order)throw new \DomainException('سفارش در محدوده محصول و شعبه انتخاب‌شده پیدا نشد.');
+            if((string)$order['status']!=='pending')throw new \DomainException('اصلاح اقلام فقط پیش از تأیید سفارش مجاز است.');
+            if((int)$order['discount']!==0)throw new \DomainException('سفارشی که تخفیف مالی دارد تا تعیین سیاست مالی قابل اصلاح نیست.');
             $menu=Database::one('SELECT id FROM menus WHERE id=? AND tenant_id=? AND saas_product_id=?',[(int)$order['menu_id'],$tenantId,$productId]);
-            if(!$menu)throw new \\DomainException('منوی سفارش دیگر متعلق به محصول انتخاب‌شده نیست.');
+            if(!$menu)throw new \DomainException('منوی سفارش دیگر متعلق به محصول انتخاب‌شده نیست.');
             $allowed=(int)Database::scalar(
                 'SELECT COUNT(DISTINCT p.id) FROM products p JOIN categories c ON c.id=p.category_id AND c.tenant_id=p.tenant_id
                  WHERE p.tenant_id=? AND c.menu_id=? AND c.is_active=1 AND p.id IN ('.implode(',',array_fill(0,count($wanted),'?')).')',
                 array_merge([$tenantId,(int)$order['menu_id']],array_keys($wanted))
             );
-            if($allowed!==count($wanted))throw new \\DomainException('یک یا چند قلم متعلق به منوی سفارش نیست.');
+            if($allowed!==count($wanted))throw new \DomainException('یک یا چند قلم متعلق به منوی سفارش نیست.');
             $products=(new Product())->findManyForTenant(array_keys($wanted),$tenantId);
-            if(count($products)!==count($wanted))throw new \\DomainException('یک یا چند قلم به این کسب‌وکار تعلق ندارد.');
+            if(count($products)!==count($wanted))throw new \DomainException('یک یا چند قلم به این کسب‌وکار تعلق ندارد.');
             $lines=[];$subtotal=0;
             foreach($wanted as $id=>$qty){
                 $product=$products[$id]??null;
-                if(!$product||(int)$product['is_available']!==1)throw new \\DomainException('یکی از اقلام سفارش دیگر در دسترس نیست.');
+                if(!$product||(int)$product['is_available']!==1)throw new \DomainException('یکی از اقلام سفارش دیگر در دسترس نیست.');
                 $unit=(int)$product['price'];$lineTotal=$unit*$qty;$subtotal+=$lineTotal;
                 $lines[]=['id'=>$id,'name'=>(string)$product['name'],'unit'=>$unit,'qty'=>$qty,'total'=>$lineTotal];
             }
@@ -264,11 +264,11 @@ final class OrderService
                 [$tenantId,$actorUserId,'order.items.corrected','order',$orderId,json_encode(['product_id'=>$productId,'branch_id'=>$branchId,'line_count'=>count($lines),'subtotal'=>$subtotal],JSON_THROW_ON_ERROR)]
             );
             $pdo->commit();
-            \\App\\Models\\AuditLog::record('order.items.corrected',$actorUserId,$tenantId,['line_count'=>count($lines),'total'=>$subtotal],'order',$orderId);
+            \App\Models\AuditLog::record('order.items.corrected',$actorUserId,$tenantId,['line_count'=>count($lines),'total'=>$subtotal],'order',$orderId);
             return ['ok'=>true,'order'=>(new Order())->findForTenantProduct($orderId,$tenantId,$productId)??['id'=>$orderId,'total'=>$subtotal]];
         }catch(Throwable $error){
             if($pdo->inTransaction())$pdo->rollBack();
-            if($error instanceof \\DomainException)return ['ok'=>false,'error'=>$error->getMessage()];
+            if($error instanceof \DomainException)return ['ok'=>false,'error'=>$error->getMessage()];
             Logger::error('Order item correction failed',['message'=>$error->getMessage()]);
             return ['ok'=>false,'error'=>'اصلاح سفارش انجام نشد.'];
         }
