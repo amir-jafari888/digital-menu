@@ -37,8 +37,8 @@ final class Phase45DomainService
         ],
         'auto-repair'=>[
             'vehicle'=>['title'=>'plate','fields'=>['plate'=>'string','make'=>'string','model'=>'string','model_year'=>'positive_int','vin'=>'string','customer_ref'=>'string'],'statuses'=>['active','archived'],'transitions'=>['active'=>['archived'],'archived'=>['active']]],
-            'repair-diagnostic'=>['title'=>'summary','fields'=>['summary'=>'string','diagnostic_code'=>'string','severity'=>'enum:low,medium,high,critical','technician_staff_id'=>'positive_int','recommendation'=>'string'],'statuses'=>['open','reviewed','resolved'],'transitions'=>['open'=>['reviewed','resolved'],'reviewed'=>['resolved'],'resolved'=>[]]],
-            'repair-estimate'=>['title'=>'reference','fields'=>['reference'=>'string','labor_minor'=>'nonnegative_int','parts_minor'=>'nonnegative_int','currency'=>'currency','valid_until'=>'date','notes'=>'string'],'statuses'=>['draft','submitted','approved','rejected','superseded'],'transitions'=>['draft'=>['submitted','superseded'],'submitted'=>['approved','rejected','superseded'],'approved'=>['superseded'],'rejected'=>['superseded'],'superseded'=>[]]],
+            'repair-diagnostic'=>['title'=>'summary','fields'=>['summary'=>'string','diagnostic_code'=>'string','severity'=>'enum:low,medium,high,critical','technician_staff_id'=>'positive_int','vehicle_record_id'=>'positive_int','recommendation'=>'string'],'statuses'=>['open','reviewed','resolved'],'transitions'=>['open'=>['reviewed','resolved'],'reviewed'=>['resolved'],'resolved'=>[]]],
+            'repair-estimate'=>['title'=>'reference','fields'=>['reference'=>'string','labor_minor'=>'nonnegative_int','parts_minor'=>'nonnegative_int','currency'=>'currency','valid_until'=>'date','diagnostic_record_id'=>'positive_int','notes'=>'string'],'statuses'=>['draft','submitted','approved','rejected','superseded'],'transitions'=>['draft'=>['submitted','superseded'],'submitted'=>['approved','rejected','superseded'],'approved'=>['superseded'],'rejected'=>['superseded'],'superseded'=>[]]],
             'operation-cost-note'=>['title'=>'reason','fields'=>['reason'=>'string','amount_minor'=>'nonnegative_int','currency'=>'currency','notes'=>'string'],'statuses'=>['draft','submitted','approved','rejected'],'transitions'=>['draft'=>['submitted','rejected'],'submitted'=>['approved','rejected'],'approved'=>[],'rejected'=>[]]],
         ],
         'car-wash'=>[
@@ -94,6 +94,14 @@ final class Phase45DomainService
             if($start===''||$end<=$start)throw new \InvalidArgumentException('A class session requires a valid positive time range.');
             if($capacity===null)throw new \InvalidArgumentException('Class session capacity is required.');
         }
+        if(in_array($kind,['repair-estimate','service-estimate'],true)){
+            foreach(['labor_minor','currency'] as $requiredField)if(!array_key_exists($requiredField,$payload))throw new \\InvalidArgumentException('Estimate requires explicit amount and currency fields.');
+            if($kind==='repair-estimate'&&!array_key_exists('parts_minor',$payload))throw new \\InvalidArgumentException('Repair estimate requires an explicit parts amount.');
+            if($kind==='service-estimate'&&!array_key_exists('materials_minor',$payload))throw new \\InvalidArgumentException('Service estimate requires an explicit materials amount.');
+        }
+        if($kind==='operation-cost-note'&&(!array_key_exists('amount_minor',$payload)||!array_key_exists('currency',$payload)))throw new \\InvalidArgumentException('Additional-cost note requires an explicit amount and currency.');
+        if($kind==='property-lead'&&isset($payload['budget_min'],$payload['budget_max'])&&(int)$payload['budget_max']<(int)$payload['budget_min'])throw new \\InvalidArgumentException('Lead budget maximum cannot be lower than its minimum.');
+        if($kind==='property-contract-record'&&isset($payload['starts_on'],$payload['ends_on'])&&$payload['ends_on']<=$payload['starts_on'])throw new \\InvalidArgumentException('Contract metadata end date must follow its start date.');
         if($kind==='checklist-template'||$kind==='checklist-run'){
             $this->validateChecklist($payload['items']??[]);
         }
@@ -106,6 +114,12 @@ final class Phase45DomainService
                 if(isset($payload['room_resource_id']))$this->assertScopedReference($context,'resources',(int)$payload['room_resource_id']);
             }
             if($kind==='repair-diagnostic'&&$parentId!==null&&!Database::scalar('SELECT id FROM auto_repair_work_orders WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$parentId,$context->tenantId,$context->productId,$context->branchId]))throw new \DomainException('Repair diagnostic work order was not found in the current scope.');
+            if($kind==='vehicle'&&$parentId!==null){
+                $workOrder=Database::one('SELECT vehicle_plate FROM auto_repair_work_orders WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$parentId,$context->tenantId,$context->productId,$context->branchId]);
+                if(!$workOrder||strtoupper(trim((string)$workOrder['vehicle_plate']))!==strtoupper(trim((string)$payload['plate'])))throw new \\DomainException('Vehicle identity must match the linked repair work order.');
+            }
+            if($kind==='repair-diagnostic'&&isset($payload['vehicle_record_id'])&&!Database::scalar("SELECT id FROM industry_domain_records WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND industry_slug='auto-repair' AND record_kind='vehicle'",[(int)$payload['vehicle_record_id'],$context->tenantId,$context->productId,$context->branchId]))throw new \\DomainException('Diagnostic vehicle record was not found in the current scope.');
+            if($kind==='repair-estimate'&&isset($payload['diagnostic_record_id'])&&!Database::scalar("SELECT id FROM industry_domain_records WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND industry_slug='auto-repair' AND record_kind='repair-diagnostic'",[(int)$payload['diagnostic_record_id'],$context->tenantId,$context->productId,$context->branchId]))throw new \\DomainException('Estimate diagnostic record was not found in the current scope.');
             if($kind==='checklist-run'&&$parentId!==null&&!Database::scalar('SELECT id FROM cleaning_requests WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$parentId,$context->tenantId,$context->productId,$context->branchId]))throw new \DomainException('Checklist run cleaning request was not found in the current scope.');
             if($kind==='service-mission'&&$parentId!==null&&!Database::scalar('SELECT id FROM service_work_orders WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$parentId,$context->tenantId,$context->productId,$context->branchId]))throw new \DomainException('Service mission work order was not found in the current scope.');
             if(in_array($kind,['property-party','property-lead'],true)&&$parentId!==null){
