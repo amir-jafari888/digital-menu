@@ -38,20 +38,24 @@ final class Phase45DomainService
             'vehicle'=>['title'=>'plate','fields'=>['plate'=>'string','make'=>'string','model'=>'string','model_year'=>'positive_int','vin'=>'string','customer_ref'=>'string'],'statuses'=>['active','archived'],'transitions'=>['active'=>['archived'],'archived'=>['active']]],
             'repair-diagnostic'=>['title'=>'summary','fields'=>['summary'=>'string','diagnostic_code'=>'string','severity'=>'enum:low,medium,high,critical','technician_staff_id'=>'positive_int','recommendation'=>'string'],'statuses'=>['open','reviewed','resolved'],'transitions'=>['open'=>['reviewed','resolved'],'reviewed'=>['resolved'],'resolved'=>[]]],
             'repair-estimate'=>['title'=>'reference','fields'=>['reference'=>'string','labor_minor'=>'nonnegative_int','parts_minor'=>'nonnegative_int','currency'=>'currency','valid_until'=>'date','notes'=>'string'],'statuses'=>['draft','submitted','approved','rejected','superseded'],'transitions'=>['draft'=>['submitted','superseded'],'submitted'=>['approved','rejected','superseded'],'approved'=>['superseded'],'rejected'=>['superseded'],'superseded'=>[]]],
+            'operation-cost-note'=>['title'=>'reason','fields'=>['reason'=>'string','amount_minor'=>'nonnegative_int','currency'=>'currency','notes'=>'string'],'statuses'=>['draft','submitted','approved','rejected'],'transitions'=>['draft'=>['submitted','rejected'],'submitted'=>['approved','rejected'],'approved'=>[],'rejected'=>[]]],
         ],
         'car-wash'=>[
             'wash-service'=>['title'=>'name','fields'=>['name'=>'string','duration_minutes'=>'positive_int','price_minor'=>'nonnegative_int','currency'=>'currency','description'=>'string'],'statuses'=>['active','inactive'],'transitions'=>['active'=>['inactive'],'inactive'=>['active']]],
             'wash-bay'=>['title'=>'name','fields'=>['name'=>'string','resource_id'=>'positive_int','bay_type'=>'string'],'statuses'=>['active','maintenance','inactive'],'transitions'=>['active'=>['maintenance','inactive'],'maintenance'=>['active','inactive'],'inactive'=>['active']]],
             'wash-bay-assignment'=>['title'=>'reference','fields'=>['reference'=>'string','queue_record_id'=>'positive_int','bay_record_id'=>'positive_int','staff_profile_id'=>'positive_int'],'statuses'=>['assigned','washing','quality_check','completed','canceled'],'transitions'=>['assigned'=>['washing','canceled'],'washing'=>['quality_check','canceled'],'quality_check'=>['washing','completed'],'completed'=>[],'canceled'=>[]]],
+            'operation-cost-note'=>['title'=>'reason','fields'=>['reason'=>'string','amount_minor'=>'nonnegative_int','currency'=>'currency','notes'=>'string'],'statuses'=>['draft','submitted','approved','rejected'],'transitions'=>['draft'=>['submitted','rejected'],'submitted'=>['approved','rejected'],'approved'=>[],'rejected'=>[]]],
         ],
         'cleaning'=>[
             'checklist-template'=>['title'=>'name','fields'=>['name'=>'string','items'=>'array','version'=>'positive_int'],'statuses'=>['active','inactive'],'transitions'=>['active'=>['inactive'],'inactive'=>['active']]],
             'checklist-run'=>['title'=>'reference','fields'=>['reference'=>'string','template_record_id'=>'positive_int','items'=>'array','assigned_staff_id'=>'positive_int'],'statuses'=>['open','in_progress','submitted','approved','rejected','canceled'],'transitions'=>['open'=>['in_progress','canceled'],'in_progress'=>['submitted','canceled'],'submitted'=>['approved','rejected'],'rejected'=>['in_progress'],'approved'=>[],'canceled'=>[]]],
+            'operation-cost-note'=>['title'=>'reason','fields'=>['reason'=>'string','amount_minor'=>'nonnegative_int','currency'=>'currency','notes'=>'string'],'statuses'=>['draft','submitted','approved','rejected'],'transitions'=>['draft'=>['submitted','rejected'],'submitted'=>['approved','rejected'],'approved'=>[],'rejected'=>[]]],
         ],
         'service-company'=>[
             'service-catalog'=>['title'=>'name','fields'=>['name'=>'string','description'=>'string','duration_minutes'=>'positive_int','price_minor'=>'nonnegative_int','currency'=>'currency'],'statuses'=>['active','inactive'],'transitions'=>['active'=>['inactive'],'inactive'=>['active']]],
             'service-estimate'=>['title'=>'reference','fields'=>['reference'=>'string','labor_minor'=>'nonnegative_int','materials_minor'=>'nonnegative_int','currency'=>'currency','valid_until'=>'date','notes'=>'string'],'statuses'=>['draft','submitted','approved','rejected','superseded'],'transitions'=>['draft'=>['submitted','superseded'],'submitted'=>['approved','rejected','superseded'],'approved'=>['superseded'],'rejected'=>['superseded'],'superseded'=>[]]],
             'service-mission'=>['title'=>'reference','fields'=>['reference'=>'string','scheduled_at'=>'datetime','sla_due_at'=>'datetime','team_staff_ids'=>'array','service_catalog_id'=>'positive_int','completion_note'=>'string'],'statuses'=>['requested','scheduled','assigned','in_progress','blocked','completed','canceled'],'transitions'=>['requested'=>['scheduled','canceled'],'scheduled'=>['assigned','canceled'],'assigned'=>['in_progress','canceled'],'in_progress'=>['blocked','completed','canceled'],'blocked'=>['in_progress','canceled'],'completed'=>[],'canceled'=>[]]],
+            'operation-cost-note'=>['title'=>'reason','fields'=>['reason'=>'string','amount_minor'=>'nonnegative_int','currency'=>'currency','notes'=>'string'],'statuses'=>['draft','submitted','approved','rejected'],'transitions'=>['draft'=>['submitted','rejected'],'submitted'=>['approved','rejected'],'approved'=>[],'rejected'=>[]]],
         ],
     ];
 
@@ -160,6 +164,46 @@ final class Phase45DomainService
             $pdo->commit();
             return $this->detail($context,$industry,$kind,$id);
         }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+    }
+
+    public function update(TenantContext $context,string $industry,string $kind,int $id,array $input): array
+    {
+        $config=$this->authorize($context,$industry,$kind,'manage');
+        $editable=match($kind){
+            'checklist-run'=>['items'],
+            'service-mission'=>['scheduled_at','sla_due_at','team_staff_ids','completion_note'],
+            'property-lead'=>['phone','budget_min','budget_max','source','notes'],
+            'repair-diagnostic'=>['summary','diagnostic_code','severity','technician_staff_id','recommendation'],
+            default=>[],
+        };
+        if($id<1||$input===[])throw new \\InvalidArgumentException('A valid record and at least one editable field are required.');
+        $payload=[];
+        foreach($input as $field=>$value){
+            if(!is_string($field)||!in_array($field,$editable,true)||!array_key_exists($field,$config['fields']))throw new \\InvalidArgumentException('Field is not editable: '.(string)$field);
+            $payload[$field]=$this->validateValue($field,$config['fields'][$field],$value);
+        }
+        if($kind==='checklist-run')$this->validateChecklist($payload['items']??[]);
+        if($kind==='service-mission'&&isset($payload['scheduled_at'],$payload['sla_due_at'])&&$payload['sla_due_at']<$payload['scheduled_at'])throw new \\InvalidArgumentException('Mission SLA cannot precede its scheduled time.');
+        $pdo=Database::pdo();$pdo->beginTransaction();
+        try{
+            $row=Database::one('SELECT * FROM industry_domain_records WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND industry_slug=? AND record_kind=? FOR UPDATE',[$id,$context->tenantId,$context->productId,$context->branchId,$industry,$kind]);
+            if(!$row)throw new \\DomainException('Domain record not found in current scope.');
+            $editableStatuses=['checklist-run'=>['open','in_progress','rejected'],'service-mission'=>['requested','scheduled','assigned','blocked'],'property-lead'=>['new','contacted','qualified','viewing','negotiating'],'repair-diagnostic'=>['open','reviewed']];
+            if(!in_array((string)$row['status'],$editableStatuses[$kind]??[],true))throw new \\DomainException('Domain record is no longer editable in its current state.');
+            $current=json_decode((string)$row['payload_json'],true,512,JSON_THROW_ON_ERROR);
+            if($kind==='checklist-run'&&isset($payload['items'])){
+                $oldItems=$current['items']??[];$newItems=$payload['items'];
+                $oldKeys=array_column($oldItems,'key');$newKeys=array_column($newItems,'key');
+                sort($oldKeys);sort($newKeys);
+                if($oldKeys!==$newKeys)throw new \\DomainException('Checklist execution cannot add, remove or rename template items.');
+                foreach($newItems as $item)if(!isset($item['completed'])||!is_bool($item['completed']))throw new \\InvalidArgumentException('Each checklist item requires a boolean completed value.');
+            }
+            $merged=array_merge($current,$payload);
+            Database::run('UPDATE industry_domain_records SET payload_json=?,version=version+1 WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?', [json_encode($merged,JSON_THROW_ON_ERROR),$id,$context->tenantId,$context->productId,$context->branchId]);
+            $this->audit($context,$industry,$kind,$id,'industry.domain.updated',['fields'=>array_keys($payload)]);
+            $pdo->commit();
+            return $this->detail($context,$industry,$kind,$id);
+        }catch(\\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
     }
 
     public function transition(TenantContext $context,string $industry,string $kind,int $id,string $nextStatus): array
