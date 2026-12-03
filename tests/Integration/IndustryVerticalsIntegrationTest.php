@@ -114,17 +114,20 @@ foreach($products as $industry=>$definition){
 $inventoryBridge=new InventoryService();
 $bakeryContext=$contexts['bakery'];$bakeryRecordId=$recordIds['bakery'];
 $bakeryIngredient=$inventoryBridge->createItem($bakeryContext,['sku'=>'BAKERY-FLOUR','name'=>'Bakery flour','unit'=>'kg']);
+$bakerySugar=$inventoryBridge->createItem($bakeryContext,['sku'=>'BAKERY-SUGAR','name'=>'Bakery sugar','unit'=>'kg']);
 $bakeryOutput=$inventoryBridge->createItem($bakeryContext,['sku'=>'BAKERY-CAKE','name'=>'Custom cake output','unit'=>'unit']);
 $inventoryBridge->moveStock($bakeryContext,$bakeryIngredient,'purchase','10.000',null,'Bakery production test opening stock',null,null,'bakery-prod-open-0001');
+$inventoryBridge->moveStock($bakeryContext,$bakerySugar,'purchase','4.000',null,'Bakery sugar opening stock',null,null,'bakery-prod-sugar-0001');
 $bakeryProduction=new InventoryProductionService();
-$bakeryRecipe=$bakeryProduction->saveRecipe($bakeryContext,['code'=>'CAKE-BASE','name'=>'Cake base','output_item_id'=>$bakeryOutput,'output_quantity'=>'1.000','lines'=>[['inventory_item_id'=>$bakeryIngredient,'quantity_per_batch'=>'1.500']]]);
+$bakeryRecipe=$bakeryProduction->saveRecipe($bakeryContext,['code'=>'CAKE-BASE','name'=>'Cake base','output_item_id'=>$bakeryOutput,'output_quantity'=>'1.000','lines'=>[['inventory_item_id'=>$bakeryIngredient,'quantity_per_batch'=>'1.500'],['inventory_item_id'=>$bakerySugar,'quantity_per_batch'=>'0.500']]]);
 $recipeLink=$service->linkProductionRecipe($bakeryContext,$bakeryRecordId,$bakeryRecipe);
 verticalAssert((int)$recipeLink['production_recipe_id']===$bakeryRecipe,'Bakery order must link to an explicit production recipe.');
 $service->transition($bakeryContext,$bakeryRecordId,'in_production');
 $productionLink=$service->productionLink($bakeryContext,$bakeryRecordId);
 $ingredientBalance=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$bakeryIngredient]);
+$sugarBalance=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$bakerySugar]);
 $outputBalance=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$bakeryOutput]);
-verticalAssert((int)($productionLink['production_batch_id']??0)>0&&abs($ingredientBalance-7.0)<0.001&&abs($outputBalance-2.0)<0.001,'Starting a bakery order must atomically consume recipe ingredients and produce the ordered output quantity.');
+verticalAssert((int)($productionLink['production_batch_id']??0)>0&&abs($ingredientBalance-7.0)<0.001&&abs($sugarBalance-3.0)<0.001&&abs($outputBalance-2.0)<0.001,'Starting a bakery order must atomically consume every recipe component and produce the ordered output quantity.');
 $batchCount=(int)Database::scalar('SELECT COUNT(*) FROM inventory_production_batches WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=0',[(int)$productionLink['production_batch_id'],$bakeryContext->tenantId,$bakeryContext->productId]);
 verticalAssert($batchCount===1,'Bakery production must create exactly one linked production batch.');
 verticalExpect(DomainException::class,static function()use($service,$bakeryContext,$bakeryRecordId,$bakeryRecipe):void{

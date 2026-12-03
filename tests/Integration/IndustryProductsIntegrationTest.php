@@ -250,6 +250,7 @@ phase4Expect(DomainException::class,static function()use($inventory,$contexts,$s
 phase4Assert($secondaryItemId>0,'The same SKU must be allowed in a second warehouse within one branch.');
 $reservationId=$inventoryEngine->reserve($contexts['restaurant'],(int)$mainWarehouses[0]['id'],'test_order',9001,'reservation-key-0001',[
     ['item_id'=>$itemId,'quantity'=>'2.000'],
+    ['item_id'=>$transferSecondItemId,'quantity'=>'1.000'],
 ]);
 phase4Expect(DomainException::class,static function()use($inventoryEngine,$contexts,$mainWarehouses,$itemId):void{
     $inventoryEngine->reserve($contexts['restaurant'],(int)$mainWarehouses[0]['id'],'test_order',9001,'reservation-key-0001',[
@@ -283,6 +284,8 @@ $expiredReserved=(float)Database::scalar('SELECT reserved_quantity FROM inventor
 phase4Assert($expiredCount===1&&$expiredStatus==='expired'&&abs($expiredReserved)<0.001,'Expired reservations must release their reserved quantity exactly once.');
 $stockAfterReservation=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$itemId]);
 phase4Assert(abs($stockAfterReservation-6.0)<0.001,'Consuming a reservation must decrement physical stock exactly once.');
+$transferSecondItemId=$inventory->createItem($contexts['restaurant'],['sku'=>'COFFEE-SUGAR','name'=>'Coffee sugar','unit'=>'kg']);
+$inventory->moveStock($contexts['restaurant'],$transferSecondItemId,'purchase','4.000',null,'Opening multi-item transfer stock',null,null,'transfer-sugar-open-01');
 $transferId=$inventoryEngine->createTransfer($contexts['restaurant'],$branchId,(int)$mainWarehouses[0]['id'],$secondaryWarehouseId,'P4-TRANSFER-001','transfer-key-0001',[
     ['item_id'=>$itemId,'quantity'=>'2.000'],
 ]);
@@ -298,7 +301,10 @@ phase4Expect(DomainException::class,static function()use($inventoryEngine,$conte
 $inventoryEngine->receiveTransfer($branchContext,$transferId);
 $sourceAfterTransfer=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$itemId]);
 $destinationAfterTransfer=(float)Database::scalar("SELECT quantity_on_hand FROM inventory_items WHERE tenant_id=? AND product_id=? AND branch_id=? AND warehouse_id=? AND sku='COFFEE-BEAN'",[$tenantIds['restaurant'],$productIds['restaurant'],$branchId,$secondaryWarehouseId]);
-phase4Assert(abs($sourceAfterTransfer-7.0)<0.001&&abs($destinationAfterTransfer-2.0)<0.001,'Inter-branch transfer must debit source and credit destination exactly once.');
+$sourceSugarAfterTransfer=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$transferSecondItemId]);
+$destinationSugarAfterTransfer=(float)Database::scalar("SELECT quantity_on_hand FROM inventory_items WHERE tenant_id=? AND product_id=? AND branch_id=? AND warehouse_id=? AND sku='COFFEE-SUGAR'",[$tenantIds['restaurant'],$productIds['restaurant'],$branchId,$secondaryWarehouseId]);
+phase4Assert(abs($sourceAfterTransfer-7.0)<0.001&&abs($destinationAfterTransfer-2.0)<0.001&&abs($sourceSugarAfterTransfer-3.0)<0.001&&abs($destinationSugarAfterTransfer-1.0)<0.001,'Multi-item inter-branch transfer must debit and credit every line exactly once.');
+phase4Assert($inventory->reconcileItem($contexts['restaurant'],$transferSecondItemId)['balanced']===true&&$inventory->reconcileItem($branchContext,(int)Database::scalar("SELECT id FROM inventory_items WHERE tenant_id=? AND product_id=? AND branch_id=? AND warehouse_id=? AND sku='COFFEE-SUGAR'",[$tenantIds['restaurant'],$productIds['restaurant'],$branchId,$secondaryWarehouseId]))['balanced']===true,'Both sides of a multi-item transfer must reconcile to the movement ledger.');
 phase4Expect(DomainException::class,static function()use($inventoryEngine,$branchContext,$transferId):void{
     $inventoryEngine->receiveTransfer($branchContext,$transferId);
 },'A transfer cannot be received twice.');
