@@ -397,9 +397,10 @@ final class Phase45DomainService
         }elseif($kind==='service-mission'&&(isset($payload['scheduled_at'])||isset($payload['ends_at']))){
             throw new \InvalidArgumentException('Scheduled missions require both start and end times.');
         }else{return null;}
-        $idempotency='phase45:'.$industry.':'.$context->tenantId.':'.$context->productId.':'.$context->branchId.':'.$code;
+        $idempotency='phase45:'.substr(hash('sha256',$industry.':'.$context->tenantId.':'.$context->productId.':'.$context->branchId.':'.$kind.':'.$code),0,48);
+        $bookingCode='P45-'.strtoupper(substr(hash('sha256',$industry.':'.$kind.':'.$code),0,40));
         return (new ResourceBookingService())->createBooking($context,[
-            'code'=>strtoupper(substr('P45-'.$industry.'-'.$kind.'-'.$code,0,60)),
+            'code'=>$bookingCode,
             'title'=>mb_substr($title,0,180),'starts_at'=>$start,'ends_at'=>$end,
             'status'=>'confirmed','idempotency_key'=>$idempotency,'resources'=>$resources,
             'note'=>'Phase 4.5 domain workflow allocation',
