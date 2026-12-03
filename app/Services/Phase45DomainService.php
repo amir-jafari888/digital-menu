@@ -31,7 +31,7 @@ final class Phase45DomainService
         'real-estate'=>[
             'property-party'=>['title'=>'name','fields'=>['name'=>'string','role'=>'enum:owner,co_owner,beneficiary,representative','phone'=>'string','contact_ref'=>'string'],'statuses'=>['active','inactive'],'transitions'=>['active'=>['inactive'],'inactive'=>['active']]],
             'property-lead'=>['title'=>'name','fields'=>['name'=>'string','phone'=>'string','intent'=>'enum:sale,rent,buy,lease','budget_min'=>'nonnegative_int','budget_max'=>'nonnegative_int','source'=>'string','notes'=>'string'],'statuses'=>['new','contacted','qualified','viewing','negotiating','won','lost'],'transitions'=>['new'=>['contacted','lost'],'contacted'=>['qualified','viewing','lost'],'qualified'=>['viewing','negotiating','lost'],'viewing'=>['negotiating','lost'],'negotiating'=>['won','lost'],'won'=>[],'lost'=>[]]],
-            'property-viewing'=>['title'=>'scheduled_at','fields'=>['scheduled_at'=>'datetime','lead_record_id'=>'positive_int','staff_profile_id'=>'positive_int','notes'=>'string'],'statuses'=>['requested','confirmed','completed','canceled','no_show'],'transitions'=>['requested'=>['confirmed','canceled'],'confirmed'=>['completed','canceled','no_show'],'completed'=>[],'canceled'=>[],'no_show'=>[]]],
+            'property-viewing'=>['title'=>'scheduled_at','fields'=>['scheduled_at'=>'datetime','ends_at'=>'datetime','lead_record_id'=>'positive_int','staff_profile_id'=>'positive_int','notes'=>'string'],'statuses'=>['requested','confirmed','completed','canceled','no_show'],'transitions'=>['requested'=>['confirmed','canceled'],'confirmed'=>['completed','canceled','no_show'],'completed'=>[],'canceled'=>[],'no_show'=>[]]],
             'property-contract-record'=>['title'=>'reference','fields'=>['reference'=>'string','document_id'=>'positive_int','contract_type'=>'enum:sale,rent,lease','starts_on'=>'date','ends_on'=>'date'],'statuses'=>['draft','document_attached','review_required','approved','archived'],'transitions'=>['draft'=>['document_attached','review_required','archived'],'document_attached'=>['review_required','archived'],'review_required'=>['approved','archived'],'approved'=>['archived'],'archived'=>[]]],
         ],
         'auto-repair'=>[
@@ -43,7 +43,7 @@ final class Phase45DomainService
         'car-wash'=>[
             'wash-service'=>['title'=>'name','fields'=>['name'=>'string','duration_minutes'=>'positive_int','price_minor'=>'nonnegative_int','currency'=>'currency','description'=>'string'],'statuses'=>['active','inactive'],'transitions'=>['active'=>['inactive'],'inactive'=>['active']]],
             'wash-bay'=>['title'=>'name','fields'=>['name'=>'string','resource_id'=>'positive_int','bay_type'=>'string'],'statuses'=>['active','maintenance','inactive'],'transitions'=>['active'=>['maintenance','inactive'],'maintenance'=>['active','inactive'],'inactive'=>['active']]],
-            'wash-bay-assignment'=>['title'=>'reference','fields'=>['reference'=>'string','queue_record_id'=>'positive_int','bay_record_id'=>'positive_int','staff_profile_id'=>'positive_int'],'statuses'=>['assigned','washing','quality_check','completed','canceled'],'transitions'=>['assigned'=>['washing','canceled'],'washing'=>['quality_check','canceled'],'quality_check'=>['washing','completed'],'completed'=>[],'canceled'=>[]]],
+            'wash-bay-assignment'=>['title'=>'reference','fields'=>['reference'=>'string','queue_record_id'=>'positive_int','bay_record_id'=>'positive_int','staff_profile_id'=>'positive_int','starts_at'=>'datetime','ends_at'=>'datetime'],'statuses'=>['assigned','washing','quality_check','completed','canceled'],'transitions'=>['assigned'=>['washing','canceled'],'washing'=>['quality_check','canceled'],'quality_check'=>['washing','completed'],'completed'=>[],'canceled'=>[]]],
             'operation-cost-note'=>['title'=>'reason','fields'=>['reason'=>'string','amount_minor'=>'nonnegative_int','currency'=>'currency','notes'=>'string'],'statuses'=>['draft','submitted','approved','rejected'],'transitions'=>['draft'=>['submitted','rejected'],'submitted'=>['approved','rejected'],'approved'=>[],'rejected'=>[]]],
         ],
         'cleaning'=>[
@@ -54,7 +54,7 @@ final class Phase45DomainService
         'service-company'=>[
             'service-catalog'=>['title'=>'name','fields'=>['name'=>'string','description'=>'string','duration_minutes'=>'positive_int','price_minor'=>'nonnegative_int','currency'=>'currency'],'statuses'=>['active','inactive'],'transitions'=>['active'=>['inactive'],'inactive'=>['active']]],
             'service-estimate'=>['title'=>'reference','fields'=>['reference'=>'string','labor_minor'=>'nonnegative_int','materials_minor'=>'nonnegative_int','currency'=>'currency','valid_until'=>'date','notes'=>'string'],'statuses'=>['draft','submitted','approved','rejected','superseded'],'transitions'=>['draft'=>['submitted','superseded'],'submitted'=>['approved','rejected','superseded'],'approved'=>['superseded'],'rejected'=>['superseded'],'superseded'=>[]]],
-            'service-mission'=>['title'=>'reference','fields'=>['reference'=>'string','scheduled_at'=>'datetime','sla_due_at'=>'datetime','team_staff_ids'=>'array','service_catalog_id'=>'positive_int','completion_note'=>'string'],'statuses'=>['requested','scheduled','assigned','in_progress','blocked','completed','canceled'],'transitions'=>['requested'=>['scheduled','canceled'],'scheduled'=>['assigned','canceled'],'assigned'=>['in_progress','canceled'],'in_progress'=>['blocked','completed','canceled'],'blocked'=>['in_progress','canceled'],'completed'=>[],'canceled'=>[]]],
+            'service-mission'=>['title'=>'reference','fields'=>['reference'=>'string','scheduled_at'=>'datetime','ends_at'=>'datetime','sla_due_at'=>'datetime','team_staff_ids'=>'array','service_catalog_id'=>'positive_int','completion_note'=>'string'],'statuses'=>['requested','scheduled','assigned','in_progress','blocked','completed','canceled'],'transitions'=>['requested'=>['scheduled','canceled'],'scheduled'=>['assigned','canceled'],'assigned'=>['in_progress','canceled'],'in_progress'=>['blocked','completed','canceled'],'blocked'=>['in_progress','canceled'],'completed'=>[],'canceled'=>[]]],
             'operation-cost-note'=>['title'=>'reason','fields'=>['reason'=>'string','amount_minor'=>'nonnegative_int','currency'=>'currency','notes'=>'string'],'statuses'=>['draft','submitted','approved','rejected'],'transitions'=>['draft'=>['submitted','rejected'],'submitted'=>['approved','rejected'],'approved'=>[],'rejected'=>[]]],
         ],
     ];
@@ -165,6 +165,8 @@ final class Phase45DomainService
                 $busy=Database::scalar("SELECT id FROM industry_domain_records WHERE tenant_id=? AND product_id=? AND branch_id=? AND industry_slug='car-wash' AND record_kind='wash-bay-assignment' AND JSON_UNQUOTE(JSON_EXTRACT(payload_json,'$.bay_record_id'))=? AND status IN ('assigned','washing','quality_check') LIMIT 1 FOR UPDATE",[$context->tenantId,$context->productId,$context->branchId,(string)$bayId]);
                 if($busy)throw new \DomainException('Wash bay already has an active assignment.');
             }
+            $bookingId=$this->createSharedBookingIfRequired($context,$industry,$kind,$code,$payload);
+            if($bookingId!==null)$payload['booking_id']=$bookingId;
             $id=Database::insert('INSERT INTO industry_domain_records(tenant_id,product_id,branch_id,industry_slug,record_kind,parent_record_id,code,title,status,capacity,payload_json,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,$industry,$kind,$parentId,$code,mb_substr($title,0,180),$config['statuses'][0],$capacity,json_encode($payload,JSON_THROW_ON_ERROR),$context->userId]);
             $this->audit($context,$industry,$kind,$id,'industry.domain.created',['code'=>$code,'parent_record_id'=>$parentId]);
             $pdo->commit();
@@ -256,6 +258,9 @@ final class Phase45DomainService
                     Database::run('UPDATE industry_domain_records SET reserved_count=GREATEST(reserved_count-1,0),version=version+1 WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$sessionId,$context->tenantId,$context->productId,$context->branchId]);
                 }
             }
+            $payloadForBooking=json_decode((string)$row['payload_json'],true,512,JSON_THROW_ON_ERROR);
+            $bookingTarget=$this->bookingTarget($industry,$kind,$nextStatus);
+            if($bookingTarget!==null&&(int)($payloadForBooking['booking_id']??0)>0)(new ResourceBookingService())->transitionBooking($context,(int)$payloadForBooking['booking_id'],$bookingTarget,'Phase 4.5 '.$kind.' '.$nextStatus);
             Database::run('UPDATE industry_domain_records SET status=?,version=version+1 WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND industry_slug=? AND record_kind=?',[$nextStatus,$id,$context->tenantId,$context->productId,$context->branchId,$industry,$kind]);
             $this->audit($context,$industry,$kind,$id,'industry.domain.transitioned',['from'=>$current,'to'=>$nextStatus]);
             $pdo->commit();
@@ -327,6 +332,62 @@ final class Phase45DomainService
     {
         $row=Database::one('SELECT id FROM industry_domain_records WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND industry_slug=? FOR UPDATE',[$parentId,$context->tenantId,$context->productId,$context->branchId,$industry]);
         if(!$row)throw new \DomainException('Parent domain record not found in the current scope.');
+    }
+
+    private function createSharedBookingIfRequired(TenantContext $context,string $industry,string $kind,string $code,array $payload): ?int
+    {
+        $resources=[];$start=null;$end=null;$title=$kind.' '.$code;
+        if($kind==='gym-class-session'){
+            $start=(string)$payload['starts_at'];$end=(string)$payload['ends_at'];
+            $resources[]=['resource_id'=>(int)$payload['room_resource_id'],'capacity_units'=>1];
+            $staff=(int)$payload['instructor_staff_id'];
+            $resourceId=(int)Database::scalar('SELECT resource_id FROM staff_profiles WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$staff,$context->tenantId,$context->productId,$context->branchId]);
+            if($resourceId<1)throw new \\DomainException('Gym instructor must have a linked Resource.');
+            $resources[]=['resource_id'=>$resourceId,'capacity_units'=>1];
+        }elseif($kind==='property-viewing'){
+            $start=(string)$payload['scheduled_at'];$end=(string)($payload['ends_at']??'');
+            if($end<=$start)throw new \\InvalidArgumentException('Property viewing requires an end time after its start time.');
+            $staff=(int)$payload['staff_profile_id'];
+            $resourceId=(int)Database::scalar('SELECT resource_id FROM staff_profiles WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$staff,$context->tenantId,$context->productId,$context->branchId]);
+            if($resourceId<1)throw new \\DomainException('Property viewing agent must have a linked Resource.');
+            $resources[]=['resource_id'=>$resourceId,'capacity_units'=>1];
+        }elseif($kind==='wash-bay-assignment'){
+            $start=(string)($payload['starts_at']??'');$end=(string)($payload['ends_at']??'');
+            if($start===''||$end<=$start)throw new \\InvalidArgumentException('Wash-bay assignment requires a valid time range.');
+            $bayId=(int)$payload['bay_record_id'];
+            $bayPayload=json_decode((string)Database::scalar('SELECT payload_json FROM industry_domain_records WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND industry_slug=? AND record_kind=?',[$bayId,$context->tenantId,$context->productId,$context->branchId,'car-wash','wash-bay']),true,512,JSON_THROW_ON_ERROR);
+            $resources[]=['resource_id'=>(int)$bayPayload['resource_id'],'capacity_units'=>1];
+            $staffResource=(int)Database::scalar('SELECT resource_id FROM staff_profiles WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[(int)$payload['staff_profile_id'],$context->tenantId,$context->productId,$context->branchId]);
+            if($staffResource<1)throw new \\DomainException('Wash operator must have a linked Resource.');
+            $resources[]=['resource_id'=>$staffResource,'capacity_units'=>1];
+        }elseif($kind==='service-mission'&&isset($payload['scheduled_at'],$payload['ends_at'])){
+            $start=(string)$payload['scheduled_at'];$end=(string)$payload['ends_at'];
+            if($end<=$start)throw new \\InvalidArgumentException('Service mission end time must follow its scheduled start.');
+            foreach(($payload['team_staff_ids']??[]) as $staffId){
+                $resourceId=(int)Database::scalar('SELECT resource_id FROM staff_profiles WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[(int)$staffId,$context->tenantId,$context->productId,$context->branchId]);
+                if($resourceId<1)throw new \\DomainException('Every assigned technician must have a linked Resource.');
+                $resources[]=['resource_id'=>$resourceId,'capacity_units'=>1];
+            }
+            if($resources===[])throw new \\InvalidArgumentException('A scheduled mission requires at least one assigned technician.');
+        }elseif($kind==='service-mission'&&(isset($payload['scheduled_at'])||isset($payload['ends_at']))){
+            throw new \\InvalidArgumentException('Scheduled missions require both start and end times.');
+        }else{return null;}
+        $idempotency='phase45:'.$industry.':'.$context->tenantId.':'.$context->productId.':'.$context->branchId.':'.$code;
+        return (new ResourceBookingService())->createBooking($context,[
+            'code'=>strtoupper(substr('P45-'.$industry.'-'.$kind.'-'.$code,0,60)),
+            'title'=>mb_substr($title,0,180),'starts_at'=>$start,'ends_at'=>$end,
+            'status'=>'confirmed','idempotency_key'=>$idempotency,'resources'=>$resources,
+            'note'=>'Phase 4.5 domain workflow allocation',
+        ]);
+    }
+
+    private function bookingTarget(string $industry,string $kind,string $status): ?string
+    {
+        if($kind==='gym-class-session')return match($status){'completed'=>'completed','canceled'=>'canceled',default=>null};
+        if($kind==='property-viewing')return match($status){'completed'=>'completed','canceled'=>'canceled','no_show'=>'no_show',default=>null};
+        if($kind==='wash-bay-assignment')return match($status){'completed'=>'completed','canceled'=>'canceled',default=>null};
+        if($kind==='service-mission')return match($status){'completed'=>'completed','canceled'=>'canceled',default=>null};
+        return null;
     }
 
     private function assertScopedReference(TenantContext $context,string $table,int $id): void
