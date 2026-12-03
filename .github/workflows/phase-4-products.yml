@@ -154,6 +154,8 @@ jobs:
           docker exec "$DB_CONTAINER" mysql -uroot -proot -e "ALTER TABLE menus DROP FOREIGN KEY fk_menus_saas_product" digital_menu
           docker exec "$DB_CONTAINER" mysql -uroot -proot -e "ALTER TABLE menus DROP INDEX idx_menus_saas_product" digital_menu
           docker exec "$DB_CONTAINER" mysql -uroot -proot -e "ALTER TABLE menus DROP COLUMN saas_product_id" digital_menu
+          docker exec "$DB_CONTAINER" mysql -uroot -proot -e "ALTER TABLE orders DROP INDEX uq_orders_product_idempotency" digital_menu
+          docker exec "$DB_CONTAINER" mysql -uroot -proot -e "ALTER TABLE orders DROP COLUMN idempotency_key, DROP COLUMN request_hash" digital_menu
           docker exec "$DB_CONTAINER" mysql -uroot -proot -e "ALTER TABLE orders DROP FOREIGN KEY fk_orders_saas_product" digital_menu
           docker exec "$DB_CONTAINER" mysql -uroot -proot -e "ALTER TABLE orders DROP INDEX idx_orders_saas_product" digital_menu
           docker exec "$DB_CONTAINER" mysql -uroot -proot -e "ALTER TABLE orders DROP COLUMN saas_product_id" digital_menu
