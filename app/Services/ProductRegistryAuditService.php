@@ -89,7 +89,7 @@ final class ProductRegistryAuditService
         $unmappedModules = Database::all(
             "SELECT m.slug FROM modules m
              WHERE NOT EXISTS (SELECT 1 FROM module_capabilities mc WHERE mc.module_id=m.id)
-               AND JSON_EXTRACT(m.manifest_json,'$.type')='"industry"'
+               AND JSON_UNQUOTE(JSON_EXTRACT(m.manifest_json,'$.type'))='industry'
              ORDER BY m.slug"
         );
 
