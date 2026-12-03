@@ -66,6 +66,7 @@ $tenantService=new TenantService();
 $planService=new PlanService();
 $subscriptionService=new SubscriptionService();
 $service=new IndustryVerticalService();
+$bookingVerticalEngine=new BookingVerticalService();
 $contexts=[];
 $recordIds=[];
 $planIds=[];
@@ -95,6 +96,18 @@ foreach($products as $industry=>$definition){
         $contexts[$industry]=$context;
         $planIds[$industry]=$planId;
         continue;
+    }
+    if($industry==='clinic'){
+        $clinicServiceId=$bookingVerticalEngine->createClinicService($context,['code'=>'GENERAL-CONSULT','name'=>'General Consultation','duration_minutes'=>20,'required_skill_key'=>'clinic.general']);
+        $input['service_id']=$clinicServiceId;
+    }elseif($industry==='veterinary'){
+        $vetServiceId=$bookingVerticalEngine->createVeterinaryService($context,['code'=>'GENERAL-VET','name'=>'General Veterinary Visit','duration_minutes'=>20,'required_skill_key'=>'veterinary.general']);
+        $input['service_id']=$vetServiceId;
+    }elseif($industry==='event-venue'){
+        $input['package_id']=$bookingVerticalEngine->createEventVenuePackage($context,['code'=>'BASIC-HALL','name'=>'Basic Hall Package','required_resource_types'=>['event-space']]);
+    }elseif($industry==='photography'){
+        $input['package_id']=$bookingVerticalEngine->createPhotographyPackage($context,['code'=>'PORTRAIT-60','name'=>'Portrait','session_duration_minutes'=>60,'required_resource_types'=>['studio','staff']]);
+        $input['package_name']='Portrait';
     }
     if($industry==='hotel'){
         $invalid=$input;
@@ -254,6 +267,8 @@ verticalAssert((string)Database::scalar('SELECT status FROM travel_bookings WHER
 // The same physical hotel room cannot have overlapping active reservations.
 $hotelContext=$contexts['hotel'];
 $hotelRoomResourceId=$resourceBookingEngine->createResource($hotelContext,['resource_type'=>'hotel-room','code'=>'101','name'=>'101','capacity_units'=>2]);
+$hotelRoomProfileId=$bookingVerticalEngine->registerHotelRoomProfile($hotelContext,$hotelRoomResourceId,['room_type'=>'standard','bed_configuration'=>'queen','floor_label'=>'1','amenities'=>['wifi','air-conditioning']]);
+verticalAssert($hotelRoomProfileId>0,'Hotel room must have an explicit room type profile.');
 $bookingVerticalEngine->setHousekeeping($hotelContext,$hotelRoomResourceId,'clean','Initial room inspection');
 $hotelCustomerId=(new CustomerCRMService())->create($hotelContext,['display_name'=>'Hotel CRM Guest','phone'=>'09129990003']);
 $hotelBookingLinks=$bookingVerticalEngine->linkWorkflowBooking($hotelContext,$recordIds['hotel'],[
