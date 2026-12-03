@@ -12,6 +12,7 @@ use App\Services\InventoryProductionService;
 use App\Services\CustomerCRMService;
 use App\Services\StaffWorkforceService;
 use App\Services\ResourceBookingService;
+use App\Services\BookingVerticalService;
 use App\Services\PlanService;
 use App\Services\RegistryService;
 use App\Services\SubscriptionService;
@@ -214,8 +215,9 @@ verticalExpect(DomainException::class,static function()use($service,$contexts,$r
 }
 
 // Travel bookings use persisted Trip/Departure identities and shared Resource capacity.
-$travelContext=$contexts['travel-agency'];
+$resourceBookingEngine=new ResourceBookingService();
 $bookingVerticalEngine=new BookingVerticalService();
+$travelContext=$contexts['travel-agency'];
 $travelResourceId=$resourceBookingEngine->createResource($travelContext,['resource_type'=>'travel-departure','code'=>'NORTH-DEP-RESOURCE','name'=>'North tour departure seats','capacity_units'=>3]);
 $travelTripId=$bookingVerticalEngine->createTrip($travelContext,['code'=>'NORTH-TRIP','title'=>'North Tour']);
 $travelDepartureId=$bookingVerticalEngine->createDeparture($travelContext,$travelTripId,['code'=>'NORTH-DEP-01','resource_id'=>$travelResourceId,'departure_at'=>'2027-01-15 08:00:00','arrival_at'=>'2027-01-15 12:00:00','capacity'=>3]);
@@ -233,7 +235,6 @@ verticalExpect(DomainException::class,static function()use($bookingVerticalEngin
 
 // The same physical hotel room cannot have overlapping active reservations.
 $hotelContext=$contexts['hotel'];
-$resourceBookingEngine=new ResourceBookingService();
 $hotelRoomResourceId=$resourceBookingEngine->createResource($hotelContext,['resource_type'=>'hotel-room','code'=>'101','name'=>'101','capacity_units'=>2]);
 $bookingVerticalEngine->setHousekeeping($hotelContext,$hotelRoomResourceId,'clean','Initial room inspection');
 $hotelCustomerId=(new CustomerCRMService())->create($hotelContext,['display_name'=>'Hotel CRM Guest','phone'=>'09129990003']);
@@ -436,26 +437,23 @@ verticalExpect(DomainException::class,static function()use($service,$dispatchCon
 verticalAssert((int)Database::scalar("SELECT COUNT(*) FROM staff_assignments WHERE tenant_id=? AND product_id=? AND staff_id=? AND status='assigned'",[$contexts['service-company']->tenantId,$contexts['service-company']->productId,$crossBranchStaffId])===1,'Cross-branch dispatch must preserve one active assignment after a conflicting request.');
 
 
-// A venue inquiry/quote does not reserve a space; the reservation transition does.
+// Event venue reservations require explicit duration, capacity and a real space Resource.
 $venueContext=$contexts['event-venue'];
-$service->transition($venueContext,$recordIds['event-venue'],'reserved');
-$venueResourceId=$resourceBookingEngine->createResource($venueContext,['resource_type'=>'event-space','code'=>'EVENT-HALL-A','name'=>'Event Hall A','capacity_units'=>100]);
+$venueResourceId=$resourceBookingEngine->createResource($venueContext,['resource_type'=>'event-space','code'=>'HALL-A','name'=>'Hall A','capacity_units'=>100]);
 $venueCustomerId=$verticalCrm->create($venueContext,['display_name'=>'Event venue CRM customer','phone'=>'09129990011']);
-$venueBooking=$service->linkBooking($venueContext,$recordIds['event-venue'],[
+$venueBooking=$bookingVerticalEngine->linkWorkflowBooking($venueContext,$recordIds['event-venue'],[
     'code'=>'EVENT-SPACE-BOOK-001','title'=>'Wedding Hall Reservation',
     'starts_at'=>'2027-01-15 18:00:00','ends_at'=>'2027-01-15 23:00:00',
     'idempotency_key'=>'event-venue-booking-001','customer_id'=>$venueCustomerId,
-    'resources'=>[['resource_id'=>$venueResourceId,'capacity_units'=>1]],
+    'resources'=>[['resource_id'=>$venueResourceId,'capacity_units'=>100]],
 ]);
-verticalAssert((int)($venueBooking['booking_id']??0)>0&&($venueBooking['booking_status']??'')==='confirmed','A reserved event venue must link to an actual event-space Resource and shared Booking.');
-
-$venueConflict=$products['event-venue']['input'];
-$venueConflict['code']='VERT-VENUE-CONFLICT';
-$venueId=$service->create($venueContext,$venueConflict);
-$service->transition($venueContext,$venueId,'quoted');
-verticalExpect(DomainException::class,static function()use($service,$venueContext,$venueId):void{
-    $service->transition($venueContext,$venueId,'reserved');
-},'An event space must not be reserved twice for the same event time.');
+verticalAssert((int)($venueBooking['booking_id']??0)>0&&($venueBooking['booking_status']??'')==='confirmed','Event venue must reserve its actual space and all guest capacity.');
+$service->transition($venueContext,$recordIds['event-venue'],'reserved');
+$venueConflict=$products['event-venue']['input'];$venueConflict['code']='VERT-VENUE-CONFLICT';
+$venueId=$service->create($venueContext,$venueConflict);$service->transition($venueContext,$venueId,'quoted');
+verticalExpect(DomainException::class,static function()use($bookingVerticalEngine,$venueContext,$venueId,$venueResourceId):void{
+    $bookingVerticalEngine->linkWorkflowBooking($venueContext,$venueId,['code'=>'EVENT-SPACE-BOOK-002','title'=>'Conflicting event','starts_at'=>'2027-01-15 18:00:00','ends_at'=>'2027-01-15 23:00:00','idempotency_key'=>'event-venue-booking-002','resources'=>[['resource_id'=>$venueResourceId,'capacity_units'=>100]]]);
+},'Event space Resource must reject overlapping reservations.');
 
 $gymContext=$contexts['gym'];
 $otherTenant=$tenantService->create($ownerId,'Phase 4 Gym Isolation','phase4-gym-isolation','gym');
