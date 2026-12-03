@@ -1,0 +1,224 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Services;
+
+use App\Core\Database;
+use App\Core\TenantContext;
+
+/**
+ * Typed, tenant/product/branch-scoped sub-workflows for Phase 4.5.
+ * JSON is only the storage envelope: every kind has an explicit field/type allow-list.
+ * Legal clauses, payment policy and document retention are deliberately excluded.
+ */
+final class Phase45DomainService
+{
+    private const INDUSTRIES = [
+        'gym'=>'gym-operations',
+        'real-estate'=>'real-estate-operations',
+        'auto-repair'=>'auto-repair-operations',
+        'car-wash'=>'car-wash-operations',
+        'cleaning'=>'cleaning-operations',
+        'service-company'=>'service-company-operations',
+    ];
+
+    private const KINDS = [
+        'gym'=>[
+            'gym-class'=>['title'=>'name','fields'=>['name'=>'string','instructor_staff_id'=>'int','room_resource_id'=>'int','duration_minutes'=>'positive_int'],'statuses'=>['draft','scheduled','in_progress','completed','canceled'],'transitions'=>['draft'=>['scheduled','canceled'],'scheduled'=>['in_progress','canceled'],'in_progress'=>['completed','canceled'],'completed'=>[],'canceled'=>[]]],
+            'gym-class-session'=>['title'=>'title','fields'=>['title'=>'string','starts_at'=>'datetime','ends_at'=>'datetime','instructor_staff_id'=>'int','room_resource_id'=>'int'],'statuses'=>['scheduled','in_progress','completed','canceled'],'transitions'=>['scheduled'=>['in_progress','canceled'],'in_progress'=>['completed','canceled'],'completed'=>[],'canceled'=>[]]],
+            'gym-class-enrollment'=>['title'=>'membership_code','fields'=>['membership_id'=>'positive_int'],'statuses'=>['enrolled','attended','canceled'],'transitions'=>['enrolled'=>['attended','canceled'],'attended'=>[],'canceled'=>[]]],
+        ],
+        'real-estate'=>[
+            'property-party'=>['title'=>'name','fields'=>['name'=>'string','role'=>'enum:owner,co_owner,beneficiary,representative','phone'=>'string','contact_ref'=>'string'],'statuses'=>['active','inactive'],'transitions'=>['active'=>['inactive'],'inactive'=>['active']]],
+            'property-lead'=>['title'=>'name','fields'=>['name'=>'string','phone'=>'string','intent'=>'enum:sale,rent,buy,lease','budget_min'=>'nonnegative_int','budget_max'=>'nonnegative_int','source'=>'string','notes'=>'string'],'statuses'=>['new','contacted','qualified','viewing','negotiating','won','lost'],'transitions'=>['new'=>['contacted','lost'],'contacted'=>['qualified','viewing','lost'],'qualified'=>['viewing','negotiating','lost'],'viewing'=>['negotiating','lost'],'negotiating'=>['won','lost'],'won'=>[],'lost'=>[]]],
+            'property-viewing'=>['title'=>'scheduled_at','fields'=>['scheduled_at'=>'datetime','lead_record_id'=>'positive_int','staff_profile_id'=>'positive_int','notes'=>'string'],'statuses'=>['requested','confirmed','completed','canceled','no_show'],'transitions'=>['requested'=>['confirmed','canceled'],'confirmed'=>['completed','canceled','no_show'],'completed'=>[],'canceled'=>[],'no_show'=>[]]],
+            'property-contract-record'=>['title'=>'reference','fields'=>['reference'=>'string','document_id'=>'positive_int','contract_type'=>'enum:sale,rent,lease','starts_on'=>'date','ends_on'=>'date'],'statuses'=>['draft','document_attached','review_required','approved','archived'],'transitions'=>['draft'=>['document_attached','review_required','archived'],'document_attached'=>['review_required','archived'],'review_required'=>['approved','archived'],'approved'=>['archived'],'archived'=>[]]],
+        ],
+        'auto-repair'=>[
+            'vehicle'=>['title'=>'plate','fields'=>['plate'=>'string','make'=>'string','model'=>'string','model_year'=>'positive_int','vin'=>'string','customer_ref'=>'string'],'statuses'=>['active','archived'],'transitions'=>['active'=>['archived'],'archived'=>['active']]],
+            'repair-diagnostic'=>['title'=>'summary','fields'=>['summary'=>'string','diagnostic_code'=>'string','severity'=>'enum:low,medium,high,critical','technician_staff_id'=>'positive_int','recommendation'=>'string'],'statuses'=>['open','reviewed','resolved'],'transitions'=>['open'=>['reviewed','resolved'],'reviewed'=>['resolved'],'resolved'=>[]]],
+            'repair-estimate'=>['title'=>'reference','fields'=>['reference'=>'string','labor_minor'=>'nonnegative_int','parts_minor'=>'nonnegative_int','currency'=>'currency','valid_until'=>'date','notes'=>'string'],'statuses'=>['draft','submitted','approved','rejected','superseded'],'transitions'=>['draft'=>['submitted','superseded'],'submitted'=>['approved','rejected','superseded'],'approved'=>['superseded'],'rejected'=>['superseded'],'superseded'=>[]]],
+        ],
+        'car-wash'=>[
+            'wash-service'=>['title'=>'name','fields'=>['name'=>'string','duration_minutes'=>'positive_int','price_minor'=>'nonnegative_int','currency'=>'currency','description'=>'string'],'statuses'=>['active','inactive'],'transitions'=>['active'=>['inactive'],'inactive'=>['active']]],
+            'wash-bay'=>['title'=>'name','fields'=>['name'=>'string','resource_id'=>'positive_int','bay_type'=>'string'],'statuses'=>['active','maintenance','inactive'],'transitions'=>['active'=>['maintenance','inactive'],'maintenance'=>['active','inactive'],'inactive'=>['active']]],
+            'wash-bay-assignment'=>['title'=>'reference','fields'=>['reference'=>'string','queue_record_id'=>'positive_int','bay_record_id'=>'positive_int','staff_profile_id'=>'positive_int'],'statuses'=>['assigned','washing','quality_check','completed','canceled'],'transitions'=>['assigned'=>['washing','canceled'],'washing'=>['quality_check','canceled'],'quality_check'=>['washing','completed'],'completed'=>[],'canceled'=>[]]],
+        ],
+        'cleaning'=>[
+            'checklist-template'=>['title'=>'name','fields'=>['name'=>'string','items'=>'array','version'=>'positive_int'],'statuses'=>['active','inactive'],'transitions'=>['active'=>['inactive'],'inactive'=>['active']]],
+            'checklist-run'=>['title'=>'reference','fields'=>['reference'=>'string','template_record_id'=>'positive_int','items'=>'array','assigned_staff_id'=>'positive_int'],'statuses'=>['open','in_progress','submitted','approved','rejected'],'transitions'=>['open'=>['in_progress','canceled'],'in_progress'=>['submitted','canceled'],'submitted'=>['approved','rejected'],'rejected'=>['in_progress'],'approved'=>[],'canceled'=>[]]],
+        ],
+        'service-company'=>[
+            'service-catalog'=>['title'=>'name','fields'=>['name'=>'string','description'=>'string','duration_minutes'=>'positive_int','price_minor'=>'nonnegative_int','currency'=>'currency'],'statuses'=>['active','inactive'],'transitions'=>['active'=>['inactive'],'inactive'=>['active']]],
+            'service-estimate'=>['title'=>'reference','fields'=>['reference'=>'string','labor_minor'=>'nonnegative_int','materials_minor'=>'nonnegative_int','currency'=>'currency','valid_until'=>'date','notes'=>'string'],'statuses'=>['draft','submitted','approved','rejected','superseded'],'transitions'=>['draft'=>['submitted','superseded'],'submitted'=>['approved','rejected','superseded'],'approved'=>['superseded'],'rejected'=>['superseded'],'superseded'=>[]]],
+            'service-mission'=>['title'=>'reference','fields'=>['reference'=>'string','scheduled_at'=>'datetime','sla_due_at'=>'datetime','team_staff_ids'=>'array','service_catalog_id'=>'positive_int','completion_note'=>'string'],'statuses'=>['requested','scheduled','assigned','in_progress','blocked','completed','canceled'],'transitions'=>['requested'=>['scheduled','canceled'],'scheduled'=>['assigned','canceled'],'assigned'=>['in_progress','canceled'],'in_progress'=>['blocked','completed','canceled'],'blocked'=>['in_progress','canceled'],'completed'=>[],'canceled'=>[]]],
+        ],
+    ];
+
+    public function list(TenantContext $context,string $industry,string $kind,?int $parentId=null,int $limit=100): array
+    {
+        $this->authorize($context,$industry,$kind,'view');
+        $limit=max(1,min(200,$limit));
+        $sql='SELECT id,industry_slug,record_kind,parent_record_id,code,title,status,capacity,reserved_count,payload_json,version,created_at,updated_at FROM industry_domain_records WHERE tenant_id=? AND product_id=? AND branch_id=? AND industry_slug=? AND record_kind=?';
+        $params=[$context->tenantId,$context->productId,$context->branchId,$industry,$kind];
+        if($parentId!==null){$sql.=' AND parent_record_id=?';$params[]=$parentId;}
+        $rows=Database::all($sql.' ORDER BY created_at DESC,id DESC LIMIT '.$limit,$params);
+        return array_map([$this,'decode'], $rows);
+    }
+
+    public function create(TenantContext $context,string $industry,string $kind,array $input): array
+    {
+        $config=$this->authorize($context,$industry,$kind,'manage');
+        $code=trim((string)($input['code']??''));
+        if(!preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]{1,59}$/',$code))throw new \InvalidArgumentException('A unique 2-60 character code is required.');
+        $titleField=$config['title'];$payload=[];
+        foreach($config['fields'] as $field=>$type){
+            if(!array_key_exists($field,$input)||$input[$field]===null||$input[$field]===''){
+                if($field===$titleField)throw new \InvalidArgumentException('Required title field is missing: '.$field);
+                continue;
+            }
+            $payload[$field]=$this->validateValue($field,$type,$input[$field]);
+        }
+        if(!array_key_exists($titleField,$payload))throw new \InvalidArgumentException('Required title field is missing: '.$titleField);
+        $title=is_array($payload[$titleField])?json_encode($payload[$titleField],JSON_THROW_ON_ERROR):(string)$payload[$titleField];
+        $parentId=isset($input['parent_record_id'])?(int)$input['parent_record_id']:null;
+        $capacity=isset($input['capacity'])?(int)$input['capacity']:null;
+        if($capacity!==null&&($capacity<1||$capacity>5000))throw new \InvalidArgumentException('Capacity must be between 1 and 5000.');
+        if($kind==='gym-class-session'){
+            $start=(string)($payload['starts_at']??'');$end=(string)($payload['ends_at']??'');
+            if($start===''||$end<=$start)throw new \InvalidArgumentException('A class session requires a valid positive time range.');
+            if($capacity===null)throw new \InvalidArgumentException('Class session capacity is required.');
+        }
+        if($kind==='checklist-template'||$kind==='checklist-run'){
+            $this->validateChecklist($payload['items']??[]);
+        }
+        if(in_array($kind,['property-party','property-lead','property-viewing','property-contract-record','vehicle','repair-diagnostic','repair-estimate','gym-class','gym-class-session','gym-class-enrollment','wash-service','wash-bay','wash-bay-assignment','checklist-template','checklist-run','service-catalog','service-estimate','service-mission'],true)===false)throw new \DomainException('Unsupported domain record kind.');
+        $pdo=Database::pdo();$pdo->beginTransaction();
+        try{
+            if($parentId!==null)$this->lockParent($context,$industry,$parentId);
+            if($kind==='gym-class-enrollment'){
+                if($parentId===null)throw new \InvalidArgumentException('Class session is required for enrollment.');
+                $session=Database::one('SELECT id,capacity,reserved_count,status FROM industry_domain_records WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND industry_slug=? AND record_kind=? FOR UPDATE',[$parentId,$context->tenantId,$context->productId,$context->branchId,'gym','gym-class-session']);
+                if(!$session||(string)$session['status']!=='scheduled')throw new \DomainException('Enrollment requires a scheduled class session in the current scope.');
+                if((int)$session['reserved_count'] >= (int)$session['capacity'])throw new \DomainException('Class session capacity is full.');
+                $membershipId=(int)$payload['membership_id'];
+                if(!Database::scalar('SELECT id FROM gym_memberships WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status=?',[$membershipId,$context->tenantId,$context->productId,$context->branchId,'active']))throw new \DomainException('Active membership not found in the current scope.');
+                Database::run('UPDATE industry_domain_records SET reserved_count=reserved_count+1,version=version+1 WHERE id=? AND reserved_count<capacity',[$parentId]);
+            }
+            if($kind==='wash-bay-assignment'){
+                $bayId=(int)($payload['bay_record_id']??0);
+                $bay=Database::one('SELECT id,status FROM industry_domain_records WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND industry_slug=? AND record_kind=? FOR UPDATE',[$bayId,$context->tenantId,$context->productId,$context->branchId,'car-wash','wash-bay']);
+                if(!$bay||(string)$bay['status']!=='active')throw new \DomainException('An active wash bay in the current scope is required.');
+                $busy=Database::scalar("SELECT id FROM industry_domain_records WHERE tenant_id=? AND product_id=? AND branch_id=? AND industry_slug='car-wash' AND record_kind='wash-bay-assignment' AND JSON_UNQUOTE(JSON_EXTRACT(payload_json,'$.bay_record_id'))=? AND status IN ('assigned','washing','quality_check') LIMIT 1 FOR UPDATE",[$context->tenantId,$context->productId,$context->branchId,(string)$bayId]);
+                if($busy)throw new \DomainException('Wash bay already has an active assignment.');
+            }
+            $id=Database::insert('INSERT INTO industry_domain_records(tenant_id,product_id,branch_id,industry_slug,record_kind,parent_record_id,code,title,status,capacity,payload_json,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,$industry,$kind,$parentId,$code,mb_substr($title,0,180),$config['statuses'][0],$capacity,json_encode($payload,JSON_THROW_ON_ERROR),$context->userId]);
+            $this->audit($context,$industry,$kind,$id,'industry.domain.created',['code'=>$code,'parent_record_id'=>$parentId]);
+            $pdo->commit();
+            return $this->detail($context,$industry,$kind,$id);
+        }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+    }
+
+    public function transition(TenantContext $context,string $industry,string $kind,int $id,string $nextStatus): array
+    {
+        $config=$this->authorize($context,$industry,$kind,'manage');
+        if($id<1||!in_array($nextStatus,$config['statuses'],true))throw new \InvalidArgumentException('Invalid domain record or status.');
+        $pdo=Database::pdo();$pdo->beginTransaction();
+        try{
+            $row=Database::one('SELECT * FROM industry_domain_records WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND industry_slug=? AND record_kind=? FOR UPDATE',[$id,$context->tenantId,$context->productId,$context->branchId,$industry,$kind]);
+            if(!$row)throw new \DomainException('Domain record not found in current scope.');
+            $current=(string)$row['status'];
+            if($current===$nextStatus){$pdo->commit();return $this->detail($context,$industry,$kind,$id);}
+            if(!in_array($nextStatus,$config['transitions'][$current]??[],true))throw new \DomainException('Domain workflow transition is not allowed.');
+            if($kind==='gym-class-enrollment'&&$nextStatus==='canceled'&&$current==='enrolled'){
+                $sessionId=(int)($row['parent_record_id']??0);
+                if($sessionId>0){
+                    Database::one('SELECT id FROM industry_domain_records WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? FOR UPDATE',[$sessionId,$context->tenantId,$context->productId,$context->branchId]);
+                    Database::run('UPDATE industry_domain_records SET reserved_count=GREATEST(reserved_count-1,0),version=version+1 WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$sessionId,$context->tenantId,$context->productId,$context->branchId]);
+                }
+            }
+            Database::run('UPDATE industry_domain_records SET status=?,version=version+1 WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND industry_slug=? AND record_kind=?',[$nextStatus,$id,$context->tenantId,$context->productId,$context->branchId,$industry,$kind]);
+            $this->audit($context,$industry,$kind,$id,'industry.domain.transitioned',['from'=>$current,'to'=>$nextStatus]);
+            $pdo->commit();
+            return $this->detail($context,$industry,$kind,$id);
+        }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+    }
+
+    public function detail(TenantContext $context,string $industry,string $kind,int $id): array
+    {
+        $this->authorize($context,$industry,$kind,'view');
+        $row=Database::one('SELECT * FROM industry_domain_records WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND industry_slug=? AND record_kind=?',[$id,$context->tenantId,$context->productId,$context->branchId,$industry,$kind]);
+        if(!$row)throw new \DomainException('Domain record not found in current scope.');
+        return $this->decode($row);
+    }
+
+    private function authorize(TenantContext $context,string $industry,string $kind,string $action): array
+    {
+        if(!isset(self::INDUSTRIES[$industry],self::KINDS[$industry][$kind]))throw new \InvalidArgumentException('Unsupported industry or domain record kind.');
+        (new ModuleAccessService())->requirePermission($context,self::INDUSTRIES[$industry],'industry.'.$industry.'.'.$action);
+        return self::KINDS[$industry][$kind];
+    }
+
+    private function validateValue(string $field,string $type,mixed $value): mixed
+    {
+        if($type==='array'){
+            if(!is_array($value))throw new \InvalidArgumentException('Field must be an array: '.$field);
+            if(count($value)>100)throw new \InvalidArgumentException('Array contains too many items: '.$field);
+            return $value;
+        }
+        if(!is_scalar($value))throw new \InvalidArgumentException('Invalid field value: '.$field);
+        $v=trim((string)$value);
+        if($type==='string'){
+            if($v===''||mb_strlen($v)>1000)throw new \InvalidArgumentException('Invalid string field: '.$field);
+            return $v;
+        }
+        if(str_starts_with($type,'enum:')){
+            $allowed=explode(',',substr($type,5));
+            if(!in_array($v,$allowed,true))throw new \InvalidArgumentException('Invalid enum value: '.$field);
+            return $v;
+        }
+        if($type==='currency'){
+            $v=strtoupper($v);
+            if(!preg_match('/^[A-Z]{3}$/',$v))throw new \InvalidArgumentException('Currency must be an explicit ISO 4217 code.');
+            return $v;
+        }
+        if($type==='date'||$type==='datetime'){
+            $format=$type==='date'?'!Y-m-d':'!Y-m-d H:i:s';
+            $d=\DateTimeImmutable::createFromFormat($format,$v);$errors=\DateTimeImmutable::getLastErrors();
+            if(!$d||($errors!==false&&($errors['warning_count']>0||$errors['error_count']>0))||$d->format($type==='date'?'Y-m-d':'Y-m-d H:i:s')!==$v)throw new \InvalidArgumentException('Invalid date/time field: '.$field);
+            return $v;
+        }
+        if($type==='int'||$type==='positive_int'||$type==='nonnegative_int'){
+            if(!preg_match('/^\d{1,12}$/',$v))throw new \InvalidArgumentException('Invalid integer field: '.$field);
+            $n=(int)$v;if($type==='positive_int'&&$n<1)throw new \InvalidArgumentException('Value must be positive: '.$field);
+            return $n;
+        }
+        throw new \InvalidArgumentException('Unsupported field type: '.$field);
+    }
+
+    private function validateChecklist(array $items): void
+    {
+        if(count($items)<1||count($items)>100)throw new \InvalidArgumentException('A checklist must contain 1-100 items.');
+        foreach($items as $item){
+            if(!is_array($item)||!isset($item['key'],$item['label'])||!is_string($item['key'])||!is_string($item['label'])||!preg_match('/^[a-z0-9._-]{1,60}$/i',$item['key'])||trim($item['label'])===''||mb_strlen($item['label'])>180)throw new \InvalidArgumentException('Each checklist item requires a stable key and a short label.');
+        }
+    }
+
+    private function lockParent(TenantContext $context,string $industry,int $parentId): void
+    {
+        $row=Database::one('SELECT id FROM industry_domain_records WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND industry_slug=? FOR UPDATE',[$parentId,$context->tenantId,$context->productId,$context->branchId,$industry]);
+        if(!$row)throw new \DomainException('Parent domain record not found in the current scope.');
+    }
+
+    private function audit(TenantContext $context,string $industry,string $kind,int $id,string $event,array $data): void
+    {
+        Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,$event,'industry_domain_records',$id,json_encode(['product_id'=>$context->productId,'branch_id'=>$context->branchId,'industry'=>$industry,'kind'=>$kind]+$data,JSON_THROW_ON_ERROR)]);
+    }
+
+    private function decode(array $row): array
+    {
+        $row['payload']=json_decode((string)$row['payload_json'],true,512,JSON_THROW_ON_ERROR);
+        unset($row['payload_json']);
+        return $row;
+    }
+}
