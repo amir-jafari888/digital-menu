@@ -1,0 +1,80 @@
+# Phase 4.4 — Booking & Capacity Vertical Implementation
+
+Branch: `phase-4.4/booking-capacity-verticals`
+
+## Implemented in this engineering slice
+
+### Shared booking adapter
+- Workflow reservations for Clinic, Veterinary, Hotel, Event Venue and Photography now validate real Resource records before creating a shared Booking.
+- Clinic/Veterinary appointments must allocate the exact provider Staff Resource and preserve the configured appointment duration.
+- Hotel reservations must allocate the exact hotel-room Resource, reserve the guest count as capacity units, and require a clean/inspected housekeeping state.
+- Event Venue reservations must declare an end time, allocate the matching event-space Resource, and reserve guest count as capacity units. Resource booking buffers remain enforced by the shared engine.
+- Photography sessions must allocate both a studio Resource and a photographer Staff Resource; the session duration is explicit/defaulted in the schema and drives the booking interval.
+- Other existing workflow verticals retain the generic shared booking adapter. Travel Agency is deliberately excluded from free-text workflow creation.
+
+### Travel Agency
+- `travel_trips` is the stable trip identity.
+- `travel_departures` identifies a dated departure and references one real `travel-departure` Resource.
+- Capacity is enforced by the shared Resource Booking engine using passenger count as capacity units.
+- Booking creation is idempotent and stores a payload hash; reusing a key with changed payload is rejected.
+- Canceling a confirmed passenger booking releases shared capacity.
+- Legacy `travel_bookings` rows remain unassigned; no `trip_name`-based backfill was attempted.
+
+### Hotel operations
+- `hotel_room_housekeeping` records explicit room readiness.
+- Reservations require a clean or inspected room.
+- Check-in revalidates room readiness.
+- Checkout marks the linked room dirty, preserving out-of-service state.
+- Dirty/out-of-service state transitions are audited.
+
+### Education
+- Education classes can be linked to one classroom Resource and one instructor Staff Resource.
+- Classroom capacity must cover class enrollment capacity.
+- Opening/starting/completing/canceling a class follows a validated lifecycle; class completion/cancellation transitions the shared Booking.
+- Enrollment requires an open class with linked Resources.
+- Enrollment transfer locks source/target classes in sorted order, checks target capacity, preserves the source enrollment as canceled, and creates the target enrollment.
+
+### Rescheduling
+- Clinic, Veterinary, Hotel, Event Venue and Photography rescheduling updates the domain record and shared Booking in one transaction.
+- Salon appointment rescheduling updates the salon appointment and shared Booking in one transaction.
+- Appointment/session duration cannot be silently changed as part of a time move.
+
+## API additions
+
+- `GET|POST /tenant/products/{productId}/travel/trips`
+- `GET|POST /tenant/products/{productId}/travel/trips/{tripId}/departures`
+- `POST /tenant/products/{productId}/travel/departures/{departureId}/bookings`
+- `POST /tenant/products/{productId}/travel/bookings/{bookingId}/cancel`
+- `GET|POST /tenant/products/{productId}/hotel/rooms/{resourceId}/housekeeping`
+- `POST /tenant/products/{productId}/education/classes/{classId}/booking`
+- `POST /tenant/products/{productId}/education/classes/{classId}/transition`
+- `POST /tenant/products/{productId}/education/enrollments/{enrollmentId}/transfer`
+- `POST /tenant/products/{productId}/industry-workflow/{recordId}/reschedule`
+- `POST /tenant/products/{productId}/salon/appointments/{appointmentId}/reschedule`
+
+Mutating routes require authentication, CSRF validation, product/branch context and domain permissions.
+
+## Migration
+- `028_booking_capacity_verticals.sql`
+- Adds Trip/Departure identity, travel booking references/idempotency, hotel housekeeping, event end time, photography session duration and Education class Resource/Booking references.
+- Migration is additive and replay-safe; historical travel bookings are not auto-mapped.
+
+## Owner / operator gates still open
+
+These are intentionally not guessed or silently defaulted:
+- Booking timezone, DST and per-product business-local timezone policy.
+- Cancellation windows, penalties, deposits and prepayment/refund policy for Hotel, Clinic, Veterinary, Education, Event Venue, Photography and Salon.
+- Salon commission settlement/accounting semantics and Financial Engine contract.
+- Education payment/refund policy.
+- Event Hall contract clauses, liabilities and penalties.
+- Sensitive medical/veterinary record retention, consent, access and audit policy; no medical record/diagnosis/prescription features were added.
+- Photography file retention, privacy and deletion policy; no file retention workflow was invented.
+- Production notification provider credentials and delivery receipts.
+- Legacy data mapping remains operator-confirmed only.
+
+## Verification status
+
+- PHP syntax and policy tests passed on the first Phase 4.4 CI run.
+- Migration 028 applied successfully on MySQL 8.0 and MariaDB 10.11.
+- The first migration-replay run failed only because the workflow assertion still expected 27 migrations after adding migration 028; the assertion was corrected to 28.
+- Full integration and canonical-schema checks must be rerun after the current test and workflow updates. Do not treat this branch as accepted until both database matrices are green.
