@@ -104,43 +104,43 @@ final class Phase45DomainService
                 if(isset($payload['instructor_staff_id']))$this->assertScopedReference($context,'staff_profiles',(int)$payload['instructor_staff_id']);
                 if(isset($payload['room_resource_id']))$this->assertScopedReference($context,'resources',(int)$payload['room_resource_id']);
             }
-            if($kind==='repair-diagnostic'&&$parentId!==null&&!Database::scalar('SELECT id FROM auto_repair_work_orders WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$parentId,$context->tenantId,$context->productId,$context->branchId]))throw new \\DomainException('Repair diagnostic work order was not found in the current scope.');
-            if($kind==='checklist-run'&&$parentId!==null&&!Database::scalar('SELECT id FROM cleaning_requests WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$parentId,$context->tenantId,$context->productId,$context->branchId]))throw new \\DomainException('Checklist run cleaning request was not found in the current scope.');
-            if($kind==='service-mission'&&$parentId!==null&&!Database::scalar('SELECT id FROM service_work_orders WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$parentId,$context->tenantId,$context->productId,$context->branchId]))throw new \\DomainException('Service mission work order was not found in the current scope.');
+            if($kind==='repair-diagnostic'&&$parentId!==null&&!Database::scalar('SELECT id FROM auto_repair_work_orders WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$parentId,$context->tenantId,$context->productId,$context->branchId]))throw new \DomainException('Repair diagnostic work order was not found in the current scope.');
+            if($kind==='checklist-run'&&$parentId!==null&&!Database::scalar('SELECT id FROM cleaning_requests WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$parentId,$context->tenantId,$context->productId,$context->branchId]))throw new \DomainException('Checklist run cleaning request was not found in the current scope.');
+            if($kind==='service-mission'&&$parentId!==null&&!Database::scalar('SELECT id FROM service_work_orders WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$parentId,$context->tenantId,$context->productId,$context->branchId]))throw new \DomainException('Service mission work order was not found in the current scope.');
             if($kind==='property-party'&&$parentId!==null){
-                if(!Database::scalar('SELECT id FROM real_estate_listings WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$parentId,$context->tenantId,$context->productId,$context->branchId]))throw new \\DomainException('Property party must reference a listing in the current scope.');
+                if(!Database::scalar('SELECT id FROM real_estate_listings WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$parentId,$context->tenantId,$context->productId,$context->branchId]))throw new \DomainException('Property party must reference a listing in the current scope.');
             }
             if($kind==='property-viewing'&&isset($payload['staff_profile_id']))$this->assertScopedReference($context,'staff_profiles',(int)$payload['staff_profile_id']);
             if($kind==='repair-diagnostic'&&isset($payload['technician_staff_id']))$this->assertScopedReference($context,'staff_profiles',(int)$payload['technician_staff_id']);
             if($kind==='wash-bay'&&isset($payload['resource_id']))$this->assertScopedReference($context,'resources',(int)$payload['resource_id']);
             if($kind==='wash-bay-assignment'){
                 $this->assertScopedReference($context,'staff_profiles',(int)($payload['staff_profile_id']??0));
-                if(!Database::scalar('SELECT id FROM car_wash_queue WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[(int)($payload['queue_record_id']??0),$context->tenantId,$context->productId,$context->branchId]))throw new \\DomainException('Wash queue record not found in the current scope.');
+                if(!Database::scalar('SELECT id FROM car_wash_queue WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[(int)($payload['queue_record_id']??0),$context->tenantId,$context->productId,$context->branchId]))throw new \DomainException('Wash queue record not found in the current scope.');
             }
             if($kind==='checklist-run'){
                 $template=Database::one("SELECT id,payload_json,status FROM industry_domain_records WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND industry_slug='cleaning' AND record_kind='checklist-template'",[(int)($payload['template_record_id']??0),$context->tenantId,$context->productId,$context->branchId]);
-                if(!$template||(string)$template['status']!=='active')throw new \\DomainException('An active checklist template in the current scope is required.');
+                if(!$template||(string)$template['status']!=='active')throw new \DomainException('An active checklist template in the current scope is required.');
                 $this->assertScopedReference($context,'staff_profiles',(int)($payload['assigned_staff_id']??0));
             }
             if($kind==='service-mission'){
                 $catalog=Database::one("SELECT id,status FROM industry_domain_records WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND industry_slug='service-company' AND record_kind='service-catalog'",[(int)($payload['service_catalog_id']??0),$context->tenantId,$context->productId,$context->branchId]);
-                if(!$catalog||(string)$catalog['status']!=='active')throw new \\DomainException('An active service catalog item in the current scope is required.');
+                if(!$catalog||(string)$catalog['status']!=='active')throw new \DomainException('An active service catalog item in the current scope is required.');
                 foreach(($payload['team_staff_ids']??[]) as $staffId)$this->assertScopedReference($context,'staff_profiles',(int)$staffId);
-                if(isset($payload['scheduled_at'],$payload['sla_due_at'])&&$payload['sla_due_at']<$payload['scheduled_at'])throw new \\InvalidArgumentException('Mission SLA cannot precede its scheduled time.');
+                if(isset($payload['scheduled_at'],$payload['sla_due_at'])&&$payload['sla_due_at']<$payload['scheduled_at'])throw new \InvalidArgumentException('Mission SLA cannot precede its scheduled time.');
             }
             if($kind==='property-viewing'){
                 $leadId=(int)($payload['lead_record_id']??0);
-                if(!Database::scalar("SELECT id FROM industry_domain_records WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND industry_slug='real-estate' AND record_kind='property-lead'",[$leadId,$context->tenantId,$context->productId,$context->branchId]))throw new \\DomainException('Viewing must reference a lead in the current scope.');
+                if(!Database::scalar("SELECT id FROM industry_domain_records WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND industry_slug='real-estate' AND record_kind='property-lead'",[$leadId,$context->tenantId,$context->productId,$context->branchId]))throw new \DomainException('Viewing must reference a lead in the current scope.');
             }
             if($kind==='property-contract-record'&&isset($payload['document_id'])){
-                if(!Database::scalar('SELECT id FROM secure_documents WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status=\'active\',[(int)$payload['document_id'],$context->tenantId,$context->productId,$context->branchId]))throw new \\DomainException('Contract document is not available in the current tenant.');
+                if(!Database::scalar('SELECT id FROM secure_documents WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status=\'active\',[(int)$payload['document_id'],$context->tenantId,$context->productId,$context->branchId]))throw new \DomainException('Contract document is not available in the current tenant.');
             }
             if($kind==='repair-estimate'||$kind==='service-estimate'){
-                if($parentId===null)throw new \\InvalidArgumentException('Estimate must be linked to its work order.');
+                if($parentId===null)throw new \InvalidArgumentException('Estimate must be linked to its work order.');
                 $expected=$industry==='auto-repair'?'auto_repair_work_orders':'service_work_orders';
-                if(!Database::scalar('SELECT id FROM '.$expected.' WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$parentId,$context->tenantId,$context->productId,$context->branchId]))throw new \\DomainException('Estimate work order was not found in the current scope.');
+                if(!Database::scalar('SELECT id FROM '.$expected.' WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$parentId,$context->tenantId,$context->productId,$context->branchId]))throw new \DomainException('Estimate work order was not found in the current scope.');
             }
-            if($kind==='service-mission'&&$parentId===null)throw new \\InvalidArgumentException('Mission must be linked to a service work order.');
+            if($kind==='service-mission'&&$parentId===null)throw new \InvalidArgumentException('Mission must be linked to a service work order.');
             if($kind==='gym-class-enrollment'){
                 if($parentId===null)throw new \InvalidArgumentException('Class session is required for enrollment.');
                 $session=Database::one('SELECT id,capacity,reserved_count,status FROM industry_domain_records WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND industry_slug=? AND record_kind=? FOR UPDATE',[$parentId,$context->tenantId,$context->productId,$context->branchId,'gym','gym-class-session']);
@@ -148,7 +148,7 @@ final class Phase45DomainService
                 if((int)$session['reserved_count'] >= (int)$session['capacity'])throw new \DomainException('Class session capacity is full.');
                 $membershipId=(int)$payload['membership_id'];
                 $duplicate=Database::scalar("SELECT id FROM industry_domain_records WHERE tenant_id=? AND product_id=? AND branch_id=? AND industry_slug='gym' AND record_kind='gym-class-enrollment' AND parent_record_id=? AND JSON_UNQUOTE(JSON_EXTRACT(payload_json,'$.membership_id'))=? AND status IN ('enrolled','attended') LIMIT 1",[$context->tenantId,$context->productId,$context->branchId,$parentId,(string)$membershipId]);
-                if($duplicate)throw new \\DomainException('This member is already enrolled in the selected class session.');
+                if($duplicate)throw new \DomainException('This member is already enrolled in the selected class session.');
                 if(!Database::scalar('SELECT id FROM gym_memberships WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status=?',[$membershipId,$context->tenantId,$context->productId,$context->branchId,'active']))throw new \DomainException('Active membership not found in the current scope.');
                 Database::run('UPDATE industry_domain_records SET reserved_count=reserved_count+1,version=version+1 WHERE id=? AND reserved_count<capacity',[$parentId]);
             }
@@ -176,34 +176,34 @@ final class Phase45DomainService
             'repair-diagnostic'=>['summary','diagnostic_code','severity','technician_staff_id','recommendation'],
             default=>[],
         };
-        if($id<1||$input===[])throw new \\InvalidArgumentException('A valid record and at least one editable field are required.');
+        if($id<1||$input===[])throw new \InvalidArgumentException('A valid record and at least one editable field are required.');
         $payload=[];
         foreach($input as $field=>$value){
-            if(!is_string($field)||!in_array($field,$editable,true)||!array_key_exists($field,$config['fields']))throw new \\InvalidArgumentException('Field is not editable: '.(string)$field);
+            if(!is_string($field)||!in_array($field,$editable,true)||!array_key_exists($field,$config['fields']))throw new \InvalidArgumentException('Field is not editable: '.(string)$field);
             $payload[$field]=$this->validateValue($field,$config['fields'][$field],$value);
         }
         if($kind==='checklist-run')$this->validateChecklist($payload['items']??[]);
-        if($kind==='service-mission'&&isset($payload['scheduled_at'],$payload['sla_due_at'])&&$payload['sla_due_at']<$payload['scheduled_at'])throw new \\InvalidArgumentException('Mission SLA cannot precede its scheduled time.');
+        if($kind==='service-mission'&&isset($payload['scheduled_at'],$payload['sla_due_at'])&&$payload['sla_due_at']<$payload['scheduled_at'])throw new \InvalidArgumentException('Mission SLA cannot precede its scheduled time.');
         $pdo=Database::pdo();$pdo->beginTransaction();
         try{
             $row=Database::one('SELECT * FROM industry_domain_records WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND industry_slug=? AND record_kind=? FOR UPDATE',[$id,$context->tenantId,$context->productId,$context->branchId,$industry,$kind]);
-            if(!$row)throw new \\DomainException('Domain record not found in current scope.');
+            if(!$row)throw new \DomainException('Domain record not found in current scope.');
             $editableStatuses=['checklist-run'=>['open','in_progress','rejected'],'service-mission'=>['requested','scheduled','assigned','blocked'],'property-lead'=>['new','contacted','qualified','viewing','negotiating'],'repair-diagnostic'=>['open','reviewed']];
-            if(!in_array((string)$row['status'],$editableStatuses[$kind]??[],true))throw new \\DomainException('Domain record is no longer editable in its current state.');
+            if(!in_array((string)$row['status'],$editableStatuses[$kind]??[],true))throw new \DomainException('Domain record is no longer editable in its current state.');
             $current=json_decode((string)$row['payload_json'],true,512,JSON_THROW_ON_ERROR);
             if($kind==='checklist-run'&&isset($payload['items'])){
                 $oldItems=$current['items']??[];$newItems=$payload['items'];
                 $oldKeys=array_column($oldItems,'key');$newKeys=array_column($newItems,'key');
                 sort($oldKeys);sort($newKeys);
-                if($oldKeys!==$newKeys)throw new \\DomainException('Checklist execution cannot add, remove or rename template items.');
-                foreach($newItems as $item)if(!isset($item['completed'])||!is_bool($item['completed']))throw new \\InvalidArgumentException('Each checklist item requires a boolean completed value.');
+                if($oldKeys!==$newKeys)throw new \DomainException('Checklist execution cannot add, remove or rename template items.');
+                foreach($newItems as $item)if(!isset($item['completed'])||!is_bool($item['completed']))throw new \InvalidArgumentException('Each checklist item requires a boolean completed value.');
             }
             $merged=array_merge($current,$payload);
             Database::run('UPDATE industry_domain_records SET payload_json=?,version=version+1 WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?', [json_encode($merged,JSON_THROW_ON_ERROR),$id,$context->tenantId,$context->productId,$context->branchId]);
             $this->audit($context,$industry,$kind,$id,'industry.domain.updated',['fields'=>array_keys($payload)]);
             $pdo->commit();
             return $this->detail($context,$industry,$kind,$id);
-        }catch(\\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+        }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
     }
 
     public function transition(TenantContext $context,string $industry,string $kind,int $id,string $nextStatus): array
@@ -217,6 +217,32 @@ final class Phase45DomainService
             $current=(string)$row['status'];
             if($current===$nextStatus){$pdo->commit();return $this->detail($context,$industry,$kind,$id);}
             if(!in_array($nextStatus,$config['transitions'][$current]??[],true))throw new \DomainException('Domain workflow transition is not allowed.');
+            if($kind==='checklist-run'&&$nextStatus==='submitted'){
+                $payload=json_decode((string)$row['payload_json'],true,512,JSON_THROW_ON_ERROR);
+                foreach(($payload['items']??[]) as $item)if(($item['completed']??false)!==true)throw new \DomainException('Every checklist item must be completed before submission.');
+            }
+            if($kind==='service-mission'&&$nextStatus==='completed'){
+                $payload=json_decode((string)$row['payload_json'],true,512,JSON_THROW_ON_ERROR);
+                if(trim((string)($payload['completion_note']??''))==='')throw new \DomainException('A completion note is required before closing a service mission.');
+            }
+            if($kind==='repair-estimate'&&$nextStatus==='approved'){
+                $parentId=(int)($row['parent_record_id']??0);
+                $payload=json_decode((string)$row['payload_json'],true,512,JSON_THROW_ON_ERROR);
+                $otherApproved=Database::scalar("SELECT id FROM industry_domain_records WHERE tenant_id=? AND product_id=? AND branch_id=? AND industry_slug='auto-repair' AND record_kind='repair-estimate' AND parent_record_id=? AND status='approved' AND id<>? LIMIT 1 FOR UPDATE",[$context->tenantId,$context->productId,$context->branchId,$parentId,$id]);
+                if($otherApproved)throw new \DomainException('Another estimate is already approved for this repair order.');
+                $approvedCost=(int)($payload['labor_minor']??0)+(int)($payload['parts_minor']??0);
+                Database::run('UPDATE auto_repair_work_orders SET approved_cost=? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$approvedCost,$parentId,$context->tenantId,$context->productId,$context->branchId]);
+            }
+            if($kind==='wash-bay-assignment'){
+                $payload=json_decode((string)$row['payload_json'],true,512,JSON_THROW_ON_ERROR);
+                $queueId=(int)($payload['queue_record_id']??0);
+                $queueStatus=match($nextStatus){'washing'=>'washing','quality_check'=>'quality_check','completed'=>'completed','canceled'=>'canceled',default=>null};
+                if($queueStatus!==null){
+                    $queue=Database::one('SELECT id,status FROM car_wash_queue WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? FOR UPDATE',[$queueId,$context->tenantId,$context->productId,$context->branchId]);
+                    if(!$queue)throw new \DomainException('Assigned car-wash queue record is missing from the current scope.');
+                    Database::run('UPDATE car_wash_queue SET status=? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$queueStatus,$queueId,$context->tenantId,$context->productId,$context->branchId]);
+                }
+            }
             if($kind==='gym-class-enrollment'&&$nextStatus==='canceled'&&$current==='enrolled'){
                 $sessionId=(int)($row['parent_record_id']??0);
                 if($sessionId>0){
@@ -299,8 +325,8 @@ final class Phase45DomainService
 
     private function assertScopedReference(TenantContext $context,string $table,int $id): void
     {
-        if($id<1||!in_array($table,['staff_profiles','resources'],true))throw new \\InvalidArgumentException('Invalid shared resource reference.');
-        if(!Database::scalar('SELECT id FROM '.$table.' WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$id,$context->tenantId,$context->productId,$context->branchId]))throw new \\DomainException('Referenced Staff or Resource record is not available in the current scope.');
+        if($id<1||!in_array($table,['staff_profiles','resources'],true))throw new \InvalidArgumentException('Invalid shared resource reference.');
+        if(!Database::scalar('SELECT id FROM '.$table.' WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$id,$context->tenantId,$context->productId,$context->branchId]))throw new \DomainException('Referenced Staff or Resource record is not available in the current scope.');
     }
 
     private function audit(TenantContext $context,string $industry,string $kind,int $id,string $event,array $data): void
