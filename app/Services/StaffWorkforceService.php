@@ -17,6 +17,7 @@ final class StaffWorkforceService
         $pdo=Database::pdo();$pdo->beginTransaction();
         try{
             (new QuotaService())->assertCanCreate($context,'staff');
+            (new QuotaService())->assertCanCreate($context,'resources');
             $membershipId=null;
             if($userId>0){
                 $membership=Database::one("SELECT tm.id,tm.branch_scope_mode FROM tenant_memberships tm JOIN users u ON u.id=tm.user_id WHERE tm.tenant_id=? AND tm.user_id=? AND tm.status='active' AND u.status='active' FOR UPDATE",[$context->tenantId,$userId]);
