@@ -1750,6 +1750,46 @@ $router->post('/tenant/products/{productId}/industry-workflow/{industry}/{record
     catch (PDOException $e) { Response::error('Material plan conflicts with existing inventory data.',409); }
 });
 
+// Inventory-backed commerce orders for Apparel and Pet Shop. No payment state is exposed here.
+$router->post('/tenant/products/{productId}/commerce/orders', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+        $result=(new IndustryCommerceOrderService())->createOrder($context,Request::string('code'),Request::string('idempotency_key'),Request::input('lines',[]));
+        Response::ok($result,201);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('Commerce order conflicts with existing product or inventory data.',409); }
+});
+$router->get('/tenant/products/{productId}/commerce/orders/{orderId}', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+        Response::ok(['order'=>(new IndustryCommerceOrderService())->detail($context,(int)$params['orderId'])]);
+    } catch (DomainException $e) { Response::error($e->getMessage(),404); }
+});
+$router->post('/tenant/products/{productId}/commerce/orders/{orderId}/transition', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+        Response::ok(['order'=>(new IndustryCommerceOrderService())->transition($context,(int)$params['orderId'],Request::string('status'))]);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+});
+$router->post('/tenant/products/{productId}/commerce/orders/{orderId}/returns', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+        $result=(new IndustryCommerceOrderService())->returnItems($context,(int)$params['orderId'],Request::string('code'),Request::string('idempotency_key'),Request::input('lines',[]));
+        Response::ok($result,201);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('Commerce return conflicts with existing order or inventory data.',409); }
+});
+
 $router->get('/tenant/products/{productId}/industry-workflow/{recordId}', static function (array $params): void {
     if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
     try {
