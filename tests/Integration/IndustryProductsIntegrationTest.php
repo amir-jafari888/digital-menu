@@ -905,6 +905,7 @@ $classId=$education->createClass($contexts['education'],[
 ]);
 $classroomResourceId=$resourceEngine->createResource($contexts['education'],['resource_type'=>'classroom','code'=>'EDU-ROOM-01','name'=>'Classroom 01','capacity_units'=>10]);
 $instructorResourceId=$resourceEngine->createResource($contexts['education'],['resource_type'=>'staff','code'=>'EDU-INSTRUCTOR-01','name'=>'Instructor','capacity_units'=>1]);
+Database::insert('INSERT INTO staff_profiles(tenant_id,product_id,branch_id,resource_id,display_name,job_title,employment_type,created_by) VALUES(?,?,?,?,?,?,?,?)',[$tenantIds['education'],$productIds['education'],0,$instructorResourceId,'Instructor','Teacher','contractor',$ownerId]);
 $classBooking=$education->linkClassBooking($contexts['education'],$classId,['classroom_resource_id'=>$classroomResourceId,'instructor_resource_id'=>$instructorResourceId]);
 phase4Assert((int)$classBooking['booking_id']>0,'Education class must reserve an actual classroom and instructor.');
 $enrollmentId=$education->enroll($contexts['education'],$classId,$studentId);
