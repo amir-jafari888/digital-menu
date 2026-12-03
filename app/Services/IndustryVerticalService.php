@@ -111,7 +111,7 @@ final class IndustryVerticalService
         $pdo->beginTransaction();
         try {
             if ($definition['industry'] === 'travel-agency') {
-                throw new \\DomainException('Create a Trip and Departure first, then book against its capacity Resource.');
+                throw new \DomainException('Create a Trip and Departure first, then book against its capacity Resource.');
             }
             $id = Database::insert('INSERT INTO '.$definition['table'].' ('.implode(',', $columns).') VALUES('.$placeholders.')', array_values($values));
             Database::run(
@@ -236,7 +236,7 @@ final class IndustryVerticalService
                 };
                 if ($requiresBooking) {
                     $linked = Database::one('SELECT booking_id FROM industry_record_links WHERE tenant_id=? AND product_id=? AND branch_id=? AND industry_slug=? AND record_id=? FOR UPDATE', [$context->tenantId,$context->productId,$context->branchId,$definition['industry'],$recordId]);
-                    if ((int)($linked['booking_id'] ?? 0) < 1) throw new \\DomainException('Create and link a shared Resource booking before confirming this record.');
+                    if ((int)($linked['booking_id'] ?? 0) < 1) throw new \DomainException('Create and link a shared Resource booking before confirming this record.');
                 }
             }
             $bookingTarget=null;
@@ -710,7 +710,7 @@ final class IndustryVerticalService
             }
         } elseif ($industry === 'photography') {
             $duration=(int)($values['session_duration_minutes']??60);
-            if($duration<5||$duration>720)throw new \\InvalidArgumentException('Photography session duration must be between 5 and 720 minutes.');
+            if($duration<5||$duration>720)throw new \InvalidArgumentException('Photography session duration must be between 5 and 720 minutes.');
             if (isset($values['delivery_due_at']) && $values['delivery_due_at'] < $values['session_at']) {
                 throw new \InvalidArgumentException('Delivery due time cannot precede the photography session.');
             }
