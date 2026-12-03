@@ -585,17 +585,17 @@ final class IndustryVerticalService
     public function renewMembership(TenantContext $context,int $membershipId,int $planRecordId,string $startsAt): array
     {
         $definition=$this->definition($context);
-        if($definition['industry']!=='gym')throw new \\DomainException('Membership renewal is available only for gym products.');
+        if($definition['industry']!=='gym')throw new \DomainException('Membership renewal is available only for gym products.');
         $this->authorize($context,$definition,'manage');
-        $date=\\DateTimeImmutable::createFromFormat('!Y-m-d',$startsAt);$errors=\\DateTimeImmutable::getLastErrors();
-        if(!$date||($errors!==false&&($errors['warning_count']>0||$errors['error_count']>0))||$date->format('Y-m-d')!==$startsAt)throw new \\InvalidArgumentException('A valid explicit renewal start date is required.');
+        $date=\DateTimeImmutable::createFromFormat('!Y-m-d',$startsAt);$errors=\DateTimeImmutable::getLastErrors();
+        if(!$date||($errors!==false&&($errors['warning_count']>0||$errors['error_count']>0))||$date->format('Y-m-d')!==$startsAt)throw new \InvalidArgumentException('A valid explicit renewal start date is required.');
         $pdo=Database::pdo();$pdo->beginTransaction();
         try{
             $membership=Database::one('SELECT id,status FROM gym_memberships WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? FOR UPDATE',[$membershipId,$context->tenantId,$context->productId,$context->branchId]);
-            if(!$membership)throw new \\DomainException('Gym membership not found in current scope.');
-            if(!in_array((string)$membership['status'],['active','expired'],true))throw new \\DomainException('Only active or expired memberships can be renewed.');
+            if(!$membership)throw new \DomainException('Gym membership not found in current scope.');
+            if(!in_array((string)$membership['status'],['active','expired'],true))throw new \DomainException('Only active or expired memberships can be renewed.');
             $plan=Database::one("SELECT title,payload_json,status FROM industry_domain_records WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND industry_slug='gym' AND record_kind='gym-membership-plan' FOR UPDATE",[$planRecordId,$context->tenantId,$context->productId,$context->branchId]);
-            if(!$plan||(string)$plan['status']!=='active')throw new \\DomainException('An active gym membership plan in the current scope is required.');
+            if(!$plan||(string)$plan['status']!=='active')throw new \DomainException('An active gym membership plan in the current scope is required.');
             $planPayload=json_decode((string)$plan['payload_json'],true,512,JSON_THROW_ON_ERROR);
             $endsAt=$date->modify('+'.(int)$planPayload['duration_days'].' days')->format('Y-m-d');
             $sessionLimit=isset($planPayload['session_limit'])?(int)$planPayload['session_limit']:null;
@@ -603,7 +603,7 @@ final class IndustryVerticalService
             Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'gym.membership.renewed','gym_memberships',$membershipId,json_encode(['product_id'=>$context->productId,'branch_id'=>$context->branchId,'plan_record_id'=>$planRecordId,'starts_at'=>$startsAt,'ends_at'=>$endsAt],JSON_THROW_ON_ERROR)]);
             $pdo->commit();
             return Database::one('SELECT * FROM gym_memberships WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$membershipId,$context->tenantId,$context->productId,$context->branchId])??[];
-        }catch(\\Throwable $error){if($pdo->inTransaction())$pdo->rollBack();throw $error;}
+        }catch(\Throwable $error){if($pdo->inTransaction())$pdo->rollBack();throw $error;}
     }
 
     /** Record a member entry using an append-only audit event and atomic session usage. */
