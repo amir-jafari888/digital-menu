@@ -18,6 +18,7 @@ final class BookingVerticalService
             'SELECT i.slug FROM saas_products p JOIN industries i ON i.id=p.industry_id WHERE p.id=?',
             [$context->productId]
         );
+        if($industry==='travel-agency')throw new \DomainException('Travel bookings must reference a persisted Trip and Departure; use the travel departure booking endpoint.');
         $record=(new IndustryVerticalService())->detail($context,$recordId);
         $resources=$input['resources']??[];
         if(!is_array($resources)||$resources===[])throw new \InvalidArgumentException('At least one real Resource allocation is required.');
