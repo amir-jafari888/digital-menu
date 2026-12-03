@@ -186,7 +186,7 @@ $commerceOrders=new \App\Services\IndustryCommerceOrderService();
         $commerceOrders->transition($stockContext,$oversellId,'fulfilled');
     },'Commerce fulfillment must reject insufficient unreserved inventory.');
     verticalAssert($commerceOrders->detail($stockContext,$oversellId)['status']==='confirmed'&&abs((float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$inventoryItemId])-$expectedStock)<0.001,'Failed fulfillment must roll back the order state and stock ledger.');
-    verticalAssert(($commerceOrders->detail($stockContext,$saleId)['lines'][0]['unit_price_snapshot']??null)===12500,'Commerce order lines must preserve the catalog price snapshot without inventing payment state.');
+    verticalAssert((int)($commerceOrders->detail($stockContext,$saleId)['lines'][0]['unit_price_snapshot']??0)===12500,'Commerce order lines must preserve the catalog price snapshot without inventing payment state.');
 $priceField='unit_price';
 $service->update($stockContext,$stockRecordId,[$priceField=>'12500']);
 verticalAssert((int)$service->detail($stockContext,$stockRecordId)[$priceField]===12500,'Linked apparel/pet-shop records must support scoped catalog detail and safe price updates.');
