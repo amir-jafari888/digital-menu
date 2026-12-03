@@ -248,7 +248,7 @@ final class IndustryVerticalService
             $bookingTarget=null;
             if($nextStatus==='canceled')$bookingTarget='canceled';
             elseif($nextStatus==='no_show')$bookingTarget='no_show';
-            elseif($definition['industry']==='photography'&&$nextStatus==='archived'&&$currentStatus!=='delivered')$bookingTarget='canceled';
+            elseif($definition['industry']==='photography'&&$nextStatus==='archived'&&$current!=='delivered')$bookingTarget='canceled';
             elseif(in_array($definition['industry'],['travel-agency','hotel','auto-repair','car-wash','clinic','veterinary','bakery','florist','laundry','cleaning','photography','event-venue','service-company'],true)){
                 $terminal=[
                     'travel-agency'=>['completed'],
