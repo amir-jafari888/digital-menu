@@ -195,6 +195,7 @@ final class InventoryEngineService
             foreach($lines as $line){
                 $target=Database::one('SELECT id FROM inventory_items WHERE tenant_id=? AND product_id=? AND branch_id=? AND warehouse_id=? AND sku=? AND is_active=1 FOR UPDATE',[$context->tenantId,$context->productId,$context->branchId,(int)$transfer['to_warehouse_id'],$line['sku']]);
                 if(!$target){
+                    (new QuotaService())->assertCanCreate($context,'inventory_items');
                     $newId=Database::insert('INSERT INTO inventory_items(tenant_id,product_id,branch_id,warehouse_id,sku,name,unit,reorder_level,unit_cost,created_by) VALUES(?,?,?,?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,(int)$transfer['to_warehouse_id'],$line['sku'],$line['name'],$line['unit'],$line['reorder_level'],$line['unit_cost'],$context->userId]);
                     $target=['id'=>$newId];
                 }
