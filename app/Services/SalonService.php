@@ -73,7 +73,7 @@ final class SalonService
         }
         $pdo=Database::pdo();$pdo->beginTransaction();
         try {
-            $existingProfile=$userId>0?Database::one("SELECT id,resource_id,branch_id FROM staff_profiles WHERE tenant_id=? AND product_id=? AND user_id=? AND status='active' FOR UPDATE",[$context->tenantId,$context->productId,$userId]):null;
+            $existingProfile=$userId>0?Database::one("SELECT id,resource_id,branch_id,membership_id FROM staff_profiles WHERE tenant_id=? AND product_id=? AND user_id=? AND status='active' FOR UPDATE",[$context->tenantId,$context->productId,$userId]):null;
             if($existingProfile){
                 if(!in_array((int)$existingProfile['branch_id'],[0,$context->branchId],true)||(int)($existingProfile['resource_id']??0)<1)throw new \DomainException('Existing workforce profile is not available in this salon branch.');
                 $staffProfileId=(int)$existingProfile['id'];$resourceId=(int)$existingProfile['resource_id'];
@@ -111,7 +111,11 @@ final class SalonService
             $staff=Database::one('SELECT id,staff_profile_id,resource_id FROM salon_staff WHERE id=? AND tenant_id=? AND product_id=? AND branch_id IN (0,?) AND is_active=1 FOR UPDATE',[$staffId,$context->tenantId,$context->productId,$context->branchId]);
             if(!$staff||(int)($staff['staff_profile_id']??0)<1||(int)($staff['resource_id']??0)<1)throw new \DomainException('Salon staff must be linked to a shared Staff profile and Resource.');
             $existing=Database::one('SELECT id FROM staff_shifts WHERE tenant_id=? AND product_id=? AND staff_id=? AND weekday=? AND opens_at=? AND closes_at=? AND is_active=1 FOR UPDATE',[$context->tenantId,$context->productId,(int)$staff['staff_profile_id'],$weekday,$openTime,$closeTime]);
-            if($existing){$pdo->commit();return (int)$existing['id'];}
+            if($existing){
+                Database::run('INSERT IGNORE INTO resource_availability_rules(tenant_id,product_id,resource_id,weekday,opens_at,closes_at) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->productId,(int)$staff['resource_id'],$weekday,$openTime,$closeTime]);
+                Database::run("UPDATE resources SET availability_mode='scheduled' WHERE id=? AND tenant_id=? AND product_id=?",[(int)$staff['resource_id'],$context->tenantId,$context->productId]);
+                $pdo->commit();return (int)$existing['id'];
+            }
             $overlap=(int)Database::scalar('SELECT COUNT(*) FROM staff_shifts WHERE tenant_id=? AND product_id=? AND staff_id=? AND weekday=? AND is_active=1 AND opens_at<? AND closes_at>? ',[$context->tenantId,$context->productId,(int)$staff['staff_profile_id'],$weekday,$closeTime,$openTime]);
             if($overlap>0)throw new \DomainException('Salon staff shifts cannot overlap across branches.');
             $id=Database::insert('INSERT INTO staff_shifts(tenant_id,product_id,branch_id,staff_id,weekday,opens_at,closes_at) VALUES(?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,(int)$staff['staff_profile_id'],$weekday,$openTime,$closeTime]);
