@@ -128,6 +128,12 @@ final class EducationService
         );
     }
 
+    public function linkStudentCustomer(TenantContext $context,int $studentId,int $customerId): array
+    {
+        $this->authorize($context,'education.students.manage');
+        return (new CustomerCRMService())->linkOperationalAggregate($context,'education_student',$studentId,$customerId);
+    }
+
     public function enroll(TenantContext $context,int $classId,int $studentId): int
     {
         $this->authorize($context,'education.classes.manage');
@@ -146,6 +152,8 @@ final class EducationService
                 [$studentId,$context->tenantId,$context->productId,$context->branchId]
             );
             if(!$student)throw new \DomainException('Active student not found in this product and branch.');
+            $customerLink=Database::one("SELECT customer_profile_id FROM industry_record_links WHERE tenant_id=? AND product_id=? AND branch_id=? AND industry_slug='education-student' AND record_id=? FOR UPDATE",[$context->tenantId,$context->productId,$context->branchId,$studentId]);
+            if((int)($customerLink['customer_profile_id']??0)<1)throw new \DomainException('Student must be linked to an active CRM customer before enrollment.');
             $existing=Database::one('SELECT id,status FROM education_enrollments WHERE class_id=? AND student_id=? FOR UPDATE',[$classId,$studentId]);
             if($existing&&$existing['status']==='active'){$pdo->commit();return (int)$existing['id'];}
             $count=(int)Database::scalar("SELECT COUNT(*) FROM education_enrollments WHERE class_id=? AND status='active'",[$classId]);
