@@ -12,16 +12,16 @@ Branch: `phase-4.4/booking-capacity-verticals`
 
 ### Shared booking adapter
 - Workflow reservations for Clinic, Veterinary, Hotel, Event Venue and Photography now validate real Resource records before creating a shared Booking.
-- Clinic/Veterinary appointments must allocate the exact provider Staff Resource and preserve the configured appointment duration.
+- Clinic/Veterinary appointments must allocate the exact provider Staff Resource, require an active shared Staff Workforce profile with scheduled availability, link an active CRM customer and preserve the configured appointment duration.
 - Hotel reservations must allocate the exact hotel-room Resource, reserve the guest count as capacity units, and require a clean/inspected housekeeping state.
 - Event Venue reservations must declare an end time, allocate the matching event-space Resource, and reserve guest count as capacity units. Resource booking buffers remain enforced by the shared engine.
-- Photography sessions must allocate both a studio Resource and a photographer Staff Resource; the session duration is explicit/defaulted in the schema and drives the booking interval.
+- Photography sessions must allocate both a studio Resource and a photographer Staff Resource backed by a scheduled Staff Workforce profile; an active CRM customer is required, and the session duration drives the booking interval.
 - Other existing workflow verticals retain the generic shared booking adapter. Travel Agency is deliberately excluded from free-text workflow creation.
 
 ### Travel Agency
 - `travel_trips` is the stable trip identity.
 - `travel_departures` identifies a dated departure and references one real `travel-departure` Resource.
-- Capacity is enforced by the shared Resource Booking engine using passenger count as capacity units.
+- Capacity is enforced by the shared Resource Booking engine using passenger count as capacity units; passenger lead identity must match an active CRM customer.
 - Booking creation is idempotent and stores a payload hash; reusing a key with changed payload is rejected.
 - Canceling a confirmed passenger booking releases shared capacity.
 - Departure lifecycle supports close/reopen, depart, cancel (only after active bookings are resolved) and complete; completion closes confirmed passenger bookings.
@@ -36,7 +36,8 @@ Branch: `phase-4.4/booking-capacity-verticals`
 - Dirty/out-of-service state transitions are audited.
 
 ### Education
-- Education classes can be linked to one classroom Resource and one instructor Staff Resource.
+- Education classes can be linked to one classroom Resource and one instructor Staff Resource backed by a scheduled Staff Workforce profile.
+- Students must be explicitly linked to an active CRM customer before enrollment.
 - Classroom capacity must cover class enrollment capacity.
 - Opening/starting/completing/canceling a class follows a validated lifecycle; class completion/cancellation transitions the shared Booking.
 - Enrollment requires an open class with linked Resources.
@@ -56,6 +57,7 @@ Branch: `phase-4.4/booking-capacity-verticals`
 - `POST /tenant/products/{productId}/travel/departures/{departureId}/transition`
 - `GET /tenant/products/{productId}/travel/departures/{departureId}/manifest`
 - `GET|POST /tenant/products/{productId}/hotel/rooms/{resourceId}/housekeeping`
+- `POST /tenant/products/{productId}/education/students/{studentId}/customer`
 - `POST /tenant/products/{productId}/education/classes/{classId}/booking`
 - `POST /tenant/products/{productId}/education/classes/{classId}/transition`
 - `POST /tenant/products/{productId}/education/enrollments/{enrollmentId}/transfer`
