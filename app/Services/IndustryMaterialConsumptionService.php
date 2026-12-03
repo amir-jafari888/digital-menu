@@ -21,7 +21,7 @@ final class IndustryMaterialConsumptionService
         'laundry' => ['module'=>'laundry-operations','table'=>'laundry_orders','start_status'=>'washing','basis'=>'per_item'],
     ];
 
-    public function saveRecipe(TenantContext $context,string $industry,int $recordId,array $lines): int
+    public function saveRecipe(TenantContext $context,string $industry,int $recordId,mixed $lines): int
     {
         $definition=$this->definition($context,$industry);
         $this->authorize($context,$definition,'manage');
@@ -32,8 +32,9 @@ final class IndustryMaterialConsumptionService
         $normalized=[];
         foreach($lines as $line) {
             if(!is_array($line))throw new \\InvalidArgumentException('Invalid material plan line.');
-            $itemId=(int)($line['inventory_item_id']??0);
-            $quantity=trim((string)($line['quantity_per_basis']??''));
+            if(!is_scalar($line['inventory_item_id']??null)||!is_scalar($line['quantity_per_basis']??null))throw new \\InvalidArgumentException('Material item and quantity must be scalar values.');
+            $itemId=(int)$line['inventory_item_id'];
+            $quantity=trim((string)$line['quantity_per_basis']);
             if($itemId<1||!preg_match('/^\\d{1,9}(?:\\.\\d{1,3})?$/',$quantity)||(float)$quantity<=0) {
                 throw new \\InvalidArgumentException('Each material requires an inventory item and positive base-unit quantity.');
             }
@@ -93,7 +94,10 @@ final class IndustryMaterialConsumptionService
         $record=Database::one('SELECT id,status'.($industry==='laundry'?',item_count':'').' FROM '.$definition['table'].' WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? FOR UPDATE',[$recordId,$context->tenantId,$context->productId,$context->branchId]);
         if(!$record)throw new DomainException('Operational record not found for material consumption.');
         $recipe=Database::one('SELECT id,quantity_basis FROM industry_material_recipe_headers WHERE tenant_id=? AND product_id=? AND branch_id=? AND industry_slug=? AND record_id=? FOR UPDATE',[$context->tenantId,$context->productId,$context->branchId,$industry,$recordId]);
-        if(!$recipe)throw new DomainException('An explicit material plan is required before processing can start.');
+        if(!$recipe){
+            if($industry==='laundry'&&!(new EntitlementService())->allows($context,'inventory.enabled'))return 0;
+            throw new DomainException('An explicit material plan is required before processing can start.');
+        }
         $existing=Database::one('SELECT id FROM industry_material_consumptions WHERE tenant_id=? AND product_id=? AND branch_id=? AND industry_slug=? AND record_id=? FOR UPDATE',[$context->tenantId,$context->productId,$context->branchId,$industry,$recordId]);
         if($existing)return (int)$existing['id'];
         $basisCount=$industry==='laundry'?(int)$record['item_count']:1;
