@@ -891,6 +891,33 @@ $router->get('/tenant/products/{productId}/kitchen/tickets/{ticketId}/events', s
     catch (DomainException $e) { Response::error($e->getMessage(),403); }
 });
 
+// Product-scoped restaurant/cafe order correction and lifecycle.
+$router->put('/tenant/products/{productId}/orders/{orderId}/items', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    $items=Request::input('items',[]);
+    if(!is_array($items))Response::error('فهرست اقلام سفارش معتبر نیست.',422);
+    try {
+        (new AuthorizationService())->require($context,'orders.update');
+        $result=OrderService::updateItems((int)$params['orderId'],$context->tenantId,$context->productId,$context->branchId,$items,Auth::id());
+        if(!($result['ok']??false))Response::error((string)($result['error']??'اصلاح سفارش انجام نشد.'),422);
+        Response::ok(['order'=>$result['order']??null]);
+    } catch (DomainException $e) { Response::error($e->getMessage(),409); }
+});
+
+$router->post('/tenant/products/{productId}/orders/{orderId}/transition', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try {
+        (new AuthorizationService())->require($context,'orders.update');
+        $result=OrderService::updateStatus((int)$params['orderId'],$context->tenantId,Request::string('status'),Auth::id(),$context->productId,$context->branchId);
+        if(!($result['ok']??false))Response::error((string)($result['error']??'تغییر وضعیت سفارش انجام نشد.'),409);
+        Response::ok(['updated'=>true]);
+    } catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+
 // Salon services, staff, appointments and commissions
 $router->get('/tenant/products/{productId}/salon/services', static function (array $params): void {
     if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
