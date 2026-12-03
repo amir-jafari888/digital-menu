@@ -3809,9 +3809,9 @@ INSERT IGNORE INTO features(feature_key,name,value_type,description) VALUES
 ('core.limits.notifications_monthly','سقف پیام ماهانه','integer','Product-wide monthly notification enqueue count.'),
 ('core.limits.inventory_items','حداکثر اقلام انبار','integer','Product-wide inventory item count.'),
 ('core.limits.industry_records','حداکثر رکوردهای عملیاتی','integer','Product-wide vertical and Phase 4.5 domain record count.');
-UPDATE industry_capabilities ic SET ic.delivery_status='planned'
-WHERE ic.delivery_status='available'
+UPDATE industry_capabilities SET delivery_status='planned'
+WHERE delivery_status='available'
 AND NOT EXISTS (
  SELECT 1 FROM module_capabilities mc JOIN modules m ON m.id=mc.module_id
- WHERE mc.capability_id=ic.id AND mc.capability_mode IN ('provides','extends') AND m.status='published'
+ WHERE mc.capability_id=industry_capabilities.id AND mc.capability_mode IN ('provides','extends') AND m.status='published'
 );
