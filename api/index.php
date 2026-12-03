@@ -2087,6 +2087,17 @@ $router->post('/tenant/products/{productId}/education/enrollments/{enrollmentId}
     catch (PDOException $e) { Response::error('Enrollment transfer conflicts with an existing class enrollment.',409); }
 });
 
+$router->post('/tenant/products/{productId}/industry-workflow/{recordId}/reschedule', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+        (new BookingVerticalService())->rescheduleWorkflowRecord($context,(int)$params['recordId'],Request::all());
+        Response::ok(['rescheduled'=>true]);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+});
+
 $router->fallback(static function (): void {
     Response::error('مسیر API پیدا نشد.', 404);
 });
