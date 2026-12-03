@@ -107,6 +107,14 @@ final class Phase45DomainService
             if($kind==='repair-diagnostic'&&$parentId!==null&&!Database::scalar('SELECT id FROM auto_repair_work_orders WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$parentId,$context->tenantId,$context->productId,$context->branchId]))throw new \DomainException('Repair diagnostic work order was not found in the current scope.');
             if($kind==='checklist-run'&&$parentId!==null&&!Database::scalar('SELECT id FROM cleaning_requests WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$parentId,$context->tenantId,$context->productId,$context->branchId]))throw new \DomainException('Checklist run cleaning request was not found in the current scope.');
             if($kind==='service-mission'&&$parentId!==null&&!Database::scalar('SELECT id FROM service_work_orders WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$parentId,$context->tenantId,$context->productId,$context->branchId]))throw new \DomainException('Service mission work order was not found in the current scope.');
+            if(in_array($kind,['property-party','property-lead'],true)&&$parentId!==null){
+                if(!Database::scalar('SELECT id FROM real_estate_listings WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$parentId,$context->tenantId,$context->productId,$context->branchId]))throw new \\DomainException('Property sub-record must reference a listing in the current scope.');
+            }
+            if($kind==='operation-cost-note'){
+                if($parentId===null)throw new \\InvalidArgumentException('An additional-cost note must reference its work order.');
+                $table=match($industry){'auto-repair'=>'auto_repair_work_orders','car-wash'=>'car_wash_queue','cleaning'=>'cleaning_requests','service-company'=>'service_work_orders',default=>null};
+                if($table===null||!Database::scalar('SELECT id FROM '.$table.' WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$parentId,$context->tenantId,$context->productId,$context->branchId]))throw new \\DomainException('Additional-cost work order was not found in the current scope.');
+            }
             if($kind==='property-party'&&$parentId!==null){
                 if(!Database::scalar('SELECT id FROM real_estate_listings WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$parentId,$context->tenantId,$context->productId,$context->branchId]))throw new \DomainException('Property party must reference a listing in the current scope.');
             }
@@ -133,6 +141,7 @@ final class Phase45DomainService
                 if(!Database::scalar("SELECT id FROM industry_domain_records WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND industry_slug='real-estate' AND record_kind='property-lead'",[$leadId,$context->tenantId,$context->productId,$context->branchId]))throw new \DomainException('Viewing must reference a lead in the current scope.');
             }
             if($kind==='property-contract-record'&&isset($payload['document_id'])){
+                (new ModuleAccessService())->requirePermission($context,'secure-document-engine','documents.view');
                 if(!Database::scalar('SELECT id FROM secure_documents WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status=\'active\',[(int)$payload['document_id'],$context->tenantId,$context->productId,$context->branchId]))throw new \DomainException('Contract document is not available in the current tenant.');
             }
             if($kind==='repair-estimate'||$kind==='service-estimate'){
