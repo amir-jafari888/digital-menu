@@ -1899,6 +1899,16 @@ $router->post('/tenant/products/{productId}/industry-domain/{industry}/{kind}', 
     catch (DomainException $e) { Response::error($e->getMessage(),409); }
     catch (PDOException $e) { Response::error('ثبت رکورد دامنه‌ای با محدودیت داده مواجه شد.',409); }
 });
+$router->post('/tenant/products/{productId}/industry-domain/service-company/service-mission/{recordId}/reassign', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+        Response::ok(['record'=>(new Phase45DomainService())->reassignMissionStaff($context,(int)$params['recordId'],Request::input('staff_ids',[]))]);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('تخصیص مجدد نیرو با محدودیت داده مواجه شد.',409); }
+});
 $router->post('/tenant/products/{productId}/industry-domain/{industry}/{kind}/{recordId}/transition', static function (array $params): void {
     if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
     Csrf::assert();
