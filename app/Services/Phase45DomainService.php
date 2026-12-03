@@ -264,6 +264,18 @@ final class Phase45DomainService
                     Database::run('UPDATE car_wash_queue SET status=? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$queueStatus,$queueId,$context->tenantId,$context->productId,$context->branchId]);
                 }
             }
+            if($kind==='gym-class-session'&&$nextStatus==='completed'){
+                $activeEnrollments=(int)Database::scalar("SELECT COUNT(*) FROM industry_domain_records WHERE tenant_id=? AND product_id=? AND branch_id=? AND industry_slug='gym' AND record_kind='gym-class-enrollment' AND parent_record_id=? AND status='enrolled'",[$context->tenantId,$context->productId,$context->branchId,$id]);
+                if($activeEnrollments>0)throw new \\DomainException('Every enrolled member must be marked attended or canceled before class completion.');
+            }
+            if($kind==='gym-class-session'&&$nextStatus==='canceled'){
+                $enrollments=Database::all("SELECT id FROM industry_domain_records WHERE tenant_id=? AND product_id=? AND branch_id=? AND industry_slug='gym' AND record_kind='gym-class-enrollment' AND parent_record_id=? AND status='enrolled' FOR UPDATE",[$context->tenantId,$context->productId,$context->branchId,$id]);
+                foreach($enrollments as $enrollment){
+                    Database::run("UPDATE industry_domain_records SET status='canceled',version=version+1 WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?",[(int)$enrollment['id'],$context->tenantId,$context->productId,$context->branchId]);
+                    $this->audit($context,'gym','gym-class-enrollment',(int)$enrollment['id'],'industry.domain.transitioned',['from'=>'enrolled','to'=>'canceled','reason'=>'parent_session_canceled']);
+                }
+                Database::run('UPDATE industry_domain_records SET reserved_count=0,version=version+1 WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$id,$context->tenantId,$context->productId,$context->branchId]);
+            }
             if($kind==='gym-class-enrollment'&&$nextStatus==='canceled'&&$current==='enrolled'){
                 $sessionId=(int)($row['parent_record_id']??0);
                 if($sessionId>0){
