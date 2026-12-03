@@ -1730,6 +1730,26 @@ $router->post('/tenant/products/{productId}/industry-workflow', static function 
     catch (DomainException $e) { Response::error($e->getMessage(),403); }
     catch (PDOException $e) { Response::error('کد رکورد تکراری است یا داده با محدودیت پایگاه داده مواجه شد.',409); }
 });
+$router->get('/tenant/products/{productId}/industry-workflow/{industry}/{recordId}/materials', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+        Response::ok(['material_plan'=>(new IndustryMaterialConsumptionService())->recipe($context,(string)$params['industry'],(int)$params['recordId'])]);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/industry-workflow/{industry}/{recordId}/materials', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+        $id=(new IndustryMaterialConsumptionService())->saveRecipe($context,(string)$params['industry'],(int)$params['recordId'],Request::input('lines',[]));
+        Response::ok(['material_plan_id'=>$id],201);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('Material plan conflicts with existing inventory data.',409); }
+});
+
 $router->post('/tenant/products/{productId}/industry-workflow/{recordId}/transition', static function (array $params): void {
     if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
     Csrf::assert();
