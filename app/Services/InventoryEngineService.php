@@ -306,6 +306,82 @@ final class InventoryEngineService
         $this->audit($context,'inventory.purchase.canceled','inventory_purchase_receipt',$receiptId,[]);
     }
 
+    /** Create an idempotent draft for a customer return (stock in) or supplier return (stock out). */
+    public function createReturn(TenantContext $context,int $warehouseId,string $returnType,string $code,string $key,array $lines,string $note=''): int
+    {
+        $this->authorize($context,'inventory.manage');
+        $returnType=strtolower(trim($returnType));$code=strtoupper(trim($code));$key=trim($key);
+        if(!in_array($returnType,['customer_return','supplier_return'],true)||!preg_match('/^[A-Z0-9][A-Z0-9._-]{1,59}$/',$code)||!preg_match('/^[A-Za-z0-9._:-]{8,100}$/',$key)||!is_array($lines)||$lines===[]||count($lines)>100)throw new \InvalidArgumentException('Invalid inventory return type, code, idempotency key or lines.');
+        $normalized=[];
+        foreach($lines as $line){
+            if(!is_array($line))throw new \InvalidArgumentException('Invalid inventory return line.');
+            $itemId=(int)($line['item_id']??0);$quantity=$line['quantity']??null;
+            if($itemId<1||!is_scalar($quantity)||!preg_match('/^\d{1,11}(?:\.\d{1,3})?$/',(string)$quantity)||(float)$quantity<=0)throw new \InvalidArgumentException('Return quantities must be positive decimals.');
+            $normalized[$itemId]=number_format((float)($normalized[$itemId]??0)+(float)$quantity,3,'.','');
+        }
+        ksort($normalized,SORT_NUMERIC);
+        $hash=hash('sha256',json_encode(['warehouse_id'=>$warehouseId,'return_type'=>$returnType,'code'=>$code,'lines'=>$normalized],JSON_THROW_ON_ERROR));
+        $pdo=Database::pdo();$pdo->beginTransaction();
+        try{
+            $this->warehouse($context,$warehouseId);
+            $existing=Database::one('SELECT id,payload_hash FROM inventory_returns WHERE tenant_id=? AND product_id=? AND branch_id=? AND idempotency_key=? FOR UPDATE',[$context->tenantId,$context->productId,$context->branchId,$key]);
+            if($existing){
+                if(!hash_equals((string)$existing['payload_hash'],$hash))throw new \DomainException('Inventory return idempotency key was reused with different content.');
+                $pdo->commit();return (int)$existing['id'];
+            }
+            foreach(array_keys($normalized) as $itemId)$this->lockItem($context,(int)$itemId,$warehouseId);
+            $id=Database::insert('INSERT INTO inventory_returns(tenant_id,product_id,branch_id,warehouse_id,return_type,code,idempotency_key,payload_hash,note,actor_user_id) VALUES(?,?,?,?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,$warehouseId,$returnType,$code,$key,$hash,mb_substr(trim($note),0,255),$context->userId]);
+            foreach($normalized as $itemId=>$quantity)Database::run('INSERT INTO inventory_return_lines(return_id,item_id,quantity) VALUES(?,?,?)',[$id,$itemId,$quantity]);
+            $this->audit($context,'inventory.return.draft.created','inventory_return',$id,['return_type'=>$returnType,'line_count'=>count($normalized)]);
+            $pdo->commit();return $id;
+        }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+    }
+
+    public function postReturn(TenantContext $context,int $returnId): void
+    {
+        $this->authorize($context,'inventory.manage');
+        $pdo=Database::pdo();$pdo->beginTransaction();
+        try{
+            $return=Database::one('SELECT * FROM inventory_returns WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? FOR UPDATE',[$returnId,$context->tenantId,$context->productId,$context->branchId]);
+            if(!$return||$return['status']!=='draft')throw new \DomainException('Draft inventory return not found in current scope.');
+            $lines=Database::all('SELECT item_id,quantity FROM inventory_return_lines WHERE return_id=? ORDER BY item_id FOR UPDATE',[$returnId]);
+            if($lines===[])throw new \DomainException('Inventory return has no lines.');
+            foreach($lines as $line){
+                $item=$this->lockItem($context,(int)$line['item_id'],(int)$return['warehouse_id']);
+                $quantity=(float)$line['quantity'];$before=(float)$item['quantity_on_hand'];
+                if($return['return_type']==='supplier_return'&&$before-(float)$item['reserved_quantity']+0.000001<$quantity)throw new \DomainException('Supplier return exceeds unreserved available stock for item #'.(int)$line['item_id'].'.');
+                $incoming=$return['return_type']==='customer_return';
+                $delta=number_format($incoming?$quantity:-$quantity,3,'.','');
+                $after=$before+(float)$delta;
+                Database::run('UPDATE inventory_items SET quantity_on_hand=? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$after,(int)$line['item_id'],$context->tenantId,$context->productId,$context->branchId]);
+                $this->movement($context,(int)$line['item_id'],$incoming?'return':'purchase_return',$delta,(string)$item['unit_cost'],'inventory_return',$returnId,'Inventory '.str_replace('_',' ',$return['return_type']).' '.$return['code']);
+                (new InventoryService())->refreshIndustryProjection($context,(int)$line['item_id'],number_format($after,3,'.',''));
+            }
+            Database::run("UPDATE inventory_returns SET status='posted',posted_at=NOW() WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?",[$returnId,$context->tenantId,$context->productId,$context->branchId]);
+            $this->audit($context,'inventory.return.posted','inventory_return',$returnId,['return_type'=>$return['return_type'],'line_count'=>count($lines)]);
+            $pdo->commit();
+        }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+    }
+
+    public function cancelReturn(TenantContext $context,int $returnId): void
+    {
+        $this->authorize($context,'inventory.manage');
+        $pdo=Database::pdo();$pdo->beginTransaction();
+        try{
+            $return=Database::one('SELECT id,status FROM inventory_returns WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? FOR UPDATE',[$returnId,$context->tenantId,$context->productId,$context->branchId]);
+            if(!$return||$return['status']!=='draft')throw new \DomainException('Only a draft inventory return in current scope can be canceled.');
+            Database::run("UPDATE inventory_returns SET status='canceled' WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?",[$returnId,$context->tenantId,$context->productId,$context->branchId]);
+            $this->audit($context,'inventory.return.canceled','inventory_return',$returnId,[]);
+            $pdo->commit();
+        }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+    }
+
+    public function returns(TenantContext $context,int $limit=50): array
+    {
+        $this->authorize($context,'inventory.view');$limit=max(1,min(100,$limit));
+        return Database::all('SELECT id,warehouse_id,return_type,code,status,note,posted_at,created_at FROM inventory_returns WHERE tenant_id=? AND product_id=? AND branch_id=? ORDER BY id DESC LIMIT '.$limit,[$context->tenantId,$context->productId,$context->branchId]);
+    }
+
     public function transfers(TenantContext $context,int $limit=50): array
     {
         $this->authorize($context,'inventory.view');$limit=max(1,min(100,$limit));
@@ -353,9 +429,9 @@ final class InventoryEngineService
         if(!$row)throw new \DomainException('Transfer not found in sending branch.');
         return $row;
     }
-    private function movement(TenantContext $context,int $itemId,string $type,string $delta,string $cost,string $ref,int $refId): void
+    private function movement(TenantContext $context,int $itemId,string $type,string $delta,string $cost,string $ref,int $refId,string $note=''): void
     {
-        Database::run('INSERT INTO inventory_movements(tenant_id,product_id,branch_id,item_id,movement_type,quantity_delta,unit_cost,reference_type,reference_id,note,actor_user_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,$itemId,$type,$delta,$cost,$ref,$refId,'',$context->userId]);
+        Database::run('INSERT INTO inventory_movements(tenant_id,product_id,branch_id,item_id,movement_type,quantity_delta,unit_cost,reference_type,reference_id,note,actor_user_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,$itemId,$type,$delta,$cost,$ref,$refId,mb_substr(trim($note),0,255),$context->userId]);
     }
     private function audit(TenantContext $context,string $event,string $subject,int $id,array $payload): void
     {

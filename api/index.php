@@ -305,6 +305,38 @@ $router->post('/tenant/products/{productId}/inventory/reservations/expire', stat
     } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
     catch (DomainException $e) { Response::error($e->getMessage(),409); }
 });
+$router->get('/tenant/products/{productId}/inventory/returns', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try { Response::ok(['returns'=>(new InventoryEngineService())->returns($context,(int)Request::query('limit','50'))]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/inventory/returns', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try {
+        $id=(new InventoryEngineService())->createReturn($context,Request::int('warehouse_id'),Request::string('return_type'),Request::string('code'),Request::string('idempotency_key'),Request::input('lines',[]),Request::string('note'));
+        Response::ok(['return_id'=>$id],201);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('کد یا کلید مرجوعی تکراری است.',409); }
+});
+$router->post('/tenant/products/{productId}/inventory/returns/{returnId}/post', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { (new InventoryEngineService())->postReturn($context,(int)$params['returnId']); Response::ok(['posted'=>true]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+});
+$router->post('/tenant/products/{productId}/inventory/returns/{returnId}/cancel', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { (new InventoryEngineService())->cancelReturn($context,(int)$params['returnId']); Response::ok(['canceled'=>true]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+});
+
 $router->get('/tenant/products/{productId}/inventory/transfers', static function (array $params): void {
     if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
     $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
