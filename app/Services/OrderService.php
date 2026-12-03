@@ -81,14 +81,11 @@ final class OrderService
             return ['ok' => false, 'error' => 'منو باید منتشر شده و به محصول SaaS همین کسب‌وکار متصل باشد.'];
         }
         $menuProductId=(int)$menu['saas_product_id'];
-        {
-
-                $allowedCount = (int) Database::scalar(
+        $allowedCount = (int) Database::scalar(
                     'SELECT COUNT(DISTINCT p.id) FROM products p JOIN categories c ON c.id = p.category_id AND c.tenant_id = p.tenant_id WHERE p.tenant_id = ? AND c.menu_id = ? AND c.is_active = 1 AND p.id IN (' . implode(',', array_fill(0, count($wanted), '?')) . ')',
                     array_merge([$tenantId, $menuId], array_keys($wanted))
                 );
-                if ($allowedCount !== count($wanted)) return ['ok' => false, 'error' => 'یکی از اقلام سفارش متعلق به منوی انتخاب‌شده نیست.'];
-            }
+        if ($allowedCount !== count($wanted)) return ['ok' => false, 'error' => 'یکی از اقلام سفارش متعلق به منوی انتخاب‌شده نیست.'];
 
         if ($tableId !== null) {
             $table = Database::one(
