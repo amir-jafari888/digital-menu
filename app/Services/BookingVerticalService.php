@@ -20,6 +20,11 @@ final class BookingVerticalService
         );
         if($industry==='travel-agency')throw new \DomainException('Travel bookings must reference a persisted Trip and Departure; use the travel departure booking endpoint.');
         $record=(new IndustryVerticalService())->detail($context,$recordId);
+        if(in_array($industry,['clinic','veterinary','hotel','event-venue','photography'],true)){
+            $customerId=(int)($input['customer_id']??0);
+            $customer=$customerId>0?Database::one("SELECT id FROM customer_profiles WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status='active'",[$customerId,$context->tenantId,$context->productId,$context->branchId]):null;
+            if(!$customer)throw new \DomainException('An active CRM customer in the same product and branch is required before booking.');
+        }
         $resources=$input['resources']??[];
         if(!is_array($resources)||$resources===[])throw new \InvalidArgumentException('At least one real Resource allocation is required.');
         $start=$this->dateTime((string)($input['starts_at']??''));
@@ -178,12 +183,14 @@ final class BookingVerticalService
         $key=trim((string)($input['idempotency_key']??''));
         $code=strtoupper(trim((string)($input['code']??'')));
         $customerId=(int)($input['customer_id']??0);
-        if($lead===''||mb_strlen($lead)>160||mb_strlen($phone)>20||$passengers<1||$passengers>10000||!preg_match('/^[A-Z0-9][A-Z0-9._-]{1,59}$/',$code)||!preg_match('/^[A-Za-z0-9._:-]{8,100}$/',$key))throw new \InvalidArgumentException('Passenger identity, booking code, passenger count and idempotency key are required.');
+        if($lead===''||mb_strlen($lead)>160||mb_strlen($phone)>20||$passengers<1||$passengers>10000||$customerId<1||!preg_match('/^[A-Z0-9][A-Z0-9._-]{1,59}$/',$code)||!preg_match('/^[A-Za-z0-9._:-]{8,100}$/',$key))throw new \InvalidArgumentException('Passenger identity, active CRM customer, booking code, passenger count and idempotency key are required.');
         $hash=hash('sha256',json_encode([$departureId,$lead,$phone,$passengers,$customerId],JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE));
         $pdo=Database::pdo();$pdo->beginTransaction();
         try{
             $departure=Database::one("SELECT d.*,t.title AS trip_title,r.id AS scoped_resource_id FROM travel_departures d JOIN travel_trips t ON t.id=d.trip_id AND t.tenant_id=d.tenant_id AND t.product_id=d.product_id AND t.branch_id=d.branch_id JOIN resources r ON r.id=d.resource_id AND r.tenant_id=d.tenant_id AND r.product_id=d.product_id WHERE d.id=? AND d.tenant_id=? AND d.product_id=? AND d.branch_id=? AND d.status='scheduled' AND t.status='active' FOR UPDATE",[$departureId,$context->tenantId,$context->productId,$context->branchId]);
             if(!$departure)throw new \DomainException('Departure is not bookable in the current scope.');
+            $customer=Database::one("SELECT id,display_name,phone FROM customer_profiles WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status='active' FOR UPDATE",[$customerId,$context->tenantId,$context->productId,$context->branchId]);
+            if(!$customer||mb_strtolower(trim((string)$customer['display_name']))!==mb_strtolower($lead)||((string)$customer['phone']!==''&&$phone!==''&&(string)$customer['phone']!==$phone))throw new \DomainException('Travel lead identity must match the active CRM customer record.');
             $existing=Database::one('SELECT id,request_hash,booking_id FROM travel_bookings WHERE tenant_id=? AND product_id=? AND branch_id=? AND idempotency_key=? FOR UPDATE',[$context->tenantId,$context->productId,$context->branchId,$key]);
             if($existing){
                 if(!hash_equals((string)$existing['request_hash'],$hash))throw new \DomainException('Travel booking idempotency key was reused with a different payload.');
