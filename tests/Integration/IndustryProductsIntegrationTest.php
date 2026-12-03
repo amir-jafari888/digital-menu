@@ -732,14 +732,22 @@ phase4Assert((int)Database::scalar('SELECT COUNT(*) FROM hospitality_kitchen_tic
 phase4Assert($ticketId===$hospitality->createTicket($contexts['restaurant'],$orderId),'Kitchen ticket creation must be idempotent per order.');
 phase4Assert(count($hospitality->queue($contexts['restaurant']))===1,'Kitchen queue must return the created ticket.');
 $hospitality->transition($contexts['restaurant'],$ticketId,'preparing');
+phase4Assert((string)Database::scalar('SELECT status FROM orders WHERE id=? AND tenant_id=? AND saas_product_id=? AND branch_id=0',[$orderId,$tenantIds['restaurant'],$productIds['restaurant']])==='preparing','Starting kitchen preparation must advance the linked order.');
 $hospitality->transition($contexts['restaurant'],$ticketId,'preparing');
 $recipeBalance=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$recipeItemId,$tenantIds['restaurant'],$productIds['restaurant'],0]);
 $recipeConsumptionCount=(int)Database::scalar('SELECT COUNT(*) FROM inventory_recipe_consumptions WHERE tenant_id=? AND product_id=? AND branch_id=0 AND kitchen_ticket_id=?',[$tenantIds['restaurant'],$productIds['restaurant'],$ticketId]);
 phase4Assert(abs($recipeBalance-964.0)<0.001&&$recipeConsumptionCount===1,'Starting kitchen preparation must consume recipe ingredients exactly once.');
 phase4Assert($inventory->reconcileItem($contexts['restaurant'],$recipeItemId)['balanced']===true,'Recipe consumption must remain balanced against the inventory movement ledger.');
 $hospitality->transition($contexts['restaurant'],$ticketId,'ready');
+phase4Assert((string)Database::scalar('SELECT status FROM orders WHERE id=? AND tenant_id=? AND saas_product_id=? AND branch_id=0',[$orderId,$tenantIds['restaurant'],$productIds['restaurant']])==='ready','Kitchen readiness must advance the linked order.');
 $hospitality->transition($contexts['restaurant'],$ticketId,'served');
 phase4Assert((string)Database::scalar('SELECT status FROM orders WHERE id=? AND tenant_id=? AND saas_product_id=? AND branch_id=0',[$orderId,$tenantIds['restaurant'],$productIds['restaurant']])==='completed','Serving a kitchen ticket must complete its product-owned order.');
+$cancelPlaced=OrderService::place($tenantIds['restaurant'],['items'=>[['id'=>$catalogProductId,'qty'=>1]]],$restaurantMenuId);
+phase4Assert(($cancelPlaced['ok']??false)===true,'Cancellation fixture order must be created.');
+$cancelOrderId=(int)$cancelPlaced['order']['id'];
+$cancelTicketId=$hospitality->createTicket($contexts['restaurant'],$cancelOrderId,'main',0);
+$hospitality->transition($contexts['restaurant'],$cancelTicketId,'canceled');
+phase4Assert((string)Database::scalar('SELECT status FROM orders WHERE id=? AND tenant_id=? AND saas_product_id=? AND branch_id=0',[$cancelOrderId,$tenantIds['restaurant'],$productIds['restaurant']])==='canceled','Canceling a kitchen ticket must cancel the linked order atomically.');
 phase4Assert(count($hospitality->events($contexts['restaurant'],$ticketId))===3,'Kitchen transitions must be audited.');
 phase4Expect(DomainException::class,static function()use($hospitality,$contexts,$ticketId):void{
     $hospitality->transition($contexts['restaurant'],$ticketId,'preparing');
