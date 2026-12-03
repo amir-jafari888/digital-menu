@@ -700,7 +700,9 @@ $restaurant->setTableActive($branchContext,$branchTableId,false);
 $branchTables=$restaurant->tables($branchContext);
 phase4Assert(count($branchTables)===1&&(int)$branchTables[0]['is_active']===0,'Inactive dining tables must remain visible to managers with their state.');
 
-$catalogProductId=Database::insert('INSERT INTO products(tenant_id,name,price,is_available) VALUES(?,?,?,1)',[$tenantIds['restaurant'],'Espresso CI Product',90000]);
+$restaurantMenuId=(new MenuProductService())->create($contexts['restaurant'],'Restaurant kitchen menu');
+$restaurantMenuCategoryId=Database::insert('INSERT INTO categories(tenant_id,menu_id,name,is_active) VALUES(?,?,?,1)',[$tenantIds['restaurant'],$restaurantMenuId,'Hot drinks']);
+$catalogProductId=Database::insert('INSERT INTO products(tenant_id,category_id,name,price,is_available) VALUES(?,?,?,?,1)',[$tenantIds['restaurant'],$restaurantMenuCategoryId,'Espresso CI Product',90000]);
 $recipeItemId=$inventory->createItem($contexts['restaurant'],['sku'=>'ESPRESSO-BEAN-CI','name'=>'Espresso beans CI','unit'=>'g','unit_cost'=>'0.50']);
 $inventory->moveStock($contexts['restaurant'],$recipeItemId,'purchase','1000','0.50','Recipe test opening stock',null,null,'recipe-stock-0001');
 $recipeService=new InventoryRecipeService();
@@ -712,11 +714,9 @@ phase4Expect(DomainException::class,static function()use($recipeService,$otherCo
 phase4Expect(DomainException::class,static function()use($recipeService,$branchContext,$catalogProductId,$recipeItemId):void{
     $recipeService->saveRecipe($branchContext,$catalogProductId,['code'=>'CROSS-BRANCH','name'=>'Invalid branch recipe','lines'=>[['inventory_item_id'=>$recipeItemId,'quantity_per_unit'=>'1.000']]]);
 },'Recipe mappings must reject ingredients outside the current branch.');
-$orderId=Database::insert(
-    "INSERT INTO orders(tenant_id,saas_product_id,code,type,status,subtotal,total,note,placed_at)
-     VALUES(?,?,'P4-KITCHEN-001','dine_in','pending',250000,250000,'CI order',NOW())",
-    [$tenantIds['restaurant'],$productIds['restaurant']]
-);
+$placedKitchenOrder=OrderService::place($tenantIds['restaurant'],['items'=>[['id'=>$catalogProductId,'qty'=>2]]],$restaurantMenuId);
+phase4Assert(($placedKitchenOrder['ok']??false)===true,'Restaurant menu order must be created through the public order service.');
+$orderId=(int)$placedKitchenOrder['order']['id'];
 Database::run('INSERT INTO order_items(order_id,product_id,name,unit_price,quantity,total) VALUES(?,?,?,?,?,?)',[$orderId,$catalogProductId,'Espresso CI Product',90000,2,180000]);
 $hospitality=new HospitalityService();
 $ticketId=$hospitality->createTicket($contexts['restaurant'],$orderId);
@@ -739,14 +739,17 @@ phase4Assert(abs($recipeBalance-964.0)<0.001&&$recipeConsumptionCount===1,'Start
 phase4Assert($inventory->reconcileItem($contexts['restaurant'],$recipeItemId)['balanced']===true,'Recipe consumption must remain balanced against the inventory movement ledger.');
 $hospitality->transition($contexts['restaurant'],$ticketId,'ready');
 $hospitality->transition($contexts['restaurant'],$ticketId,'served');
+phase4Assert((string)Database::scalar('SELECT status FROM orders WHERE id=? AND tenant_id=? AND saas_product_id=? AND branch_id=0',[$orderId,$tenantIds['restaurant'],$productIds['restaurant']])==='completed','Serving a kitchen ticket must complete its product-owned order.');
 phase4Assert(count($hospitality->events($contexts['restaurant'],$ticketId))===3,'Kitchen transitions must be audited.');
 phase4Expect(DomainException::class,static function()use($hospitality,$contexts,$ticketId):void{
     $hospitality->transition($contexts['restaurant'],$ticketId,'preparing');
 },'Kitchen ticket state machine must reject backwards transitions.');
 
-$insufficientCatalogId=Database::insert('INSERT INTO products(tenant_id,name,price,is_available) VALUES(?,?,?,1)',[$tenantIds['restaurant'],'Insufficient stock CI product',50000]);
+$insufficientCatalogId=Database::insert('INSERT INTO products(tenant_id,category_id,name,price,is_available) VALUES(?,?,?,?,1)',[$tenantIds['restaurant'],$restaurantMenuCategoryId,'Insufficient stock CI product',50000]);
 $recipeService->saveRecipe($contexts['restaurant'],$insufficientCatalogId,['code'=>'INSUFFICIENT-CI','name'=>'Insufficient stock recipe','lines'=>[['inventory_item_id'=>$recipeItemId,'quantity_per_unit'=>'1000.000']]]);
-$insufficientOrderId=Database::insert("INSERT INTO orders(tenant_id,saas_product_id,code,type,status,subtotal,total,note,placed_at) VALUES(?,?,'P4-KITCHEN-INSUFFICIENT','takeaway','pending',50000,50000,'Insufficient stock test',NOW())",[$tenantIds['restaurant'],$productIds['restaurant']]);
+$insufficientPlaced=OrderService::place($tenantIds['restaurant'],['items'=>[['id'=>$insufficientCatalogId,'qty'=>1]]],$restaurantMenuId);
+phase4Assert(($insufficientPlaced['ok']??true)===true,'Insufficient-stock order must still be accepted before kitchen preparation.');
+$insufficientOrderId=(int)$insufficientPlaced['order']['id'];
 Database::run('INSERT INTO order_items(order_id,product_id,name,unit_price,quantity,total) VALUES(?,?,?,?,?,?)',[$insufficientOrderId,$insufficientCatalogId,'Insufficient stock CI product',50000,1,50000]);
 $insufficientTicketId=$hospitality->createTicket($contexts['restaurant'],$insufficientOrderId,'main',2);
 $beforeFailedConsume=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$recipeItemId]);
@@ -761,11 +764,12 @@ $hospitality->transition($contexts['restaurant'],$insufficientTicketId,'preparin
 phase4Assert((int)Database::scalar('SELECT COUNT(*) FROM inventory_recipe_consumptions WHERE kitchen_ticket_id=?',[$insufficientTicketId])===1,'A retried kitchen preparation must post one recipe consumption.');
 phase4Assert($inventory->reconcileItem($contexts['restaurant'],$recipeItemId)['balanced']===true,'Recipe shortage rollback and retry must preserve ledger reconciliation.');
 
-$cafeOrderId=Database::insert(
-    "INSERT INTO orders(tenant_id,saas_product_id,code,type,status,subtotal,total,note,placed_at)
-     VALUES(?,?,'P4-KITCHEN-CAFE-001','takeaway','pending',180000,180000,'CI cafe order',NOW())",
-    [$tenantIds['cafe'],$productIds['cafe']]
-);
+$cafeMenuId=(new MenuProductService())->create($contexts['cafe'],'Cafe kitchen menu');
+$cafeCategoryId=Database::insert('INSERT INTO categories(tenant_id,menu_id,name,is_active) VALUES(?,?,?,1)',[$tenantIds['cafe'],$cafeMenuId,'Coffee']);
+$cafeCatalogProductId=Database::insert('INSERT INTO products(tenant_id,category_id,name,price,is_available) VALUES(?,?,?,?,1)',[$tenantIds['cafe'],$cafeCategoryId,'Cafe latte CI',180000]);
+$cafePlacedOrder=OrderService::place($tenantIds['cafe'],['items'=>[['id'=>$cafeCatalogProductId,'qty'=>1]]],$cafeMenuId);
+phase4Assert(($cafePlacedOrder['ok']??false)===true,'Cafe menu order must be created through the shared order service.');
+$cafeOrderId=(int)$cafePlacedOrder['order']['id'];
 $cafeTicketId=$hospitality->createTicket($contexts['cafe'],$cafeOrderId,'coffee-bar',1);
 phase4Assert(count($hospitality->queue($contexts['cafe']))===1,'Cafe products must use the shared hospitality kitchen workflow.');
 $hospitality->transition($contexts['cafe'],$cafeTicketId,'preparing');
