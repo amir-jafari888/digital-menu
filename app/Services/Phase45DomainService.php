@@ -133,6 +133,7 @@ final class Phase45DomainService
         if(in_array($kind,['property-party','property-lead','property-viewing','property-contract-record','vehicle','repair-diagnostic','repair-estimate','gym-class','gym-class-session','gym-class-enrollment','wash-service','wash-bay','wash-bay-assignment','checklist-template','checklist-run','service-catalog','service-estimate','service-mission'],true)===false)throw new \DomainException('Unsupported domain record kind.');
         $pdo=Database::pdo();$pdo->beginTransaction();
         try{
+            (new QuotaService())->assertCanCreate($context,'industry_records');
             if($parentId!==null&&in_array($kind,['gym-class-session','gym-class-enrollment'],true))$this->lockParent($context,$industry,$parentId);
             if(in_array($kind,['gym-class','gym-class-session'],true)){
                 if(isset($payload['instructor_staff_id']))$this->assertScopedReference($context,'staff_profiles',(int)$payload['instructor_staff_id']);
