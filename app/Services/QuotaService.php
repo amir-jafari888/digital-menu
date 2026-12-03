@@ -60,7 +60,7 @@ final class QuotaService
     public function assertPublicOrderCanBePlaced(int $tenantId,int $productId): void
     {
         if (!Database::pdo()->inTransaction()) {
-            throw new \\LogicException('Public order quota enforcement must share the order transaction.');
+            throw new \LogicException('Public order quota enforcement must share the order transaction.');
         }
         $industry=(string)Database::scalar('SELECT i.slug FROM saas_products p JOIN industries i ON i.id=p.industry_id WHERE p.id=?',[$productId]);
         if($industry==='other') {
@@ -74,7 +74,7 @@ final class QuotaService
             [$tenantId,$productId]
         );
         if(!$subscription) {
-            throw new \\DomainException('An active subscription is required to accept product orders.');
+            throw new \DomainException('An active subscription is required to accept product orders.');
         }
         $entitlement=Database::one(
             "SELECT value_json FROM subscription_entitlements WHERE subscription_id=? AND feature_key='core.limits.industry_records'",
@@ -85,11 +85,11 @@ final class QuotaService
         }
         $limit=json_decode((string)$entitlement['value_json'],true,512,JSON_THROW_ON_ERROR);
         if(!is_int($limit)||$limit<0) {
-            throw new \\DomainException('The product order quota entitlement is invalid.');
+            throw new \DomainException('The product order quota entitlement is invalid.');
         }
         $usage=(int)Database::scalar('SELECT COUNT(*) FROM orders WHERE tenant_id=? AND saas_product_id=?',[$tenantId,$productId]);
         if($usage>=$limit) {
-            throw new \\DomainException('Subscription quota reached for industry_records.');
+            throw new \DomainException('Subscription quota reached for industry_records.');
         }
     }
 
