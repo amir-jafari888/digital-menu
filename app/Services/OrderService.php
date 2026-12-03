@@ -207,12 +207,82 @@ final class OrderService
     }
 
     /**
+     * Correct a pending order using catalog prices and items from its own product menu.
+     * Discounts are deliberately rejected here until financial policy is approved.
+     * @return array{ok:bool,order?:array,error?:string}
+     */
+    public static function updateItems(int $orderId,int $tenantId,int $productId,int $branchId,array $rawItems,int $actorUserId): array
+    {
+        if($orderId<1||$productId<1||$branchId<0||$rawItems===[]||count($rawItems)>self::MAX_LINES){
+            return ['ok'=>false,'error'=>'سبد اصلاح‌شده معتبر نیست.'];
+        }
+        $wanted=[];
+        foreach($rawItems as $line){
+            if(!is_array($line))return ['ok'=>false,'error'=>'قلم سفارش نامعتبر است.'];
+            $id=(int)($line['id']??$line['product_id']??0);$qty=(int)($line['qty']??$line['quantity']??0);
+            if($id<1||$qty<1||$qty>self::MAX_QTY_PER_LINE)return ['ok'=>false,'error'=>'شناسه یا تعداد قلم سفارش معتبر نیست.'];
+            $wanted[$id]=($wanted[$id]??0)+$qty;
+        }
+        if($wanted===[]||array_sum($wanted)>self::MAX_TOTAL_QTY)return ['ok'=>false,'error'=>'تعداد اقلام سفارش از محدوده مجاز خارج است.'];
+        $pdo=Database::pdo();$pdo->beginTransaction();
+        try{
+            $order=Database::one(
+                'SELECT id,menu_id,status,discount FROM orders WHERE id=? AND tenant_id=? AND saas_product_id=? AND branch_id=? FOR UPDATE',
+                [$orderId,$tenantId,$productId,$branchId]
+            );
+            if(!$order)throw new \\DomainException('سفارش در محدوده محصول و شعبه انتخاب‌شده پیدا نشد.');
+            if((string)$order['status']!=='pending')throw new \\DomainException('اصلاح اقلام فقط پیش از تأیید سفارش مجاز است.');
+            if((int)$order['discount']!==0)throw new \\DomainException('سفارشی که تخفیف مالی دارد تا تعیین سیاست مالی قابل اصلاح نیست.');
+            $menu=Database::one('SELECT id FROM menus WHERE id=? AND tenant_id=? AND saas_product_id=?',[(int)$order['menu_id'],$tenantId,$productId]);
+            if(!$menu)throw new \\DomainException('منوی سفارش دیگر متعلق به محصول انتخاب‌شده نیست.');
+            $allowed=(int)Database::scalar(
+                'SELECT COUNT(DISTINCT p.id) FROM products p JOIN categories c ON c.id=p.category_id AND c.tenant_id=p.tenant_id
+                 WHERE p.tenant_id=? AND c.menu_id=? AND c.is_active=1 AND p.id IN ('.implode(',',array_fill(0,count($wanted),'?')).')',
+                array_merge([$tenantId,(int)$order['menu_id']],array_keys($wanted))
+            );
+            if($allowed!==count($wanted))throw new \\DomainException('یک یا چند قلم متعلق به منوی سفارش نیست.');
+            $products=(new Product())->findManyForTenant(array_keys($wanted),$tenantId);
+            if(count($products)!==count($wanted))throw new \\DomainException('یک یا چند قلم به این کسب‌وکار تعلق ندارد.');
+            $lines=[];$subtotal=0;
+            foreach($wanted as $id=>$qty){
+                $product=$products[$id]??null;
+                if(!$product||(int)$product['is_available']!==1)throw new \\DomainException('یکی از اقلام سفارش دیگر در دسترس نیست.');
+                $unit=(int)$product['price'];$lineTotal=$unit*$qty;$subtotal+=$lineTotal;
+                $lines[]=['id'=>$id,'name'=>(string)$product['name'],'unit'=>$unit,'qty'=>$qty,'total'=>$lineTotal];
+            }
+            Database::run('DELETE FROM order_items WHERE order_id=?',[$orderId]);
+            foreach($lines as $line)Database::run(
+                'INSERT INTO order_items(order_id,product_id,name,unit_price,quantity,total) VALUES(?,?,?,?,?,?)',
+                [$orderId,$line['id'],$line['name'],$line['unit'],$line['qty'],$line['total']]
+            );
+            Database::run(
+                'UPDATE orders SET subtotal=?,total=? WHERE id=? AND tenant_id=? AND saas_product_id=? AND branch_id=? AND status=\'pending\'',
+                [$subtotal,$subtotal,$orderId,$tenantId,$productId,$branchId]
+            );
+            Database::run(
+                'INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',
+                [$tenantId,$actorUserId,'order.items.corrected','order',$orderId,json_encode(['product_id'=>$productId,'branch_id'=>$branchId,'line_count'=>count($lines),'subtotal'=>$subtotal],JSON_THROW_ON_ERROR)]
+            );
+            $pdo->commit();
+            \\App\\Models\\AuditLog::record('order.items.corrected',$actorUserId,$tenantId,['line_count'=>count($lines),'total'=>$subtotal],'order',$orderId);
+            return ['ok'=>true,'order'=>(new Order())->findForTenantProduct($orderId,$tenantId,$productId)??['id'=>$orderId,'total'=>$subtotal]];
+        }catch(Throwable $error){
+            if($pdo->inTransaction())$pdo->rollBack();
+            if($error instanceof \\DomainException)return ['ok'=>false,'error'=>$error->getMessage()];
+            Logger::error('Order item correction failed',['message'=>$error->getMessage()]);
+            return ['ok'=>false,'error'=>'اصلاح سفارش انجام نشد.'];
+        }
+    }
+
+    /**
      * Move an order through the allowed state machine.
      * @return array{ok: bool, error?: string}
      */
-    public static function updateStatus(int $orderId, int $tenantId, string $status, int $actorUserId): array
+    public static function updateStatus(int $orderId, int $tenantId, string $status, int $actorUserId, ?int $productId = null, ?int $branchId = null): array
     {
-        $order = (new Order())->findForTenant($orderId, $tenantId);
+        $order = $productId !== null
+            ? Database::one('SELECT * FROM orders WHERE id=? AND tenant_id=? AND saas_product_id=? AND branch_id=? LIMIT 1',[$orderId,$tenantId,$productId,$branchId ?? 0])
+            : (new Order())->findForTenant($orderId, $tenantId);
         if ($order === null) {
             return ['ok' => false, 'error' => 'سفارش پیدا نشد.'];
         }
@@ -241,10 +311,10 @@ final class OrderService
         $pdo->beginTransaction();
 
         try {
-            $affected = Database::run(
-                'UPDATE orders SET status = ?, completed_at = ? WHERE id = ? AND tenant_id = ? AND status = ?',
-                [$status, $status === 'completed' ? date('Y-m-d H:i:s') : null, $orderId, $tenantId, $current]
-            )->rowCount();
+            $updateSql='UPDATE orders SET status=?,completed_at=? WHERE id=? AND tenant_id=? AND status=?';
+            $updateParams=[$status,$status==='completed'?date('Y-m-d H:i:s'):null,$orderId,$tenantId,$current];
+            if($productId!==null){$updateSql.=' AND saas_product_id=? AND branch_id=?';$updateParams[]=$productId;$updateParams[]=$branchId??0;}
+            $affected=Database::run($updateSql,$updateParams)->rowCount();
 
             if ($affected === 0) {
                 $pdo->rollBack();
