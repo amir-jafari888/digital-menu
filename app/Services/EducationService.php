@@ -244,6 +244,8 @@ final class EducationService
             $instructor=Database::one("SELECT id,resource_type,name,status FROM resources WHERE id=? AND tenant_id=? AND product_id=? AND branch_id IN (0,?) FOR UPDATE",[$instructorId,$context->tenantId,$context->productId,$context->branchId]);
             if(!$classroom||$classroom['resource_type']!=='classroom'||$classroom['status']!=='active'||(int)$classroom['capacity_units']<(int)$class['capacity'])throw new \DomainException('Classroom Resource must be active and have enough capacity for the class.');
             if(!$instructor||$instructor['resource_type']!=='staff'||$instructor['status']!=='active'||(trim((string)$class['instructor_name'])!==''&&mb_strtolower(trim((string)$instructor['name']))!==mb_strtolower(trim((string)$class['instructor_name']))))throw new \DomainException('Instructor must resolve to the matching active Staff Resource.');
+            $staffProfile=Database::one("SELECT id FROM staff_profiles WHERE resource_id=? AND tenant_id=? AND product_id=? AND branch_id IN (0,?) AND status='active'",[$instructorId,$context->tenantId,$context->productId,$context->branchId]);
+            if(!$staffProfile)throw new \DomainException('Instructor Resource must be linked to an active shared Staff Workforce profile.');
             $bookingId=(new ResourceBookingService())->createBooking($context,[
                 'code'=>'EDU-CLASS-'.$classId,
                 'title'=>mb_substr((string)$class['title'],0,180),
