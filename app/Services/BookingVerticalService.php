@@ -199,8 +199,9 @@ final class BookingVerticalService
         $link=Database::one("SELECT booking_id FROM industry_record_links WHERE tenant_id=? AND product_id=? AND branch_id=? AND industry_slug='hotel' AND record_id=?",[$context->tenantId,$context->productId,$context->branchId,$reservationId]);
         $bookingId=(int)($link['booking_id']??0);
         if($bookingId<1)throw new \DomainException('Hotel check-in requires a linked shared Booking.');
-        $room=Database::one("SELECT r.id,h.status FROM booking_resources br JOIN resources r ON r.id=br.resource_id LEFT JOIN hotel_room_housekeeping h ON h.resource_id=r.id AND h.tenant_id=br.tenant_id AND h.product_id=br.product_id WHERE br.booking_id=? AND br.tenant_id=? AND br.product_id=? AND r.resource_type='hotel-room' FOR UPDATE",[$bookingId,$context->tenantId,$context->productId]);
-        if(!$room||!in_array($room['status'],['clean','inspected'],true))throw new \DomainException('Hotel room must remain clean or inspected at check-in time.');
+        $room=Database::one("SELECT r.id FROM booking_resources br JOIN resources r ON r.id=br.resource_id WHERE br.booking_id=? AND br.tenant_id=? AND br.product_id=? AND r.resource_type='hotel-room' FOR UPDATE",[$bookingId,$context->tenantId,$context->productId]);
+        $housekeeping=$room?Database::one('SELECT status FROM hotel_room_housekeeping WHERE resource_id=? AND tenant_id=? AND product_id=? FOR UPDATE',[(int)$room['id'],$context->tenantId,$context->productId]):null;
+        if(!$room||!$housekeeping||!in_array($housekeeping['status'],['clean','inspected'],true))throw new \DomainException('Hotel room must remain clean or inspected at check-in time.');
     }
 
     public function markRoomDirtyAfterCheckout(TenantContext $context,int $reservationId): void
