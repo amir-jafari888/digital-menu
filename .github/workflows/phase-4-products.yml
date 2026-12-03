@@ -90,7 +90,7 @@ jobs:
         run: |
           DB_CONTAINER="$(docker ps --filter "ancestor=${{ matrix.database }}" -q | head -n1)"
           query() { docker exec "$DB_CONTAINER" mysql -uroot -proot -N -e "$1" digital_menu; }
-          test "$(query "SELECT COUNT(*) FROM schema_migrations")" -eq 30
+          test "$(query "SELECT COUNT(*) FROM schema_migrations")" -eq 31
           test "$(query "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='travel_bookings' AND column_name IN ('departure_id','booking_id','idempotency_key','request_hash')")" -eq 4
           test "$(query "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='education_classes' AND column_name IN ('classroom_resource_id','instructor_resource_id','booking_id')")" -eq 3
           test "$(query "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='salon_staff' AND column_name='staff_profile_id'")" -eq 1
@@ -200,7 +200,7 @@ jobs:
           docker exec "$DB_CONTAINER" mysql -uroot -proot -e "ALTER TABLE orders DROP COLUMN saas_product_id" digital_menu
           docker exec "$DB_CONTAINER" mysql -uroot -proot -e "DROP TABLE IF EXISTS laundry_order_items; DROP TABLE IF EXISTS industry_commerce_return_lines; DROP TABLE IF EXISTS industry_commerce_returns; DROP TABLE IF EXISTS industry_commerce_order_lines; DROP TABLE IF EXISTS industry_commerce_orders; DROP TABLE IF EXISTS industry_material_consumption_lines; DROP TABLE IF EXISTS industry_material_consumptions; DROP TABLE IF EXISTS industry_material_recipe_lines; DROP TABLE IF EXISTS industry_material_recipe_headers; DROP TABLE IF EXISTS inventory_return_lines; DROP TABLE IF EXISTS inventory_returns" digital_menu
           php bin/migrate.php --apply
-          test "$(docker exec "$DB_CONTAINER" mysql -uroot -proot -N -e "SELECT COUNT(*) FROM schema_migrations" digital_menu)" -eq 30
+          test "$(docker exec "$DB_CONTAINER" mysql -uroot -proot -N -e "SELECT COUNT(*) FROM schema_migrations" digital_menu)" -eq 31
       - name: Run SaaS Core integration
         env:
           DB_HOST: 127.0.0.1
@@ -248,6 +248,9 @@ jobs:
           test "$(query "SELECT COUNT(*) FROM saas_products")" -eq 22
           test "$(query "SELECT COUNT(*) FROM industry_capabilities")" -eq 63
           test "$(query "SELECT COUNT(*) FROM module_versions")" -eq 28
+          test "$(query "SELECT COUNT(*) FROM features WHERE feature_key LIKE 'core.limits.%' AND value_type='integer'")" -eq 10
+          test "$(query "SELECT COUNT(*) FROM saas_products p JOIN industries i ON i.id=p.industry_id WHERE i.slug<>'other'")" -eq 21
+          test "$(query "SELECT COUNT(*) FROM industry_capabilities ic WHERE ic.delivery_status='available' AND NOT EXISTS (SELECT 1 FROM module_capabilities mc JOIN modules m ON m.id=mc.module_id WHERE mc.capability_id=ic.id AND mc.capability_mode IN ('provides','extends') AND m.status='published')")" -eq 0
           test "$(query "SELECT COUNT(*) FROM inventory_items")" -eq 0
           test "$(query "SELECT COUNT(*) FROM inventory_warehouses")" -eq 0
           test "$(query "SELECT COUNT(*) FROM inventory_reservations")" -eq 0
