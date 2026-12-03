@@ -41,6 +41,21 @@ use App\Services\RegistryService;
 use App\Services\PlanService;
 use App\Services\SubscriptionService;
 use App\Services\TenantModuleSettingsService;
+use App\Services\InventoryService;
+use App\Services\InventoryEngineService;
+use App\Services\InventoryProductionService;
+use App\Services\ResourceBookingService;
+use App\Services\CustomerCRMService;
+use App\Services\StaffWorkforceService;
+use App\Services\NotificationService;
+use App\Services\NotificationEventRoutingService;
+use App\Services\WorkflowReportingService;
+use App\Services\SecureDocumentService;
+use App\Services\HospitalityService;
+use App\Services\RestaurantService;
+use App\Services\SalonService;
+use App\Services\EducationService;
+use App\Services\IndustryVerticalService;
 
 Security::headers(true);
 Session::start();
@@ -139,6 +154,866 @@ $router->put('/tenant/products/{productId}/modules/{slug}/settings', static func
         Response::error($e->getMessage(), 403);
     }
     Response::ok(['settings' => $saved]);
+});
+
+// ---------------------------------------------------------------------------
+// Phase 4: product-scoped operational APIs. The dashboard UI remains deferred.
+// ---------------------------------------------------------------------------
+
+// Inventory ledger
+
+$router->get('/tenant/products/{productId}/inventory/production-recipes', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { Response::ok(['recipes'=>(new InventoryProductionService())->recipes($context,(int)Request::query('limit','100'))]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/inventory/production-recipes', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();$context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { Response::ok(['recipe_id'=>(new InventoryProductionService())->saveRecipe($context,Request::all())],201); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('Production recipe conflicts with an existing inventory record.',409); }
+});
+
+$router->get('/tenant/products/{productId}/inventory/production-batches/{batchId}', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { Response::ok(['batch'=>(new InventoryProductionService())->batch($context,(int)$params['batchId'])]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),404); }
+});
+
+$router->post('/tenant/products/{productId}/inventory/production-recipes/{recipeId}/produce', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();$context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try {
+        $result=(new InventoryProductionService())->produce($context,(int)$params['recipeId'],Request::input('batch_quantity','1'),Request::string('batch_code'),Request::string('idempotency_key'));
+        Response::ok($result,201);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('Production batch conflicts with existing stock operations.',409); }
+});
+
+$router->get('/tenant/products/{productId}/inventory/items', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try { Response::ok(['items'=>(new InventoryService())->items($context)]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/inventory/items', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { $id=(new InventoryService())->createItem($context,Request::all()); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+    catch (PDOException $e) { Response::error('شناسه کالا تکراری است یا اطلاعات با محدودیت داده مواجه شد.',409); }
+    Response::ok(['item_id'=>$id],201);
+});
+$router->post('/tenant/products/{productId}/inventory/items/{itemId}/movements', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try {
+        $result=(new InventoryService())->moveStock($context,(int)$params['itemId'],Request::string('movement_type'),Request::input('quantity'),Request::input('unit_cost'),Request::string('note'),Request::string('reference_type')?:null,Request::input('reference_id')!==null?(int)Request::input('reference_id'):null,Request::string('idempotency_key')?:null,Request::string('unit')?:null);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+    Response::ok(['movement'=>$result],201);
+});
+$router->get('/tenant/products/{productId}/inventory/items/{itemId}/movements', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try { Response::ok(['movements'=>(new InventoryService())->movements($context,(int)$params['itemId'],(int)Request::query('limit','50'))]); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+
+$router->get('/tenant/products/{productId}/inventory/recipes', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try { Response::ok(['recipes'=>(new InventoryRecipeService())->listRecipes($context,(int)Request::query('limit','100'))]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/inventory/recipes/{catalogProductId}', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try {
+        $id=(new InventoryRecipeService())->saveRecipe($context,(int)$params['catalogProductId'],Request::all());
+        Response::ok(['recipe_id'=>$id],201);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('Recipe conflicts with an existing catalog mapping.',409); }
+});
+
+// Shared inventory engine: warehouses, reservations and inter-branch transfers.
+$router->get('/tenant/products/{productId}/inventory/warehouses', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try { Response::ok(['warehouses'=>(new InventoryEngineService())->warehouses($context)]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/inventory/warehouses', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { $id=(new InventoryEngineService())->createWarehouse($context,Request::all()); Response::ok(['warehouse_id'=>$id],201); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+    catch (PDOException $e) { Response::error('کد انبار در این شعبه تکراری است.',409); }
+});
+$router->post('/tenant/products/{productId}/inventory/reservations/expire-due', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { $count=(new InventoryEngineService())->expireDueReservations($context,(int)Request::input('limit',100)); Response::ok(['expired_count'=>$count]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/inventory/reservations', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try {
+        $id=(new InventoryEngineService())->reserve($context,Request::int('warehouse_id'),Request::string('reference_type'),Request::int('reference_id'),Request::string('idempotency_key'),Request::input('lines',[]),Request::string('expires_at')?:null,Request::string('note'));
+        Response::ok(['reservation_id'=>$id],201);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('رزرو موجودی با محدودیت داده مواجه شد.',409); }
+});
+$router->post('/tenant/products/{productId}/inventory/reservations/{reservationId}/release', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { (new InventoryEngineService())->releaseReservation($context,(int)$params['reservationId'],Request::string('reason')); Response::ok(['released'=>true]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+});
+$router->post('/tenant/products/{productId}/inventory/reservations/{reservationId}/consume', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { (new InventoryEngineService())->consumeReservation($context,(int)$params['reservationId'],Request::string('reason')); Response::ok(['consumed'=>true]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+});
+$router->post('/tenant/products/{productId}/inventory/reservations/expire', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try {
+        $count=(new InventoryEngineService())->expireDueReservations($context,(int)Request::input('limit',100));
+        Response::ok(['expired_count'=>$count]);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+});
+$router->get('/tenant/products/{productId}/inventory/returns', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try { Response::ok(['returns'=>(new InventoryEngineService())->returns($context,(int)Request::query('limit','50'))]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/inventory/returns', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try {
+        $id=(new InventoryEngineService())->createReturn($context,Request::int('warehouse_id'),Request::string('return_type'),Request::string('code'),Request::string('idempotency_key'),Request::input('lines',[]),Request::string('note'));
+        Response::ok(['return_id'=>$id],201);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('کد یا کلید مرجوعی تکراری است.',409); }
+});
+$router->post('/tenant/products/{productId}/inventory/returns/{returnId}/post', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { (new InventoryEngineService())->postReturn($context,(int)$params['returnId']); Response::ok(['posted'=>true]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+});
+$router->post('/tenant/products/{productId}/inventory/returns/{returnId}/cancel', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { (new InventoryEngineService())->cancelReturn($context,(int)$params['returnId']); Response::ok(['canceled'=>true]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+});
+
+$router->get('/tenant/products/{productId}/inventory/transfers', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try { Response::ok(['transfers'=>(new InventoryEngineService())->transfers($context,(int)Request::query('limit','50'))]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/inventory/transfers', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try {
+        $id=(new InventoryEngineService())->createTransfer($context,Request::int('to_branch_id'),Request::int('from_warehouse_id'),Request::int('to_warehouse_id'),Request::string('code'),Request::string('idempotency_key'),Request::input('lines',[]),Request::string('note'));
+        Response::ok(['transfer_id'=>$id],201);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('کد انتقال یا کلید تکراری است.',409); }
+});
+$router->post('/tenant/products/{productId}/inventory/transfers/{transferId}/ship', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { (new InventoryEngineService())->shipTransfer($context,(int)$params['transferId']); Response::ok(['shipped'=>true]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+});
+$router->post('/tenant/products/{productId}/inventory/transfers/{transferId}/receive', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { (new InventoryEngineService())->receiveTransfer($context,(int)$params['transferId']); Response::ok(['received'=>true]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+});
+
+$router->get('/tenant/products/{productId}/inventory/items/{itemId}/reconciliation', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try { Response::ok(['reconciliation'=>(new InventoryService())->reconcileItem($context,(int)$params['itemId'])]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),404); }
+});
+$router->post('/tenant/products/{productId}/inventory/items/{itemId}/unit-conversions', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try {
+        (new InventoryEngineService())->setUnitConversion($context,(int)$params['itemId'],Request::string('from_unit'),Request::string('to_unit'),Request::input('factor'));
+        Response::ok(['updated'=>true]);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),404); }
+});
+$router->get('/tenant/products/{productId}/inventory/items/{itemId}/convert', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try {
+        $result=(new InventoryEngineService())->convertQuantity($context,(int)$params['itemId'],Request::query('from_unit',''),Request::query('to_unit',''),Request::query('quantity',''));
+        Response::ok(['conversion'=>$result]);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),404); }
+});
+
+// Inventory suppliers and receiving workflow.
+$router->get('/tenant/products/{productId}/inventory/suppliers', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try { Response::ok(['suppliers'=>(new InventoryEngineService())->suppliers($context)]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/inventory/suppliers', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { $id=(new InventoryEngineService())->createSupplier($context,Request::all()); Response::ok(['supplier_id'=>$id],201); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/inventory/purchase-receipts', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try {
+        $supplier=Request::input('supplier_id');
+        $id=(new InventoryEngineService())->createPurchaseReceipt($context,Request::int('warehouse_id'),$supplier!==null?(int)$supplier:null,Request::string('code'),Request::string('idempotency_key'),Request::input('lines',[]),Request::string('note'));
+        Response::ok(['receipt_id'=>$id],201);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('کد رسید خرید یا کلید تکراری است.',409); }
+});
+$router->post('/tenant/products/{productId}/inventory/purchase-receipts/{receiptId}/receive', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { (new InventoryEngineService())->receivePurchaseReceipt($context,(int)$params['receiptId']); Response::ok(['received'=>true]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+});
+$router->post('/tenant/products/{productId}/inventory/purchase-receipts/{receiptId}/cancel', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { (new InventoryEngineService())->cancelPurchaseReceipt($context,(int)$params['receiptId']); Response::ok(['canceled'=>true]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+});
+
+// Shared Resource & Booking Engine.
+$router->get('/tenant/products/{productId}/resources', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try { Response::ok(['resources'=>(new ResourceBookingService())->resources($context)]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/resources', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { $id=(new ResourceBookingService())->createResource($context,Request::all()); Response::ok(['resource_id'=>$id],201); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+    catch (PDOException $e) { Response::error('کد منبع در این محدوده تکراری است.',409); }
+});
+$router->post('/tenant/products/{productId}/resources/{resourceId}/availability-rules', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try {
+        $id=(new ResourceBookingService())->addAvailabilityRule($context,(int)$params['resourceId'],Request::int('weekday'),Request::string('opens_at'),Request::string('closes_at'));
+        Response::ok(['rule_id'=>$id],201);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+    catch (PDOException $e) { Response::error('این بازه زمانی قبلاً ثبت شده است.',409); }
+});
+$router->post('/tenant/products/{productId}/resources/{resourceId}/blackouts', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try {
+        $id=(new ResourceBookingService())->addBlackout($context,(int)$params['resourceId'],Request::string('starts_at'),Request::string('ends_at'),Request::string('reason'));
+        Response::ok(['blackout_id'=>$id],201);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('ثبت بازه مسدود با محدودیت داده مواجه شد.',409); }
+});
+$router->get('/tenant/products/{productId}/resources/{resourceId}/availability', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try {
+        $result=(new ResourceBookingService())->availability($context,(int)$params['resourceId'],Request::query('starts_at',''),Request::query('ends_at',''),(int)Request::query('capacity_units','1'));
+        Response::ok($result);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->get('/tenant/products/{productId}/bookings', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try { Response::ok(['bookings'=>(new ResourceBookingService())->bookings($context,Request::query('from',''),Request::query('to',''),(int)Request::query('limit','50'))]); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/bookings', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { $id=(new ResourceBookingService())->createBooking($context,Request::all()); Response::ok(['booking_id'=>$id],201); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('کد رزرو یا کلید تکراری است.',409); }
+});
+
+$router->post('/tenant/products/{productId}/bookings/recurring', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { Response::ok((new ResourceBookingService())->createRecurringBookings($context,Request::all()),201); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('Recurring booking conflicts with an existing reservation.',409); }
+});
+
+$router->post('/tenant/products/{productId}/bookings/{bookingId}/transition', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { (new ResourceBookingService())->transitionBooking($context,(int)$params['bookingId'],Request::string('status'),Request::string('reason')); Response::ok(['updated'=>true]); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+});
+
+
+$router->post('/tenant/products/{productId}/bookings/{bookingId}/reschedule', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { (new ResourceBookingService())->rescheduleBooking($context,(int)$params['bookingId'],Request::string('starts_at'),Request::string('ends_at')); Response::ok(['rescheduled'=>true]); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+});
+
+// Product-scoped Customer & CRM Engine. Cross-product matching and merge are intentionally disabled.
+$router->get('/tenant/products/{productId}/customers', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try { Response::ok(['customers'=>(new CustomerCRMService())->list($context,(int)Request::query('limit','50'),Request::query('q',''))]); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/customers', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { $id=(new CustomerCRMService())->create($context,Request::all()); Response::ok(['customer_id'=>$id],201); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->get('/tenant/products/{productId}/customers/{customerId}', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try { Response::ok(['customer'=>(new CustomerCRMService())->get($context,(int)$params['customerId'])]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),404); }
+});
+$router->post('/tenant/products/{productId}/customers/{customerId}/status', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { (new CustomerCRMService())->setStatus($context,(int)$params['customerId'],Request::string('status')); Response::ok(['updated'=>true]); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),404); }
+});
+$router->post('/tenant/products/{productId}/customers/{customerId}/contact-preferences', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try {
+        (new CustomerCRMService())->setPreference($context,(int)$params['customerId'],Request::string('channel'),Request::string('purpose'),Request::bool('is_allowed'),Request::string('evidence_source','operator'));
+        Response::ok(['updated'=>true]);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),404); }
+});
+
+
+$router->get('/tenant/products/{productId}/customer-tags', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try { Response::ok(['tags'=>(new CustomerCRMService())->tags($context)]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/customer-tags', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { $id=(new CustomerCRMService())->createTag($context,Request::string('slug'),Request::string('label')); Response::ok(['tag_id'=>$id],201); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (PDOException $e) { Response::error('شناسه این برچسب در این محدوده تکراری است.',409); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->get('/tenant/products/{productId}/customers/{customerId}/tags', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try { Response::ok(['tags'=>(new CustomerCRMService())->customerTags($context,(int)$params['customerId'])]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),404); }
+});
+$router->post('/tenant/products/{productId}/customers/{customerId}/tags', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { $id=(new CustomerCRMService())->assignTag($context,(int)$params['customerId'],Request::int('tag_id')); Response::ok(['assignment_id'=>$id],201); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),404); }
+});
+$router->delete('/tenant/products/{productId}/customers/{customerId}/tags/{tagId}', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { (new CustomerCRMService())->removeTag($context,(int)$params['customerId'],(int)$params['tagId']); Response::ok(['removed'=>true]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),404); }
+});
+$router->get('/tenant/products/{productId}/customers/{customerId}/interactions', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try { Response::ok(['interactions'=>(new CustomerCRMService())->interactions($context,(int)$params['customerId'],(int)Request::query('limit','50'))]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),404); }
+});
+$router->post('/tenant/products/{productId}/customers/{customerId}/interactions', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { $id=(new CustomerCRMService())->recordInteraction($context,(int)$params['customerId'],Request::all()); Response::ok(['interaction_id'=>$id],201); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+});
+
+// Shared staff and workforce scheduling.
+$router->get('/tenant/products/{productId}/staff', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try { Response::ok(['staff'=>(new StaffWorkforceService())->list($context)]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/staff', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { $id=(new StaffWorkforceService())->createProfile($context,Request::all()); Response::ok(['staff_id'=>$id],201); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+    catch (PDOException $e) { Response::error('این عضو قبلاً در این محصول ثبت شده یا داده نامعتبر است.',409); }
+});
+$router->post('/tenant/products/{productId}/staff/{staffId}/skills', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { $id=(new StaffWorkforceService())->addSkill($context,(int)$params['staffId'],Request::string('skill_key'),Request::int('proficiency',1)); Response::ok(['skill_id'=>$id],201); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),404); }
+});
+$router->post('/tenant/products/{productId}/staff/{staffId}/shifts', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { $id=(new StaffWorkforceService())->addShift($context,(int)$params['staffId'],Request::int('weekday'),Request::string('opens_at'),Request::string('closes_at')); Response::ok(['shift_id'=>$id],201); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),404); }
+    catch (PDOException $e) { Response::error('این شیفت قبلاً ثبت شده است.',409); }
+});
+$router->post('/tenant/products/{productId}/staff/{staffId}/time-off', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { $id=(new StaffWorkforceService())->addTimeOff($context,(int)$params['staffId'],Request::string('starts_at'),Request::string('ends_at'),Request::string('reason')); Response::ok(['time_off_id'=>$id],201); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),404); }
+});
+$router->post('/tenant/products/{productId}/staff/{staffId}/assignments', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try {
+        $id=(new StaffWorkforceService())->assign($context,(int)$params['staffId'],Request::string('reference_type'),Request::int('reference_id'),Request::string('code'),Request::string('idempotency_key'),Request::string('title'),Request::string('starts_at'),Request::string('ends_at'));
+        Response::ok(['assignment_id'=>$id],201);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('تخصیص تکراری یا نامعتبر است.',409); }
+});
+$router->post('/tenant/products/{productId}/staff-assignments/{assignmentId}/transition', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { (new StaffWorkforceService())->transitionAssignment($context,(int)$params['assignmentId'],Request::string('status'),Request::string('reason')); Response::ok(['updated'=>true]); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+});
+
+// Consent-gated Notification Engine. Provider delivery is delegated to a configured worker adapter.
+
+$router->get('/tenant/products/{productId}/notification-event-routes', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { Response::ok(['routes'=>(new NotificationEventRoutingService())->routes($context)]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/notification-event-routes', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();$context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { Response::ok(['route_id'=>(new NotificationEventRoutingService())->saveRoute($context,Request::all())],201); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+});
+
+$router->get('/tenant/products/{productId}/notifications', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try { Response::ok(['notifications'=>(new NotificationService())->list($context,(int)Request::query('limit','50'))]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/notification-templates', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { $id=(new NotificationService())->createTemplate($context,Request::all()); Response::ok(['template_id'=>$id],201); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+    catch (PDOException $e) { Response::error('کلید قالب اعلان تکراری است.',409); }
+});
+$router->post('/tenant/products/{productId}/notifications', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    $payload=Request::input('payload',[]);
+    if(!is_array($payload))Response::error('محتوای اعلان معتبر نیست.',422);
+    try {
+        $id=(new NotificationService())->enqueue($context,Request::int('customer_id'),Request::string('template_key'),$payload,Request::string('idempotency_key'));
+        Response::ok(['notification_id'=>$id,'queued'=>true],201);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('کلید اعلان تکراری یا داده نامعتبر است.',409); }
+});
+
+// Shared workflow history and scoped operational reporting (financial metrics intentionally excluded).
+$router->get('/tenant/products/{productId}/workflow/{subjectType}/{subjectId}/history', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try { $page=(new WorkflowReportingService())->historyPage($context,(string)$params['subjectType'],(int)$params['subjectId'],(int)Request::query('limit','50'),(int)Request::query('before_id','0'));
+        Response::ok($page); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->get('/tenant/products/{productId}/reports/operational-summary', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try { Response::ok(['summary'=>(new WorkflowReportingService())->operationalSummary($context,Request::query('from',''),Request::query('to',''))]); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+
+// Private Document Engine. Bytes never receive a public URL; downloads are re-authorized.
+$router->get('/tenant/products/{productId}/documents/{subjectType}/{subjectId}', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try { Response::ok(['documents'=>(new SecureDocumentService())->listForSubject($context,(string)$params['subjectType'],(int)$params['subjectId'])]); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/documents/{subjectType}/{subjectId}', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try {
+        $id=(new SecureDocumentService())->upload($context,(string)$params['subjectType'],(int)$params['subjectId'],$_FILES['file']??[]);
+        Response::ok(['document_id'=>$id],201);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+    catch (RuntimeException $e) { Response::error($e->getMessage(),503); }
+    catch (PDOException $e) { Response::error('ثبت سند با محدودیت داده مواجه شد.',409); }
+});
+$router->get('/tenant/products/{productId}/documents/{documentId}/download', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try {
+        $document=(new SecureDocumentService())->resolveForDownload($context,(int)$params['documentId']);
+        header('Content-Type: '.$document['mime']);
+        header('Content-Length: '.(string)$document['size']);
+        header('Content-Disposition: attachment; filename="document"; filename*=UTF-8\'\''.rawurlencode($document['name']));
+        header('X-Content-Type-Options: nosniff');
+        header('Cache-Control: private, no-store, max-age=0');
+        readfile($document['path']);
+        exit;
+    } catch (DomainException $e) { Response::error($e->getMessage(),404); }
+    catch (RuntimeException $e) { Response::error('سند خصوصی در دسترس نیست.',503); }
+});
+
+$router->post('/tenant/products/{productId}/documents/{documentId}/signed-link', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();$context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { Response::ok((new SecureDocumentService())->createSignedDownload($context,(int)$params['documentId'],Request::int('ttl_seconds',300)),201); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),404); }
+});
+$router->get('/public/documents/{token}', static function (array $params): void {
+    client_rate_limit('secure-document-signed-download',30,60,60);
+    try {
+        $document=(new SecureDocumentService())->resolveSignedDownload((string)$params['token']);
+        header('Content-Type: '.$document['mime']);header('Content-Length: '.(string)$document['size']);
+        header('Content-Disposition: attachment; filename="document"; filename*=UTF-8\'\''.rawurlencode($document['name']));
+        header('X-Content-Type-Options: nosniff');header('Cache-Control: private, no-store, max-age=0');
+        readfile($document['path']);exit;
+    } catch (DomainException $e) { Response::error($e->getMessage(),404); }
+    catch (RuntimeException $e) { Response::error('سند خصوصی در دسترس نیست.',503); }
+});
+
+$router->delete('/tenant/products/{productId}/documents/{documentId}', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { (new SecureDocumentService())->softDelete($context,(int)$params['documentId']); Response::ok(['deleted'=>true]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),404); }
+});
+
+// Restaurant dining tables (branch-aware)
+$router->get('/tenant/products/{productId}/restaurant/tables', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try { Response::ok(['tables'=>(new RestaurantService())->tables($context)]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/restaurant/tables', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { $id=(new RestaurantService())->createTable($context,Request::string('label')); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+    catch (PDOException $e) { Response::error('نام میز در این شعبه قبلاً استفاده شده است.',409); }
+    Response::ok(['table_id'=>$id],201);
+});
+$router->post('/tenant/products/{productId}/restaurant/tables/{tableId}/status', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { (new RestaurantService())->setTableActive($context,(int)$params['tableId'],Request::bool('is_active')); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),404); }
+    Response::ok(['updated'=>true]);
+});
+
+// Restaurant / cafe kitchen queue
+$router->get('/tenant/products/{productId}/kitchen/tickets', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try { Response::ok(['tickets'=>(new HospitalityService())->queue($context,Request::query('status','active'),(int)Request::query('limit','50'))]); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/kitchen/orders/{orderId}/ticket', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { $id=(new HospitalityService())->createTicket($context,(int)$params['orderId'],Request::string('station','main'),Request::int('priority')); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+    Response::ok(['ticket_id'=>$id],201);
+});
+$router->post('/tenant/products/{productId}/kitchen/tickets/{ticketId}/transition', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { (new HospitalityService())->transition($context,(int)$params['ticketId'],Request::string('status'),Request::string('note')); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+    Response::ok(['updated'=>true]);
+});
+$router->get('/tenant/products/{productId}/kitchen/tickets/{ticketId}/events', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try { Response::ok(['events'=>(new HospitalityService())->events($context,(int)$params['ticketId'])]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+
+// Salon services, staff, appointments and commissions
+$router->get('/tenant/products/{productId}/salon/services', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try { Response::ok(['services'=>(new SalonService())->services($context)]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/salon/services', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { $id=(new SalonService())->createService($context,Request::all()); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+    catch (PDOException $e) { Response::error('کد خدمت تکراری است.',409); }
+    Response::ok(['service_id'=>$id],201);
+});
+$router->get('/tenant/products/{productId}/salon/staff', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try { Response::ok(['staff'=>(new SalonService())->staff($context)]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/salon/staff', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { $id=(new SalonService())->createStaff($context,Request::all()); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+    Response::ok(['staff_id'=>$id],201);
+});
+$router->get('/tenant/products/{productId}/salon/appointments', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try { Response::ok(['appointments'=>(new SalonService())->appointments($context,Request::query('from'),Request::query('to'))]); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/salon/appointments', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { $id=(new SalonService())->bookAppointment($context,Request::all()); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    Response::ok(['appointment_id'=>$id],201);
+});
+$router->post('/tenant/products/{productId}/salon/appointments/{appointmentId}/transition', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { (new SalonService())->transitionAppointment($context,(int)$params['appointmentId'],Request::string('status')); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    Response::ok(['updated'=>true]);
+});
+$router->get('/tenant/products/{productId}/salon/commissions', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try { Response::ok(['commissions'=>(new SalonService())->commissions($context,(int)Request::query('limit','50'))]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+
+// Education students, courses, classes, enrollment and attendance
+$router->get('/tenant/products/{productId}/education/students', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try { Response::ok(['students'=>(new EducationService())->students($context,Request::query('q'))]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/education/students', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { $id=(new EducationService())->createStudent($context,Request::all()); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+    catch (PDOException $e) { Response::error('کد هنرجو تکراری است.',409); }
+    Response::ok(['student_id'=>$id],201);
+});
+$router->get('/tenant/products/{productId}/education/courses', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try { Response::ok(['courses'=>(new EducationService())->courses($context)]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/education/courses', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { $id=(new EducationService())->createCourse($context,Request::all()); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+    catch (PDOException $e) { Response::error('کد دوره تکراری است.',409); }
+    Response::ok(['course_id'=>$id],201);
+});
+$router->post('/tenant/products/{productId}/education/courses/{courseId}/status', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { (new EducationService())->setCourseStatus($context,(int)$params['courseId'],Request::string('status')); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    Response::ok(['updated'=>true]);
+});
+$router->get('/tenant/products/{productId}/education/classes', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try { Response::ok(['classes'=>(new EducationService())->classes($context)]); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/education/classes', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { $id=(new EducationService())->createClass($context,Request::all()); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+    Response::ok(['class_id'=>$id],201);
+});
+$router->post('/tenant/products/{productId}/education/classes/{classId}/enrollments', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { $id=(new EducationService())->enroll($context,(int)$params['classId'],Request::int('student_id')); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    Response::ok(['enrollment_id'=>$id],201);
+});
+$router->get('/tenant/products/{productId}/education/classes/{classId}/attendance', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    try { Response::ok(['attendance'=>(new EducationService())->attendance($context,(int)$params['classId'],Request::query('date'))]); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/education/classes/{classId}/attendance', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    try { (new EducationService())->markAttendance($context,(int)$params['classId'],Request::int('student_id'),Request::string('date'),Request::string('status'),Request::string('note')); }
+    catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    Response::ok(['recorded'=>true]);
 });
 
 // ---------------------------------------------------------------------------
@@ -819,6 +1694,241 @@ $router->post('/contact', static function (): void {
     (new ContactMessage())->store($validated['data'], Security::ipHash(), Request::userAgent());
 
     Response::ok(['message' => 'پیامت رسید. به‌زودی پاسخ می‌دهیم.'], 201);
+});
+
+
+// Explicit CRM links for pilot operational records that do not use the vertical workflow sidecar endpoint.
+$router->post('/tenant/products/{productId}/customer-crm/operational-links', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+        $link=(new CustomerCRMService())->linkOperationalAggregate($context,Request::string('aggregate_type'),Request::int('record_id'),Request::int('customer_id'));
+        Response::ok(['link'=>$link],201);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('ارتباط CRM با محدودیت داده مواجه شد.',409); }
+});
+
+// Remaining industry vertical workflows (API-first; no Dashboard Engine dependency).
+$router->get('/tenant/products/{productId}/industry-workflow', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+        Response::ok(['records'=>(new IndustryVerticalService())->list($context,(int)Request::query('limit','50'),Request::query('status')?:null)]);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/industry-workflow', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+        $id=(new IndustryVerticalService())->create($context,Request::all());
+        Response::ok(['record_id'=>$id],201);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+    catch (PDOException $e) { Response::error('کد رکورد تکراری است یا داده با محدودیت پایگاه داده مواجه شد.',409); }
+});
+$router->get('/tenant/products/{productId}/industry-workflow/laundry/{recordId}/items', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+        Response::ok(['items'=>(new LaundryItemService())->listItems($context,(int)$params['recordId'])]);
+    } catch (DomainException $e) { Response::error($e->getMessage(),404); }
+});
+$router->post('/tenant/products/{productId}/industry-workflow/laundry/{recordId}/items', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+        Response::ok(['items'=>(new LaundryItemService())->addItems($context,(int)$params['recordId'],Request::input('items',[]))],201);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('Laundry item label conflicts with existing intake data.',409); }
+});
+$router->post('/tenant/products/{productId}/industry-workflow/laundry/{recordId}/items/{itemId}/transition', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+        Response::ok(['items'=>(new LaundryItemService())->transitionItem($context,(int)$params['recordId'],(int)$params['itemId'],Request::string('status'))]);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+});
+
+$router->get('/tenant/products/{productId}/industry-workflow/{industry}/{recordId}/materials', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+        Response::ok(['material_plan'=>(new IndustryMaterialConsumptionService())->recipe($context,(string)$params['industry'],(int)$params['recordId'])]);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/industry-workflow/{industry}/{recordId}/materials', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+        $id=(new IndustryMaterialConsumptionService())->saveRecipe($context,(string)$params['industry'],(int)$params['recordId'],Request::input('lines',[]));
+        Response::ok(['material_plan_id'=>$id],201);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('Material plan conflicts with existing inventory data.',409); }
+});
+
+// Inventory-backed commerce orders for Apparel and Pet Shop. No payment state is exposed here.
+$router->post('/tenant/products/{productId}/commerce/orders', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+        $result=(new IndustryCommerceOrderService())->createOrder($context,Request::string('code'),Request::string('idempotency_key'),Request::input('lines',[]));
+        Response::ok($result,201);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('Commerce order conflicts with existing product or inventory data.',409); }
+});
+$router->get('/tenant/products/{productId}/commerce/orders/{orderId}', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+        Response::ok(['order'=>(new IndustryCommerceOrderService())->detail($context,(int)$params['orderId'])]);
+    } catch (DomainException $e) { Response::error($e->getMessage(),404); }
+});
+$router->post('/tenant/products/{productId}/commerce/orders/{orderId}/transition', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+        Response::ok(['order'=>(new IndustryCommerceOrderService())->transition($context,(int)$params['orderId'],Request::string('status'))]);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+});
+$router->post('/tenant/products/{productId}/commerce/orders/{orderId}/returns', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+        $result=(new IndustryCommerceOrderService())->returnItems($context,(int)$params['orderId'],Request::string('code'),Request::string('idempotency_key'),Request::input('lines',[]));
+        Response::ok($result,201);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('Commerce return conflicts with existing order or inventory data.',409); }
+});
+
+$router->get('/tenant/products/{productId}/industry-workflow/{recordId}', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+        Response::ok(['record'=>(new IndustryVerticalService())->detail($context,(int)$params['recordId'])]);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),404); }
+});
+$router->put('/tenant/products/{productId}/industry-workflow/{recordId}', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+        Response::ok(['record'=>(new IndustryVerticalService())->update($context,(int)$params['recordId'],Request::all())]);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('ویرایش رکورد با محدودیت داده مواجه شد.',409); }
+});
+
+$router->post('/tenant/products/{productId}/industry-workflow/{recordId}/transition', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+        (new IndustryVerticalService())->transition($context,(int)$params['recordId'],Request::string('status'));
+        Response::ok(['updated'=>true]);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+
+$router->get('/tenant/products/{productId}/industry-workflow/{recordId}/links', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+        Response::ok(['links'=>(new IndustryVerticalService())->operationalLinks($context,(int)$params['recordId'])]);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/industry-workflow/{recordId}/links', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+        $links=(new IndustryVerticalService())->linkOperationalReferences($context,(int)$params['recordId'],Request::all());
+        Response::ok(['links'=>$links]);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('ارتباط عملیاتی با محدودیت داده مواجه شد.',409); }
+});
+
+$router->post('/tenant/products/{productId}/industry-workflow/{recordId}/links/booking', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+        $links=(new IndustryVerticalService())->linkBooking($context,(int)$params['recordId'],Request::all());
+        Response::ok(['links'=>$links],201);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('رزرو با محدودیت داده مواجه شد.',409); }
+});
+
+
+$router->get('/tenant/products/{productId}/industry-workflow/{recordId}/links/production', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+        Response::ok(['production_link'=>(new IndustryVerticalService())->productionLink($context,(int)$params['recordId'])]);
+    } catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/industry-workflow/{recordId}/links/production', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+        $link=(new IndustryVerticalService())->linkProductionRecipe($context,(int)$params['recordId'],Request::int('recipe_id'));
+        Response::ok(['production_link'=>$link],201);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('Production recipe link conflicts with an existing record.',409); }
+});
+
+$router->post('/tenant/products/{productId}/industry-workflow/inventory/backfill', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+        $confirmation=Request::input('confirm',false);
+        $confirmed=$confirmation===true||$confirmation===1||$confirmation==='1';
+        $result=(new IndustryVerticalService())->backfillLegacyInventory($context,Request::input('units_by_record',[]),(int)Request::input('limit',100),(int)Request::input('after_id',0),$confirmed);
+        Response::ok(['backfill'=>$result]);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+});
+
+$router->get('/tenant/products/{productId}/industry-workflow/{recordId}/links/inventory', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+        Response::ok(['inventory_link'=>(new IndustryVerticalService())->inventoryLink($context,(int)$params['recordId'])]);
+    } catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/industry-workflow/{recordId}/links/inventory', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+        $link=(new IndustryVerticalService())->linkInventoryItem($context,(int)$params['recordId'],Request::int('inventory_item_id'));
+        Response::ok(['inventory_link'=>$link],201);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('Inventory link conflicts with an existing record.',409); }
 });
 
 $router->fallback(static function (): void {

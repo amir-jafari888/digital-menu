@@ -1,0 +1,66 @@
+<?php
+declare(strict_types=1);
+
+require dirname(__DIR__,2).'/app/bootstrap.php';
+
+use App\Core\Database;
+use App\Core\TenantContext;
+use App\Services\InventoryService;
+use App\Services\InventoryEngineService;
+use App\Services\ResourceBookingService;
+use App\Services\InventoryProductionService;
+
+[$script,$action,$tenantId,$productId,$userId,$branchId,$targetId,$barrierId,$workerKey]=$argv+array_fill(0,9,'');
+try {
+    $context=TenantContext::resolve((int)$userId,(int)$tenantId,(int)$branchId,(int)$productId);
+    Database::run('INSERT INTO test_inventory_concurrency_workers(barrier_id,worker_key) VALUES(?,?)',[$barrierId,$workerKey]);
+    $deadline=microtime(true)+15;
+    do {
+        $released=(int)Database::scalar('SELECT released FROM test_inventory_concurrency_barriers WHERE barrier_id=?',[$barrierId]);
+        if($released===1)break;
+        usleep(10000);
+    } while(microtime(true)<$deadline);
+    if($released!==1)exit(20);
+
+    if($action==='inventory') {
+        (new InventoryService())->moveStock($context,(int)$targetId,'consumption','1.000',null,'Concurrent inventory integration test','concurrency_test',(int)$targetId,$workerKey);
+        exit(0);
+    }
+    if($action==='purchase-receipt') {
+        (new InventoryEngineService())->receivePurchaseReceipt($context,(int)$targetId);
+        exit(0);
+    }
+    if($action==='ship-transfer') {
+        (new InventoryEngineService())->shipTransfer($context,(int)$targetId);
+        exit(0);
+    }
+    if($action==='receive-transfer') {
+        (new InventoryEngineService())->receiveTransfer($context,(int)$targetId);
+        exit(0);
+    }
+    if($action==='production') {
+        $recipeId=(int)$targetId;
+        $batchCode='RACE-'.strtoupper(substr(hash('sha256',$workerKey),0,16));
+        (new InventoryProductionService())->produce($context,$recipeId,'1.000',$batchCode,$workerKey);
+        exit(0);
+    }
+    if($action==='booking') {
+        $startsAt=(string)($argv[9]??'');
+        $endsAt=(string)($argv[10]??'');
+        $code=(string)($argv[11]??'');
+        (new ResourceBookingService())->createBooking($context,[
+            'code'=>$code,'title'=>'Concurrent booking integration test',
+            'starts_at'=>$startsAt,'ends_at'=>$endsAt,'idempotency_key'=>$workerKey,
+            'resources'=>[['resource_id'=>(int)$targetId,'capacity_units'=>1]],
+        ]);
+        exit(0);
+    }
+    fwrite(STDERR,"Unknown concurrency action.\n");
+    exit(2);
+} catch (DomainException $error) {
+    fwrite(STDOUT,"EXPECTED_CONFLICT: ".$error->getMessage()."\n");
+    exit(10);
+} catch (Throwable $error) {
+    fwrite(STDERR,$error::class.': '.$error->getMessage()."\n");
+    exit(1);
+}

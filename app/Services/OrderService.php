@@ -139,6 +139,18 @@ final class OrderService
             $customerId = (int) $customer['id'];
         }
 
+        $branchId = 0;
+        if ($tableId !== null) {
+            $branchValue = Database::scalar(
+                'SELECT branch_id FROM dining_tables WHERE id=? AND tenant_id=? AND is_active=1',
+                [$tableId, $tenantId]
+            );
+            if ($branchValue === null) {
+                return ['ok' => false, 'error' => 'میز انتخابی در محدوده این کسب‌وکار نیست.'];
+            }
+            $branchId = (int) $branchValue;
+        }
+
         $pdo = Database::pdo();
         $pdo->beginTransaction();
 
@@ -146,10 +158,10 @@ final class OrderService
             $code = self::uniqueOrderCode();
             $orderId = Database::insert(
                 'INSERT INTO orders
-                    (tenant_id, menu_id, table_id, customer_id, code, type, status,
+                    (tenant_id, branch_id, menu_id, table_id, customer_id, code, type, status,
                      subtotal, discount, total, points_earned, note, placed_at)
-                 VALUES (?, ?, ?, ?, ?, ?, \'pending\', ?, 0, ?, 0, ?, NOW())',
-                [$tenantId, $menuId, $tableId, $customerId, $code, $type, $subtotal, $subtotal, $note]
+                 VALUES (?, ?, ?, ?, ?, ?, ?, \'pending\', ?, 0, ?, 0, ?, NOW())',
+                [$tenantId, $branchId, $menuId, $tableId, $customerId, $code, $type, $subtotal, $subtotal, $note]
             );
 
             foreach ($lines as $line) {
