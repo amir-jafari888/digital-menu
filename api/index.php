@@ -1634,6 +1634,7 @@ $router->post('/orders', static function (): void {
             'note'           => Request::string('note'),
             'customer_phone' => Request::string('customer_phone'),
             'customer_name'  => Request::string('customer_name'),
+            'idempotency_key' => Request::string('idempotency_key'),
         ],
         (int) $menu['id'],
         $tableId
