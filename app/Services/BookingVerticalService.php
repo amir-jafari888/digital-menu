@@ -306,8 +306,8 @@ final class BookingVerticalService
 
     private function requireStaffProfile(TenantContext $context,int $resourceId): void
     {
-        $profile=Database::one("SELECT id FROM staff_profiles WHERE resource_id=? AND tenant_id=? AND product_id=? AND branch_id IN (0,?) AND status='active'",[$resourceId,$context->tenantId,$context->productId,$context->branchId]);
-        if(!$profile)throw new \DomainException('Provider/photographer Staff Resource must be linked to an active shared Staff Workforce profile.');
+        $profile=Database::one("SELECT p.id FROM staff_profiles p JOIN resources r ON r.id=p.resource_id WHERE p.resource_id=? AND p.tenant_id=? AND p.product_id=? AND p.branch_id IN (0,?) AND p.status='active' AND r.status='active' AND r.resource_type='staff' AND r.availability_mode='scheduled'",[$resourceId,$context->tenantId,$context->productId,$context->branchId]);
+        if(!$profile)throw new \DomainException('Provider/photographer must use an active shared Staff profile with scheduled Resource availability.');
     }
 
     private function hotelRoomResource(TenantContext $context,int $resourceId): array
