@@ -16,6 +16,7 @@ final class StaffWorkforceService
         if($name===''||mb_strlen($name)>160||mb_strlen($title)>120||!in_array($type,['employee','contractor'],true)||($type==='employee'&&$userId<1))throw new \InvalidArgumentException('Invalid staff profile details.');
         $pdo=Database::pdo();$pdo->beginTransaction();
         try{
+            (new QuotaService())->assertCanCreate($context,'staff');
             $membershipId=null;
             if($userId>0){
                 $membership=Database::one("SELECT tm.id,tm.branch_scope_mode FROM tenant_memberships tm JOIN users u ON u.id=tm.user_id WHERE tm.tenant_id=? AND tm.user_id=? AND tm.status='active' AND u.status='active' FOR UPDATE",[$context->tenantId,$userId]);
