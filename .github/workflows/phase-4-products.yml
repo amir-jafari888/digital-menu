@@ -95,6 +95,10 @@ jobs:
           test "$(query "SELECT COUNT(*) FROM event_venue_packages")" -eq 0
           test "$(query "SELECT COUNT(*) FROM photography_packages")" -eq 0
           test "$(query "SELECT COUNT(*) FROM hotel_room_profiles")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='clinic_appointments' AND column_name='service_id'")" -eq 1
+          test "$(query "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='veterinary_appointments' AND column_name='service_id'")" -eq 1
+          test "$(query "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='event_bookings' AND column_name='package_id'")" -eq 1
+          test "$(query "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='photography_projects' AND column_name='package_id'")" -eq 1
           test "$(query "SELECT COUNT(*) FROM inventory_items")" -eq 0
           test "$(query "SELECT COUNT(*) FROM inventory_warehouses")" -eq 0
           test "$(query "SELECT COUNT(*) FROM inventory_reservations")" -eq 0
