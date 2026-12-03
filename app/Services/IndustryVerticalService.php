@@ -239,6 +239,9 @@ final class IndustryVerticalService
                     if ((int)($linked['booking_id'] ?? 0) < 1) throw new \DomainException('Create and link a shared Resource booking before confirming this record.');
                 }
             }
+            if($definition['industry']==='hotel'&&$nextStatus==='checked_in'){
+                (new BookingVerticalService())->assertRoomReadyForCheckIn($context,$recordId);
+            }
             $bookingTarget=null;
             if($nextStatus==='canceled')$bookingTarget='canceled';
             elseif($nextStatus==='no_show')$bookingTarget='no_show';
@@ -294,6 +297,9 @@ final class IndustryVerticalService
                 'UPDATE '.$definition['table'].' SET status=? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',
                 [$nextStatus,$recordId,$context->tenantId,$context->productId,$context->branchId]
             );
+            if($definition['industry']==='hotel'&&$nextStatus==='checked_out'){
+                (new BookingVerticalService())->markRoomDirtyAfterCheckout($context,$recordId);
+            }
             Database::run(
                 'INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',
                 [$context->tenantId,$context->userId,'industry.workflow.transition',$definition['table'],$recordId,json_encode(['product_id'=>$context->productId,'branch_id'=>$context->branchId,'from'=>$current,'to'=>$nextStatus],JSON_THROW_ON_ERROR)]
