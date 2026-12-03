@@ -111,7 +111,7 @@ final class IndustryVerticalService
             if(!$plan||(string)$plan['status']!=='active')throw new \DomainException('An active gym membership plan in the current scope is required.');
             $planPayload=json_decode((string)$plan['payload_json'],true,512,JSON_THROW_ON_ERROR);
             $expectedEnd=(new \DateTimeImmutable((string)$values['starts_at']))->modify('+'.(int)$planPayload['duration_days'].' days')->format('Y-m-d');
-            if((string)$values['plan_name']!==(string)$plan['title']||(string)$values['ends_at']!==$expectedEnd||(int)($values['session_limit']??0)!==(int)($planPayload['session_limit']??0))throw new \\InvalidArgumentException('Membership name, dates and session allowance must match the selected plan.');
+            if((string)$values['plan_name']!==(string)$plan['title']||(string)$values['ends_at']!==$expectedEnd||(int)($values['session_limit']??0)!==(int)($planPayload['session_limit']??0))throw new \InvalidArgumentException('Membership name, dates and session allowance must match the selected plan.');
         }
         $columns = array_keys($values);
         $placeholders = implode(',', array_fill(0, count($columns), '?'));
