@@ -66,7 +66,7 @@ final class PlanService
         if(!in_array($status,['development','testing','published','disabled'],true)) {
             throw new \InvalidArgumentException('Invalid plan status.');
         }
-        $plan=Database::one('SELECT p.product_id,pr.status AS product_status,i.status AS industry_status FROM plans p JOIN saas_products pr ON pr.id=p.product_id JOIN industries i ON i.id=pr.industry_id WHERE p.id=?',[$planId]);
+        $plan=Database::one('SELECT p.product_id,pr.status AS product_status,i.slug AS industry_slug,i.status AS industry_status FROM plans p JOIN saas_products pr ON pr.id=p.product_id JOIN industries i ON i.id=pr.industry_id WHERE p.id=?',[$planId]);
         if(!$plan) {
             throw new \DomainException('Plan not found.');
         }
@@ -74,6 +74,7 @@ final class PlanService
             if($plan['product_status']!=='published'||$plan['industry_status']!=='published') {
                 throw new \DomainException('Product and industry must be explicitly published before the plan.');
             }
+            if($plan['industry_slug']!=='other') {
             $composition=(new RegistryService())->validateProductComposition((int)$plan['product_id']);
             if(!$composition['valid']) {
                 throw new \DomainException('Product composition is invalid: '.implode('; ',$composition['errors']));
