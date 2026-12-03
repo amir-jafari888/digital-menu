@@ -203,6 +203,8 @@
 
 - [x] گل‌فروشی: Material Plan صریح و مختص سفارش اضافه شد؛ مقادیر هر ماده توسط اپراتور در واحد پایه Inventory ثبت می‌شوند و در شروع `preparing` به‌صورت اتمیک مصرف می‌شوند.
 - [x] خشکشویی: Material Plan صریح با مبنای `per_item` اضافه شد؛ مقدار مصرف هر قلم لباس باید در Recipe تعیین شود و در شروع `washing` در تعداد اقلام پذیرفته‌شده ضرب می‌شود.
+- [x] خشکشویی: هر قلم پذیرفته‌شده شناسه برچسب یکتا، نوع، رنگ و وضعیت اولیه دارد؛ مراحل sorting/washing/drying/ironing، کنترل کیفیت، rework و delivered به‌ازای هر قلم قابل ردیابی است.
+- [x] انتقال وضعیت سفارش خشکشویی به مرحله بعد، تعداد برچسب‌ها و وضعیت تمام اقلام را کنترل می‌کند؛ قلم damaged/lost تا تعیین policy تحویل جزئی، مانع تکمیل سفارش می‌شود.
 - [x] نبود Recipe، کمبود موجودی آزاد یا غیرفعال‌شدن ماده، transition را رد می‌کند و هیچ مصرف یا تغییر وضعیت نیمه‌کاره باقی نمی‌ماند.
 - [x] مصرف برای هر رکورد یکتا است؛ retry و transition تکراری باعث کسر دوباره موجودی نمی‌شود. Recipe پس از مصرف immutable است.
 - [x] API مشاهده/ثبت Material Plan برای Florist و Laundry اضافه شد.
@@ -210,7 +212,7 @@
 - [x] فروش/مرجوعی Inventory-backed برای Apparel و Pet Shop اضافه شد: سفارش draft → تأیید همراه با رزرو موجودی → تحویل با مصرف رزرو → لغو با آزادسازی رزرو → مرجوعی جزئی/کامل با برگشت موجودی.
 - [x] رزرو و مصرف سفارش در برابر Retry idempotent است؛ کمبود موجودی در مرحله تأیید رد می‌شود، سفارش چندانباره باید به سفارش‌های جدا تقسیم شود و هیچ Payment/Tax/Settlement حدس زده نمی‌شود.
 - [x] تست‌های Integration فروش Apparel/Pet Shop: ایجاد idempotent، رزرو موجودی هنگام تأیید، مصرف رزرو هنگام تحویل، آزادسازی هنگام لغو، مرجوعی جزئی/کامل، رد مرجوعی بیش از مقدار فروخته‌شده و Rollback کمبود موجودی.
-- [x] Migrationهای افزایشی `023_industry_material_consumption.sql` و `024_industry_commerce_orders.sql` و Schema canonical به‌روزرسانی شدند.
+- [x] Migrationهای افزایشی `023_industry_material_consumption.sql` و `024_industry_commerce_orders.sql`، `025_laundry_item_workflow.sql` و Schema canonical به‌روزرسانی شدند.
 - [x] تست‌های Integration برای مصرف per-order گل‌فروشی، مصرف per-item خشکشویی، shortage rollback، عدم مصرف تکراری و audit اضافه شدند.
 
 **مرز این تغییر:** این پیاده‌سازی مقدار مصرف را حدس نمی‌زند؛ مقدار هر ماده باید به‌صورت صریح در Material Plan همان سفارش ثبت شود. هنوز چرخه کامل سفارش/اصلاح/لغو، کنترل کیفیت و تحویل هر دو محصول و پذیرش End-to-End همه هفت محصول تکمیل و تأیید نشده است. قواعد مالی و اتصال سفارش‌های legacy به Product نیز بدون تصمیم مالک تغییر نمی‌کنند.
@@ -224,6 +226,9 @@
 - `GET /tenant/products/{productId}/commerce/orders/{orderId}`
 - `POST /tenant/products/{productId}/commerce/orders/{orderId}/transition`
 - `POST /tenant/products/{productId}/commerce/orders/{orderId}/returns`
+- `GET /tenant/products/{productId}/industry-workflow/laundry/{recordId}/items`
+- `POST /tenant/products/{productId}/industry-workflow/laundry/{recordId}/items`
+- `POST /tenant/products/{productId}/industry-workflow/laundry/{recordId}/items/{itemId}/transition`
 
 ## مرحله 4.4 — تکمیل محصولات رزرو، نوبت و ظرفیت
 
