@@ -58,6 +58,16 @@ try {
         ]);
         exit(0);
     }
+    if($action==='wash-bay-assignment') {
+        $queueId=(int)($argv[9]??0);$staffId=(int)($argv[10]??0);
+        $startsAt=(string)($argv[11]??'');$endsAt=(string)($argv[12]??'');
+        (new Phase45DomainService())->create($context,'car-wash','wash-bay-assignment',[
+            'code'=>strtoupper($workerKey),'reference'=>'RACE-'.$workerKey,
+            'queue_record_id'=>$queueId,'bay_record_id'=>(int)$targetId,'staff_profile_id'=>$staffId,
+            'starts_at'=>$startsAt,'ends_at'=>$endsAt,
+        ]);
+        exit(0);
+    }
     if($action==='gym-enrollment') {
         $membershipId=(int)($argv[9]??0);
         (new Phase45DomainService())->create($context,'gym','gym-class-enrollment',[
