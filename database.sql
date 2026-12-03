@@ -3763,7 +3763,6 @@ SET @menuchi_ddl = IF((SELECT COUNT(*) FROM information_schema.table_constraints
 PREPARE menuchi_stmt FROM @menuchi_ddl; EXECUTE menuchi_stmt; DEALLOCATE PREPARE menuchi_stmt;
 
 ALTER TABLE gym_memberships ADD KEY idx_gym_membership_plan(tenant_id,product_id,branch_id,plan_record_id);
-ALTER TABLE gym_memberships ADD CONSTRAINT fk_gym_membership_plan FOREIGN KEY(plan_record_id) REFERENCES industry_domain_records(id) ON DELETE RESTRICT;
 -- Phase 4.5 typed sub-workflows (canonical schema replay).
 CREATE TABLE IF NOT EXISTS industry_domain_records (
  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -3792,3 +3791,4 @@ CREATE TABLE IF NOT EXISTS industry_domain_records (
  CONSTRAINT fk_industry_domain_creator FOREIGN KEY(created_by) REFERENCES users(id) ON DELETE SET NULL,
  CONSTRAINT chk_industry_domain_capacity CHECK(capacity IS NULL OR reserved_count<=capacity)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+ALTER TABLE gym_memberships ADD CONSTRAINT fk_gym_membership_plan FOREIGN KEY(plan_record_id) REFERENCES industry_domain_records(id) ON DELETE RESTRICT;
