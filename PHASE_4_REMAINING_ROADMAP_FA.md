@@ -209,6 +209,7 @@
 - [x] API جزئیات و ویرایش محدود برای رکوردهای Apparel، Pet Shop، Bakery، Florist و Laundry اضافه شد؛ وضعیت Workflow قابل mass-assignment نیست، stock projection فقط از Ledger می‌آید و SKU پس از اتصال به Inventory قابل تغییر نیست.
 - [x] فروش/مرجوعی Inventory-backed برای Apparel و Pet Shop اضافه شد: سفارش draft → تأیید همراه با رزرو موجودی → تحویل با مصرف رزرو → لغو با آزادسازی رزرو → مرجوعی جزئی/کامل با برگشت موجودی.
 - [x] رزرو و مصرف سفارش در برابر Retry idempotent است؛ کمبود موجودی در مرحله تأیید رد می‌شود، سفارش چندانباره باید به سفارش‌های جدا تقسیم شود و هیچ Payment/Tax/Settlement حدس زده نمی‌شود.
+- [x] تست‌های Integration فروش Apparel/Pet Shop: ایجاد idempotent، رزرو موجودی هنگام تأیید، مصرف رزرو هنگام تحویل، آزادسازی هنگام لغو، مرجوعی جزئی/کامل، رد مرجوعی بیش از مقدار فروخته‌شده و Rollback کمبود موجودی.
 - [x] Migrationهای افزایشی `023_industry_material_consumption.sql` و `024_industry_commerce_orders.sql` و Schema canonical به‌روزرسانی شدند.
 - [x] تست‌های Integration برای مصرف per-order گل‌فروشی، مصرف per-item خشکشویی، shortage rollback، عدم مصرف تکراری و audit اضافه شدند.
 
