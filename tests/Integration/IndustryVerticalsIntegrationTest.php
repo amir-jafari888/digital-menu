@@ -221,9 +221,9 @@ verticalAssert((int)$secondEnrollment['id']>0,'Canceling an enrollment must rele
 
 $realEstateContext=$contexts['real-estate'];
 $lead=$domainEngine->create($realEstateContext,'real-estate','property-lead',['code'=>'LEAD-01','name'=>'Buyer Lead','phone'=>'09120000000','intent'=>'buy','budget_min'=>100000,'budget_max'=>500000,'source'=>'website']);
-$viewing=$domainEngine->create($realEstateContext,'real-estate','property-viewing',['code'=>'VIEW-01','scheduled_at'=>'2027-01-16 11:00:00','lead_record_id'=>$lead['id'],'staff_profile_id'=>$realEstateStaff]);
+$viewing=$domainEngine->create($realEstateContext,'real-estate','property-viewing',['code'=>'VIEW-01','scheduled_at'=>'2027-01-16 11:00:00','ends_at'=>'2027-01-16 12:00:00','lead_record_id'=>$lead['id'],'staff_profile_id'=>$realEstateStaff]);
 verticalAssert((int)$viewing['payload']['lead_record_id']===(int)$lead['id'],'Property viewing must bind to a real scoped lead.');
-verticalExpect(DomainException::class,static function()use($domainEngine,$realEstateContext):void{$domainEngine->create($realEstateContext,'real-estate','property-viewing',['code'=>'VIEW-BAD','scheduled_at'=>'2027-01-16 11:00:00','lead_record_id'=>999999,'staff_profile_id'=>1]);},'Property viewing must reject a lead outside the current scope.');
+verticalExpect(DomainException::class,static function()use($domainEngine,$realEstateContext):void{$domainEngine->create($realEstateContext,'real-estate','property-viewing',['code'=>'VIEW-BAD','scheduled_at'=>'2027-01-16 11:00:00','ends_at'=>'2027-01-16 12:00:00','lead_record_id'=>999999,'staff_profile_id'=>1]);},'Property viewing must reject a lead outside the current scope.');
 
 $repairContext=$contexts['auto-repair'];
 $vehicle=$domainEngine->create($repairContext,'auto-repair','vehicle',['code'=>'VEHICLE-01','plate'=>'IR-12-A-345','make'=>'Test','model'=>'Model','model_year'=>2022]);
@@ -240,7 +240,7 @@ verticalAssert(($domainEngine->detail($repairContext,'auto-repair','vehicle',(in
 $washContext=$contexts['car-wash'];
 $washService=$domainEngine->create($washContext,'car-wash','wash-service',['code'=>'WASH-SVC-01','name'=>'Exterior wash','duration_minutes'=>25,'price_minor'=>120000,'currency'=>'IRR']);
 $bay=$domainEngine->create($washContext,'car-wash','wash-bay',['code'=>'WASH-BAY-01','name'=>'Bay 1','resource_id'=>$washBayResource]);
-$bayAssignment=$domainEngine->create($washContext,'car-wash','wash-bay-assignment',['code'=>'WASH-ASSIGN-01','reference'=>'QUEUE-01','queue_record_id'=>$recordIds['car-wash'],'bay_record_id'=>$bay['id'],'staff_profile_id'=>$washStaff]);
+$bayAssignment=$domainEngine->create($washContext,'car-wash','wash-bay-assignment',['code'=>'WASH-ASSIGN-01','reference'=>'QUEUE-01','queue_record_id'=>$recordIds['car-wash'],'bay_record_id'=>$bay['id'],'staff_profile_id'=>$washStaff,'starts_at'=>'2027-01-15 14:00:00','ends_at'=>'2027-01-15 14:30:00']);
 verticalAssert((int)$washService['id']>0&&(int)$bayAssignment['id']>0,'Car wash catalog and bay dispatch records must be created.');
 $domainEngine->transition($washContext,'car-wash','wash-bay-assignment',(int)$bayAssignment['id'],'washing');
 $domainEngine->transition($washContext,'car-wash','wash-bay-assignment',(int)$bayAssignment['id'],'quality_check');
@@ -259,7 +259,7 @@ verticalAssert(($domainEngine->detail($cleaningContext,'cleaning','checklist-run
 
 $serviceCompanyContext=$contexts['service-company'];
 $catalog=$domainEngine->create($serviceCompanyContext,'service-company','service-catalog',['code'=>'SERVICE-CAT-01','name'=>'On-site inspection','duration_minutes'=>60,'price_minor'=>300000,'currency'=>'IRR']);
-$mission=$domainEngine->create($serviceCompanyContext,'service-company','service-mission',['code'=>'MISSION-01','reference'=>'MISSION-001','scheduled_at'=>'2027-01-17 09:00:00','sla_due_at'=>'2027-01-17 12:00:00','team_staff_ids'=>[$serviceCompanyStaff],'service_catalog_id'=>$catalog['id'],'parent_record_id'=>$recordIds['service-company']]);
+$mission=$domainEngine->create($serviceCompanyContext,'service-company','service-mission',['code'=>'MISSION-01','reference'=>'MISSION-001','scheduled_at'=>'2027-01-17 09:00:00','ends_at'=>'2027-01-17 10:00:00','sla_due_at'=>'2027-01-17 12:00:00','team_staff_ids'=>[$serviceCompanyStaff],'service_catalog_id'=>$catalog['id'],'parent_record_id'=>$recordIds['service-company']]);
 verticalAssert((int)$mission['parent_record_id']===(int)$recordIds['service-company'],'Service mission must bind to a scoped service work order.');
 $domainEngine->transition($serviceCompanyContext,'service-company','service-mission',(int)$mission['id'],'scheduled');
 $domainEngine->transition($serviceCompanyContext,'service-company','service-mission',(int)$mission['id'],'assigned');
