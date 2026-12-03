@@ -10,7 +10,7 @@ final class Order extends Model
 {
     protected string $table = 'orders';
     protected array $fillable = [
-        'tenant_id', 'menu_id', 'table_id', 'customer_id', 'code', 'type',
+        'tenant_id', 'saas_product_id', 'idempotency_key', 'request_hash', 'menu_id', 'table_id', 'customer_id', 'code', 'type',
         'status', 'subtotal', 'discount', 'total', 'points_earned', 'note',
         'placed_at', 'completed_at',
     ];
@@ -53,6 +53,26 @@ final class Order extends Model
         );
     }
 
+    /** @return array<int,array<string,mixed>> */
+    public function forTenantProduct(int $tenantId,int $productId,array $filters=[],int $limit=50,int $offset=0): array
+    {
+        [$where,$params]=$this->filterSql($tenantId,$filters,$productId);
+        $limit=max(1,min(200,$limit));$offset=max(0,$offset);
+        return Database::all(
+            'SELECT o.*,c.name AS customer_name,c.phone AS customer_phone,t.label AS table_label,
+                    (SELECT COUNT(*) FROM order_items i WHERE i.order_id=o.id) AS items_count
+             FROM orders o LEFT JOIN customers c ON c.id=o.customer_id LEFT JOIN dining_tables t ON t.id=o.table_id
+             WHERE '.$where.' ORDER BY o.placed_at DESC,o.id DESC LIMIT '.$limit.' OFFSET '.$offset,
+            $params
+        );
+    }
+
+    public function countForTenantProduct(int $tenantId,int $productId,array $filters=[]): int
+    {
+        [$where,$params]=$this->filterSql($tenantId,$filters,$productId);
+        return (int)Database::scalar('SELECT COUNT(*) FROM orders o LEFT JOIN customers c ON c.id=o.customer_id WHERE '.$where,$params);
+    }
+
     public function countForTenant(int $tenantId, array $filters = []): int
     {
         [$where, $params] = $this->filterSql($tenantId, $filters);
@@ -75,6 +95,18 @@ final class Order extends Model
         );
     }
 
+    /** @return array<string,mixed>|null */
+    public function findForTenantProduct(int $orderId,int $tenantId,int $productId): ?array
+    {
+        return Database::one(
+            'SELECT o.*,c.name AS customer_name,c.phone AS customer_phone,t.label AS table_label,m.name AS menu_name
+             FROM orders o LEFT JOIN customers c ON c.id=o.customer_id LEFT JOIN dining_tables t ON t.id=o.table_id
+             LEFT JOIN menus m ON m.id=o.menu_id
+             WHERE o.id=? AND o.tenant_id=? AND o.saas_product_id=? LIMIT 1',
+            [$orderId,$tenantId,$productId]
+        );
+    }
+
     /** @return array<int, array<string, mixed>> */
     public function items(int $orderId, int $tenantId): array
     {
@@ -85,6 +117,25 @@ final class Order extends Model
              ORDER BY i.id ASC',
             [$orderId, $tenantId]
         );
+    }
+
+    /** @return array<int,array<string,mixed>> */
+    public function itemsForProduct(int $orderId,int $tenantId,int $productId): array
+    {
+        return Database::all(
+            'SELECT i.* FROM order_items i JOIN orders o ON o.id=i.order_id
+             WHERE i.order_id=? AND o.tenant_id=? AND o.saas_product_id=? ORDER BY i.id ASC',
+            [$orderId,$tenantId,$productId]
+        );
+    }
+
+    /** @return array<string,int> */
+    public function statusCountsForProduct(int $tenantId,int $productId): array
+    {
+        $rows=Database::all('SELECT status,COUNT(*) AS total FROM orders WHERE tenant_id=? AND saas_product_id=? GROUP BY status',[$tenantId,$productId]);
+        $counts=array_fill_keys(self::STATUSES,0);
+        foreach($rows as $row)$counts[(string)$row['status']]=(int)$row['total'];
+        return $counts;
     }
 
     /** @return array<string, int> */
@@ -174,10 +225,14 @@ final class Order extends Model
      * @param array{status?:string, search?:string, from?:string, to?:string} $filters
      * @return array{0:string, 1:array<int,mixed>}
      */
-    private function filterSql(int $tenantId, array $filters): array
+    private function filterSql(int $tenantId, array $filters, ?int $productId = null): array
     {
         $where  = 'o.tenant_id = ?';
         $params = [$tenantId];
+        if ($productId !== null) {
+            $where .= ' AND o.saas_product_id = ?';
+            $params[] = $productId;
+        }
 
         if (!empty($filters['status']) && in_array($filters['status'], self::STATUSES, true)) {
             $where .= ' AND o.status = ?';

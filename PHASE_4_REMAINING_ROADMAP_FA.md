@@ -185,51 +185,44 @@
 
 ## مرحله 4.3 — تکمیل محصولات فروش، سفارش و تولید
 
-**محصولات:** رستوران، کافه، پوشاک، پت‌شاپ، قنادی، گل‌فروشی، خشکشویی.
+**محدوده ثابت:** رستوران، کافه، پوشاک، پت‌شاپ، قنادی، گل‌فروشی و خشکشویی. این هشت مرحله، کل محدوده اجرایی هستند و قابلیت جدیدی به آن اضافه نمی‌شود.
 
-- [ ] رستوران/کافه: چرخه کامل میز/سفارش/آیتم/اصلاح/لغو، kitchen ticket، آماده‌سازی، تحویل و تسویه را تکمیل کن.
-- [ ] رستوران/کافه: recipe، مواد اولیه، مصرف موجودی، ضایعات و برگشت را به Inventory متصل کن.
-- [ ] پوشاک: variant واقعی سایز/رنگ/SKU، موجودی هر variant، قیمت‌گذاری، سفارش و مرجوعی.
-- [ ] پت‌شاپ: کاتالوگ و variant کالا، موجودی، سفارش، مرجوعی و تاریخ‌های حساس کالا در صورت نیاز.
-- [ ] قنادی: سفارش سفارشی، مشخصات محصول، زمان تحویل، برنامه تولید، مواد اولیه و ضایعات.
-- [ ] گل‌فروشی: سفارش ترکیبی/سفارشی، مواد مصرفی، آماده‌سازی، تحویل و مدیریت موجودی فاسدشدنی در صورت نیاز.
-- [ ] خشکشویی: پذیرش اقلام، برچسب/شناسه، مراحل پردازش، کنترل کیفیت، تحویل و محاسبه هزینه.
-- [ ] تمام محصولات: تخفیف، مالیات، فاکتور و پرداخت را فقط از مسیر Financial Engine انجام بده.
-- [ ] تست چرخه کامل هر محصول و اثر آن روی موجودی/مالی/اعلان را اضافه کن.
+### وضعیت اجرای هشت مرحله
 
-**معیار خروج:** هر محصول یک سناریوی end-to-end واقعی از ثبت درخواست تا تحویل/تسویه دارد؛ اثرات موجودی و مالی قابل تطبیق‌اند.
+- [x] **مرحله ۱ — Commerce Core و مالکیت Product:** هر Menu به SaaS Product متصل است؛ Order مالک SaaS Product خودش را نگه می‌دارد و `order_items.product_id` فقط شناسه کالای کاتالوگ است. ثبت‌نام Tenant صنعت را صریح ثبت می‌کند و منوی اولیه زیر Product همان صنعت ساخته می‌شود. انتساب Legacy فقط صریح و کنترل‌شده است. اعتبارسنجی اقلام، سبد ناقص، تعدادهای غیرمجاز، idempotency key و request hash، رد payload متفاوت با کلید یکسان، قفل ظرفیت میز و تست چهار درخواست هم‌زمان با یک کلید (یک سفارش و سه replay) پیاده شد.
+- [x] **مرحله ۲ — Restaurant / Cafe:** چرخه سفارش، اصلاح اقلام در وضعیت مجاز، قفل اصلاح بعد از تأیید یا ورود به صف آشپزخانه، Kitchen Ticket، آماده‌سازی، آماده‌شدن، تحویل و لغو به‌صورت تراکنشی پیاده و تست شد. Recipe به Inventory وصل است؛ مصرف مواد در شروع آماده‌سازی اتمیک، retry-safe و دارای rollback در کمبود موجودی است. پس از ایجاد Ticket، تغییر مستقیم وضعیت Order مسدود و فقط از مسیر Ticket مجاز است؛ ایجاد Ticket و تغییر وضعیت روی قفل ردیف Order سریال می‌شوند. منو، سفارش، میز و Ticket در محدوده Tenant/Product/Branch کنترل می‌شوند.
+- [x] **مرحله ۳ — Apparel / Pet Shop:** کاتالوگ Variant/SKU، اتصال موجودی به Inventory Ledger، جلوگیری از ویرایش مستقیم موجودی، snapshot قیمت، draft، رزرو در تأیید، مصرف رزرو در fulfillment، آزادسازی در لغو، مرجوعی جزئی/کامل و رد oversell یا مرجوعی بیش از مقدار تحویل‌شده پیاده و تست شد.
+- [x] **مرحله ۴ — Bakery:** سفارش سفارشی و زمان تحویل، Recipe صریح، Production Batch، مصرف اتمیک مواد، ثبت خروجی تولید و immutable شدن Recipe/مقادیر بعد از شروع تولید پیاده و تست شد. سیاست طبقه‌بندی ضایعات یا لغو پس از مصرف، در Owner Gate باقی است.
+- [x] **مرحله ۵ — Florist:** سفارش سفارشی، Material Plan مختص هر سفارش، مقادیر صریح در واحد پایه، مصرف اتمیک و یکتا هنگام شروع آماده‌سازی، rollback در shortage، audit و تحویل پیاده و تست شد. هیچ مقدار مصرف یا عمر مفید کالای فاسدشدنی حدس زده نمی‌شود.
+- [x] **مرحله ۶ — Laundry:** پذیرش هر قلم، Label یکتا، نوع/رنگ، مراحل sorting/washing/drying/ironing، کنترل کیفیت، rework، Material Plan با مبنای per-item، مصرف یک‌باره و تحویل قلم‌به‌قلم پیاده و تست شد. سیاست damaged/lost و partial delivery همچنان نیازمند تصمیم مالک است.
+- [x] **مرحله ۷ — اتصال Shared Engines:** اتصال و تست‌های محدوده‌ای Inventory، Production، Customer/CRM، Staff، Resource/Booking، Notification Outbox، Workflow/Event Outbox، Reporting، Authorization و Tenant/Product/Branch Isolation انجام شد. موتور موازی برای این قابلیت‌ها ساخته نشد.
+- [x] **مرحله ۸ — پذیرش فنی:** تست‌های Integration عمودی، تست‌های منفی، rollback، idempotency، ledger reconciliation، migration replay و canonical schema در ماتریس PHP 8.1، MySQL 8.0 و MariaDB 10.11 اجرا شدند. Migrationهای 026 و 027 به ترتیب مالکیت Product و idempotency سفارش را اضافه می‌کنند؛ داده Legacy بدون mapping دست‌کاری نمی‌شود.
 
-### اجرای فنی مرحله 4.3 — ثبت تغییرات 2026-12-03
+### تغییرات فنی شاخص
 
-- [x] گل‌فروشی: Material Plan صریح و مختص سفارش اضافه شد؛ مقادیر هر ماده توسط اپراتور در واحد پایه Inventory ثبت می‌شوند و در شروع `preparing` به‌صورت اتمیک مصرف می‌شوند.
-- [x] خشکشویی: Material Plan صریح با مبنای `per_item` اضافه شد؛ مقدار مصرف هر قلم لباس باید در Recipe تعیین شود و در شروع `washing` در تعداد اقلام پذیرفته‌شده ضرب می‌شود.
-- [x] خشکشویی: هر قلم پذیرفته‌شده شناسه برچسب یکتا، نوع، رنگ و وضعیت اولیه دارد؛ مراحل sorting/washing/drying/ironing، کنترل کیفیت، rework و delivered به‌ازای هر قلم قابل ردیابی است.
-- [x] انتقال وضعیت سفارش خشکشویی به مرحله بعد، تعداد برچسب‌ها و وضعیت تمام اقلام را کنترل می‌کند؛ قلم damaged/lost تا تعیین policy تحویل جزئی، مانع تکمیل سفارش می‌شود.
-- [x] نبود Recipe، کمبود موجودی آزاد یا غیرفعال‌شدن ماده، transition را رد می‌کند و هیچ مصرف یا تغییر وضعیت نیمه‌کاره باقی نمی‌ماند.
-- [x] مصرف برای هر رکورد یکتا است؛ retry و transition تکراری باعث کسر دوباره موجودی نمی‌شود. Recipe پس از مصرف immutable است.
-- [x] API مشاهده/ثبت Material Plan برای Florist و Laundry اضافه شد.
-- [x] API جزئیات و ویرایش محدود برای رکوردهای Apparel، Pet Shop، Bakery، Florist و Laundry اضافه شد؛ وضعیت Workflow قابل mass-assignment نیست، stock projection فقط از Ledger می‌آید و SKU پس از اتصال به Inventory قابل تغییر نیست.
-- [x] فروش/مرجوعی Inventory-backed برای Apparel و Pet Shop اضافه شد: سفارش draft → تأیید همراه با رزرو موجودی → تحویل با مصرف رزرو → لغو با آزادسازی رزرو → مرجوعی جزئی/کامل با برگشت موجودی.
-- [x] رزرو و مصرف سفارش در برابر Retry idempotent است؛ کمبود موجودی در مرحله تأیید رد می‌شود، سفارش چندانباره باید به سفارش‌های جدا تقسیم شود و هیچ Payment/Tax/Settlement حدس زده نمی‌شود.
-- [x] تست‌های Integration فروش Apparel/Pet Shop: ایجاد idempotent، رزرو موجودی هنگام تأیید، مصرف رزرو هنگام تحویل، آزادسازی هنگام لغو، مرجوعی جزئی/کامل، رد مرجوعی بیش از مقدار فروخته‌شده و Rollback کمبود موجودی.
-- [x] Migrationهای افزایشی `023_industry_material_consumption.sql` و `024_industry_commerce_orders.sql`، `025_laundry_item_workflow.sql` و Schema canonical به‌روزرسانی شدند.
-- [x] تست‌های Integration برای مصرف per-order گل‌فروشی، مصرف per-item خشکشویی، shortage rollback، عدم مصرف تکراری و audit اضافه شدند.
-- [x] تست‌های Integration برای ثبت برچسب هر قلم خشکشویی، یکتایی label، ترتیب پردازش، جلوگیری از جلو رفتن سفارش قبل از تکمیل اقلام، Quality Rework و تحویل قلم‌به‌قلم اضافه شدند.
+- Migration `026_product_owned_menus_orders.sql`: مالکیت صریح Menu و Order با حفظ NULL برای داده‌های Legacy.
+- Migration `027_order_idempotency.sql`: کلید یکتای idempotency در محدوده Tenant/Product و request hash برای جلوگیری از ثبت تکراری یا replay با payload متفاوت.
+- ثبت‌نام Tenant، منوی اولیه Product-owned می‌سازد؛ ساخت منوی بدون مالک Product از مسیر مدل حذف شده است.
+- رابط عمومی منو، کلید idempotency را در برابر retry نگه می‌دارد و در صورت تغییر سبد/مشخصات سفارش، کلید جدید می‌سازد.
+- Workflowهای CI، تعداد migrationها را با فایل‌های واقعی مخزن تطبیق می‌دهند؛ پاک‌سازی تست replay نیز ایندکس و ستون‌های وابسته را قبل از حذف Product FK برمی‌دارد.
 
-**مرز این تغییر:** این پیاده‌سازی مقدار مصرف را حدس نمی‌زند؛ مقدار هر ماده باید به‌صورت صریح در Material Plan همان سفارش ثبت شود. هنوز چرخه کامل سفارش/اصلاح/لغو، کنترل کیفیت و تحویل هر دو محصول و پذیرش End-to-End همه هفت محصول تکمیل و تأیید نشده است. قواعد مالی و اتصال سفارش‌های legacy به Product نیز بدون تصمیم مالک تغییر نمی‌کنند.
+### Owner / Environment Gates — مواردی که عمداً حدس زده نمی‌شوند
 
-**APIها:**
-- `GET /tenant/products/{productId}/industry-workflow/{industry}/{recordId}/materials`
-- `POST /tenant/products/{productId}/industry-workflow/{industry}/{recordId}/materials`
-- `GET /tenant/products/{productId}/industry-workflow/{recordId}`
-- `PUT /tenant/products/{productId}/industry-workflow/{recordId}`
-- `POST /tenant/products/{productId}/commerce/orders`
-- `GET /tenant/products/{productId}/commerce/orders/{orderId}`
-- `POST /tenant/products/{productId}/commerce/orders/{orderId}/transition`
-- `POST /tenant/products/{productId}/commerce/orders/{orderId}/returns`
-- `GET /tenant/products/{productId}/industry-workflow/laundry/{recordId}/items`
-- `POST /tenant/products/{productId}/industry-workflow/laundry/{recordId}/items`
-- `POST /tenant/products/{productId}/industry-workflow/laundry/{recordId}/items/{itemId}/transition`
+- [ ] **قرارداد مالی:** currency، tax، rounding، discount، invoice، payment، refund، settlement و commission. تا تأیید قرارداد و اتصال Financial Engine، ثبت سفارش و snapshot قیمت به‌معنی تسویه مالی نیست.
+- [ ] **Legacy mapping:** نگاشت معتبر Menu/Order تاریخی به SaaS Product. هیچ mapping خودکاری انجام نمی‌شود.
+- [ ] **Laundry policy:** مسئولیت damaged/lost، تحویل جزئی، هزینه rework و نحوه بستن سفارش دارای قلم مفقود یا آسیب‌دیده.
+- [ ] **Waste policy:** طبقه‌بندی ضایعات و تعیین تکلیف مواد مصرف‌شده یا خروجی تولید در سفارش لغوشده، در مواردی که اثر عملیاتی/مالی دارد.
+- [ ] **Production notifications:** اعتبارسنجی ارسال واقعی با credentialهای Provider و receiptهای محیط عملیاتی؛ تست فعلی Outbox و adapter داخلی را پوشش می‌دهد.
+- [ ] **Booking/time policy:** timezone/DST و قواعد prepayment، cancellation fee یا جریمه فقط پس از تأیید سیاست کسب‌وکار قابل تکمیل‌اند.
+- [ ] **Legacy inventory backfill:** برای داده‌های قدیمی، unit map معتبر و تأیید اپراتور لازم است.
+
+### وضعیت پذیرش مرحله
+
+**پیاده‌سازی فنی هشت مرحله در محدوده قابل انجام بدون تصمیم مالک تکمیل شده است.** این عبارت به‌معنی تأیید عملیاتی/مالی نهایی نیست. تا بسته‌شدن Owner/Environment Gates، وضعیت مرحله 4.3 برابر **Ready for Owner Acceptance** است، نه Complete. Scope Freeze پابرجاست: نقص داخل همین محدوده اصلاح می‌شود؛ قابلیت تازه به مرحله اضافه نمی‌شود.
+
+**Pull Requests:**
+- پیاده‌سازی مرحله 4.3: https://github.com/amir-jafari888/digital-menu/pull/6
+- اصلاح مستقل CI برای شمارش پویا migrationها: https://github.com/amir-jafari888/digital-menu/pull/7
 
 ## مرحله 4.4 — تکمیل محصولات رزرو، نوبت و ظرفیت
 

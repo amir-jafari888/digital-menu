@@ -44,6 +44,39 @@
 
     var cart = loadCart();
     var submitting = false;
+    var idempotencyStorageKey = storageKey + ':pending-order';
+
+    function loadPendingOrderKey() {
+        try { return window.localStorage.getItem(idempotencyStorageKey) || null; } catch (e) { return null; }
+    }
+
+    function savePendingOrderKey(key) {
+        try {
+            if (key) window.localStorage.setItem(idempotencyStorageKey, key);
+            else window.localStorage.removeItem(idempotencyStorageKey);
+        } catch (e) { /* The current page still retains the key in memory. */ }
+    }
+
+    function createOrderKey() {
+        if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+            return window.crypto.randomUUID();
+        }
+        if (window.crypto && typeof window.crypto.getRandomValues === 'function') {
+            var bytes = new Uint8Array(16);
+            window.crypto.getRandomValues(bytes);
+            return Array.prototype.map.call(bytes, function (value) {
+                return value.toString(16).padStart(2, '0');
+            }).join('');
+        }
+        return 'order-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
+    }
+
+    var pendingIdempotencyKey = loadPendingOrderKey();
+
+    function resetPendingOrderKey() {
+        pendingIdempotencyKey = null;
+        savePendingOrderKey(null);
+    }
 
     function money(value) {
         var n = Math.max(0, Math.round(Number(value) || 0));
@@ -167,6 +200,7 @@
             return;
         }
 
+        resetPendingOrderKey();
         if (cart[id]) {
             cart[id].qty = Math.min(cart[id].qty + 1, MAX_QTY);
         } else {
@@ -188,6 +222,7 @@
         if (!cart[id]) {
             return;
         }
+        resetPendingOrderKey();
         cart[id].qty += delta;
         if (cart[id].qty <= 0) {
             delete cart[id];
@@ -201,6 +236,7 @@
 
     function removeItem(id) {
         if (cart[id]) {
+            resetPendingOrderKey();
             delete cart[id];
             saveCart();
             renderCart();
@@ -290,7 +326,13 @@
             cartSubmit.textContent = 'در حال ثبت…';
         }
 
+        if (!pendingIdempotencyKey) {
+            pendingIdempotencyKey = createOrderKey();
+            savePendingOrderKey(pendingIdempotencyKey);
+        }
+
         var payload = {
+            idempotency_key: pendingIdempotencyKey,
             tenant: tenant,
             menu_token: menuToken,
             table_token: tableToken,
@@ -330,6 +372,7 @@
             }
 
             cart = {};
+            resetPendingOrderKey();
             saveCart();
             updateBadge();
             renderCart();
@@ -373,6 +416,13 @@
     if (cartSubmit) {
         cartSubmit.addEventListener('click', submitOrder);
     }
+
+    [cartNote, cartPhone, cartName].forEach(function (field) {
+        if (field) field.addEventListener('input', resetPendingOrderKey);
+    });
+    document.querySelectorAll('input[name="order-type"]').forEach(function (field) {
+        field.addEventListener('change', resetPendingOrderKey);
+    });
 
     /* Keep the note/text fields alive while the dialog is open. */
     document.querySelectorAll('.menu-tab').forEach(function (tab) {

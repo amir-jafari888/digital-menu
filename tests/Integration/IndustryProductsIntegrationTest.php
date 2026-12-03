@@ -5,6 +5,8 @@ require dirname(__DIR__,2).'/app/bootstrap.php';
 
 use App\Core\Database;
 use App\Core\TenantContext;
+use App\Models\Tenant;
+use App\Models\Menu;
 use App\Services\BranchService;
 use App\Services\EducationService;
 use App\Services\HospitalityService;
@@ -27,6 +29,8 @@ use App\Services\RestaurantService;
 use App\Services\SalonService;
 use App\Services\SubscriptionService;
 use App\Services\TenantService;
+use App\Services\MenuProductService;
+use App\Services\OrderService;
 
 function phase4Assert(bool $condition,string $message):void
 {
@@ -38,7 +42,7 @@ function phase4Expect(string $exception,callable $callback,string $message):void
     throw new RuntimeException($message);
 }
 
-function phase4ConcurrentRace(string $action,TenantContext $context,int $targetId,?string $startsAt=null,?string $endsAt=null): array
+function phase4ConcurrentRace(string $action,TenantContext $context,int $targetId,?string $startsAt=null,?string $endsAt=null,?int $secondaryId=null): array
 {
     if(!function_exists('proc_open'))throw new RuntimeException('proc_open is required for independent-connection concurrency tests.');
     Database::pdo()->exec("CREATE TABLE IF NOT EXISTS test_inventory_concurrency_barriers (barrier_id VARCHAR(64) NOT NULL PRIMARY KEY,released TINYINT(1) NOT NULL DEFAULT 0) ENGINE=InnoDB");
@@ -51,6 +55,11 @@ function phase4ConcurrentRace(string $action,TenantContext $context,int $targetI
         $command=[PHP_BINARY,__DIR__.'/InventoryConcurrencyWorker.php',$action,(string)$context->tenantId,(string)$context->productId,(string)$context->userId,(string)$context->branchId,(string)$targetId,$barrier,$key];
         if($action==='booking') {
             $command[]=(string)$startsAt;$command[]=(string)$endsAt;$command[]='RACE-'.strtoupper(substr($barrier,0,12)).'-'.$i;
+        }
+        if($action==='order') {
+            if($secondaryId===null||$secondaryId<1)throw new InvalidArgumentException('Order concurrency requires a catalog product ID.');
+            $command[]=(string)$secondaryId;
+            $command[]='order-idempotency-'.$barrier;
         }
         $pipes=[];
         $process=proc_open($command,[0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']],$pipes,__DIR__);
@@ -76,7 +85,8 @@ function phase4ConcurrentRace(string $action,TenantContext $context,int $targetI
     Database::run('DELETE FROM test_inventory_concurrency_barriers WHERE barrier_id=?',[$barrier]);
     if($started!==4)throw new RuntimeException('All four independent concurrency workers did not reach the synchronized start barrier.');
     $exits=array_column($results,'exit');sort($exits);
-    if($exits!==[0,10,10,10])throw new RuntimeException('Expected exactly one successful operation and three conflicts across four independent workers: '.json_encode($results));
+    $expectedExits=$action==='order'?[0,0,0,0]:[0,10,10,10];
+    if($exits!==$expectedExits)throw new RuntimeException('Unexpected independent-worker concurrency outcome: '.json_encode($results));
     return $results;
 }
 
@@ -84,6 +94,20 @@ $ownerId=(int)Database::scalar("SELECT id FROM users WHERE email='owner@monochi.
 phase4Assert($ownerId>0,'Canonical owner fixture is missing.');
 
 $registry=new RegistryService();
+// New tenant creation must resolve an industry and create product-owned menus.
+$probeSlug='phase43-probe-'.bin2hex(random_bytes(5));
+$probeTenantId=(new Tenant())->create([
+    'name'=>'Phase 4.3 registration probe','slug'=>$probeSlug,'category'=>'restaurant','status'=>'active'
+]);
+$probeIndustryId=(int)Database::scalar('SELECT industry_id FROM tenants WHERE id=?',[$probeTenantId]);
+phase4Assert($probeIndustryId===(int)Database::scalar("SELECT id FROM industries WHERE slug='restaurant'"),'New tenants must receive an explicit industry registry reference.');
+$probeProductId=(int)Database::scalar("SELECT id FROM saas_products WHERE industry_id=? AND status<>'disabled' ORDER BY sort_order,id LIMIT 1",[$probeIndustryId]);
+phase4Assert($probeProductId>0,'A registered industry must expose a non-disabled SaaS Product.');
+$probeMenuId=(new Menu())->createForTenantProduct($probeTenantId,$probeProductId,'Registration ownership probe');
+phase4Assert((int)Database::scalar('SELECT saas_product_id FROM menus WHERE id=? AND tenant_id=?',[$probeMenuId,$probeTenantId])===$probeProductId,'New tenant menus must be owned by their SaaS Product.');
+Database::run('DELETE FROM menus WHERE id=? AND tenant_id=?',[$probeMenuId,$probeTenantId]);
+(new Tenant())->delete($probeTenantId);
+
 $industryIds=[];
 foreach(['restaurant','cafe','salon','education'] as $slug){
     $id=(int)Database::scalar('SELECT id FROM industries WHERE slug=?',[$slug]);
@@ -698,7 +722,9 @@ $restaurant->setTableActive($branchContext,$branchTableId,false);
 $branchTables=$restaurant->tables($branchContext);
 phase4Assert(count($branchTables)===1&&(int)$branchTables[0]['is_active']===0,'Inactive dining tables must remain visible to managers with their state.');
 
-$catalogProductId=Database::insert('INSERT INTO products(tenant_id,name,price,is_available) VALUES(?,?,?,1)',[$tenantIds['restaurant'],'Espresso CI Product',90000]);
+$restaurantMenuId=(new MenuProductService())->create($contexts['restaurant'],'Restaurant kitchen menu');
+$restaurantMenuCategoryId=Database::insert('INSERT INTO categories(tenant_id,menu_id,name,is_active) VALUES(?,?,?,1)',[$tenantIds['restaurant'],$restaurantMenuId,'Hot drinks']);
+$catalogProductId=Database::insert('INSERT INTO products(tenant_id,category_id,name,price,is_available) VALUES(?,?,?,?,1)',[$tenantIds['restaurant'],$restaurantMenuCategoryId,'Espresso CI Product',90000]);
 $recipeItemId=$inventory->createItem($contexts['restaurant'],['sku'=>'ESPRESSO-BEAN-CI','name'=>'Espresso beans CI','unit'=>'g','unit_cost'=>'0.50']);
 $inventory->moveStock($contexts['restaurant'],$recipeItemId,'purchase','1000','0.50','Recipe test opening stock',null,null,'recipe-stock-0001');
 $recipeService=new InventoryRecipeService();
@@ -710,32 +736,54 @@ phase4Expect(DomainException::class,static function()use($recipeService,$otherCo
 phase4Expect(DomainException::class,static function()use($recipeService,$branchContext,$catalogProductId,$recipeItemId):void{
     $recipeService->saveRecipe($branchContext,$catalogProductId,['code'=>'CROSS-BRANCH','name'=>'Invalid branch recipe','lines'=>[['inventory_item_id'=>$recipeItemId,'quantity_per_unit'=>'1.000']]]);
 },'Recipe mappings must reject ingredients outside the current branch.');
-$orderId=Database::insert(
-    "INSERT INTO orders(tenant_id,code,type,status,subtotal,total,note,placed_at)
-     VALUES(?,'P4-KITCHEN-001','dine_in','pending',250000,250000,'CI order',NOW())",
-    [$tenantIds['restaurant']]
-);
+$placedKitchenOrder=OrderService::place($tenantIds['restaurant'],['items'=>[['id'=>$catalogProductId,'qty'=>2]]],$restaurantMenuId);
+phase4Assert(($placedKitchenOrder['ok']??false)===true,'Restaurant menu order must be created through the public order service.');
+$orderId=(int)$placedKitchenOrder['order']['id'];
 Database::run('INSERT INTO order_items(order_id,product_id,name,unit_price,quantity,total) VALUES(?,?,?,?,?,?)',[$orderId,$catalogProductId,'Espresso CI Product',90000,2,180000]);
 $hospitality=new HospitalityService();
 $ticketId=$hospitality->createTicket($contexts['restaurant'],$orderId);
+$directKitchenOrderUpdate=OrderService::updateStatus($orderId,$tenantIds['restaurant'],'confirmed',$ownerId,$productIds['restaurant'],0);
+phase4Assert(($directKitchenOrderUpdate['ok']??true)===false,'Direct order status changes must be blocked after a Kitchen Ticket exists.');
+$queuedEdit=OrderService::updateItems($orderId,$tenantIds['restaurant'],$productIds['restaurant'],0,[['id'=>$catalogProductId,'qty'=>1]],$ownerId);
+phase4Assert(($queuedEdit['ok']??true)===false,'Order items must be frozen after a kitchen ticket is created.');
+$foreignProductOrderId=Database::insert(
+    "INSERT INTO orders(tenant_id,saas_product_id,code,type,status,subtotal,total,note,placed_at)
+     VALUES(?,?,'P4-KITCHEN-FOREIGN','takeaway','pending',1000,1000,'Cross-product isolation test',NOW())",
+    [$tenantIds['restaurant'],$productIds['cafe']]
+);
+phase4Expect(DomainException::class,static function()use($hospitality,$contexts,$foreignProductOrderId):void{
+    $hospitality->createTicket($contexts['restaurant'],$foreignProductOrderId);
+},'Kitchen tickets must reject orders owned by another SaaS product.');
+phase4Assert((int)Database::scalar('SELECT COUNT(*) FROM hospitality_kitchen_tickets WHERE tenant_id=? AND product_id=? AND order_id=?',[$tenantIds['restaurant'],$productIds['restaurant'],$foreignProductOrderId])===0,'Cross-product order must not create a kitchen ticket.');
 phase4Assert($ticketId===$hospitality->createTicket($contexts['restaurant'],$orderId),'Kitchen ticket creation must be idempotent per order.');
 phase4Assert(count($hospitality->queue($contexts['restaurant']))===1,'Kitchen queue must return the created ticket.');
 $hospitality->transition($contexts['restaurant'],$ticketId,'preparing');
+phase4Assert((string)Database::scalar('SELECT status FROM orders WHERE id=? AND tenant_id=? AND saas_product_id=? AND branch_id=0',[$orderId,$tenantIds['restaurant'],$productIds['restaurant']])==='preparing','Starting kitchen preparation must advance the linked order.');
 $hospitality->transition($contexts['restaurant'],$ticketId,'preparing');
 $recipeBalance=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$recipeItemId,$tenantIds['restaurant'],$productIds['restaurant'],0]);
 $recipeConsumptionCount=(int)Database::scalar('SELECT COUNT(*) FROM inventory_recipe_consumptions WHERE tenant_id=? AND product_id=? AND branch_id=0 AND kitchen_ticket_id=?',[$tenantIds['restaurant'],$productIds['restaurant'],$ticketId]);
 phase4Assert(abs($recipeBalance-964.0)<0.001&&$recipeConsumptionCount===1,'Starting kitchen preparation must consume recipe ingredients exactly once.');
 phase4Assert($inventory->reconcileItem($contexts['restaurant'],$recipeItemId)['balanced']===true,'Recipe consumption must remain balanced against the inventory movement ledger.');
 $hospitality->transition($contexts['restaurant'],$ticketId,'ready');
+phase4Assert((string)Database::scalar('SELECT status FROM orders WHERE id=? AND tenant_id=? AND saas_product_id=? AND branch_id=0',[$orderId,$tenantIds['restaurant'],$productIds['restaurant']])==='ready','Kitchen readiness must advance the linked order.');
 $hospitality->transition($contexts['restaurant'],$ticketId,'served');
+phase4Assert((string)Database::scalar('SELECT status FROM orders WHERE id=? AND tenant_id=? AND saas_product_id=? AND branch_id=0',[$orderId,$tenantIds['restaurant'],$productIds['restaurant']])==='completed','Serving a kitchen ticket must complete its product-owned order.');
+$cancelPlaced=OrderService::place($tenantIds['restaurant'],['items'=>[['id'=>$catalogProductId,'qty'=>1]]],$restaurantMenuId);
+phase4Assert(($cancelPlaced['ok']??false)===true,'Cancellation fixture order must be created.');
+$cancelOrderId=(int)$cancelPlaced['order']['id'];
+$cancelTicketId=$hospitality->createTicket($contexts['restaurant'],$cancelOrderId,'main',0);
+$hospitality->transition($contexts['restaurant'],$cancelTicketId,'canceled');
+phase4Assert((string)Database::scalar('SELECT status FROM orders WHERE id=? AND tenant_id=? AND saas_product_id=? AND branch_id=0',[$cancelOrderId,$tenantIds['restaurant'],$productIds['restaurant']])==='canceled','Canceling a kitchen ticket must cancel the linked order atomically.');
 phase4Assert(count($hospitality->events($contexts['restaurant'],$ticketId))===3,'Kitchen transitions must be audited.');
 phase4Expect(DomainException::class,static function()use($hospitality,$contexts,$ticketId):void{
     $hospitality->transition($contexts['restaurant'],$ticketId,'preparing');
 },'Kitchen ticket state machine must reject backwards transitions.');
 
-$insufficientCatalogId=Database::insert('INSERT INTO products(tenant_id,name,price,is_available) VALUES(?,?,?,1)',[$tenantIds['restaurant'],'Insufficient stock CI product',50000]);
+$insufficientCatalogId=Database::insert('INSERT INTO products(tenant_id,category_id,name,price,is_available) VALUES(?,?,?,?,1)',[$tenantIds['restaurant'],$restaurantMenuCategoryId,'Insufficient stock CI product',50000]);
 $recipeService->saveRecipe($contexts['restaurant'],$insufficientCatalogId,['code'=>'INSUFFICIENT-CI','name'=>'Insufficient stock recipe','lines'=>[['inventory_item_id'=>$recipeItemId,'quantity_per_unit'=>'1000.000']]]);
-$insufficientOrderId=Database::insert("INSERT INTO orders(tenant_id,code,type,status,subtotal,total,note,placed_at) VALUES(?,'P4-KITCHEN-INSUFFICIENT','takeaway','pending',50000,50000,'Insufficient stock test',NOW())",[$tenantIds['restaurant']]);
+$insufficientPlaced=OrderService::place($tenantIds['restaurant'],['items'=>[['id'=>$insufficientCatalogId,'qty'=>1]]],$restaurantMenuId);
+phase4Assert(($insufficientPlaced['ok']??true)===true,'Insufficient-stock order must still be accepted before kitchen preparation.');
+$insufficientOrderId=(int)$insufficientPlaced['order']['id'];
 Database::run('INSERT INTO order_items(order_id,product_id,name,unit_price,quantity,total) VALUES(?,?,?,?,?,?)',[$insufficientOrderId,$insufficientCatalogId,'Insufficient stock CI product',50000,1,50000]);
 $insufficientTicketId=$hospitality->createTicket($contexts['restaurant'],$insufficientOrderId,'main',2);
 $beforeFailedConsume=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$recipeItemId]);
@@ -750,11 +798,12 @@ $hospitality->transition($contexts['restaurant'],$insufficientTicketId,'preparin
 phase4Assert((int)Database::scalar('SELECT COUNT(*) FROM inventory_recipe_consumptions WHERE kitchen_ticket_id=?',[$insufficientTicketId])===1,'A retried kitchen preparation must post one recipe consumption.');
 phase4Assert($inventory->reconcileItem($contexts['restaurant'],$recipeItemId)['balanced']===true,'Recipe shortage rollback and retry must preserve ledger reconciliation.');
 
-$cafeOrderId=Database::insert(
-    "INSERT INTO orders(tenant_id,code,type,status,subtotal,total,note,placed_at)
-     VALUES(?,'P4-KITCHEN-CAFE-001','takeaway','pending',180000,180000,'CI cafe order',NOW())",
-    [$tenantIds['cafe']]
-);
+$cafeMenuId=(new MenuProductService())->create($contexts['cafe'],'Cafe kitchen menu');
+$cafeCategoryId=Database::insert('INSERT INTO categories(tenant_id,menu_id,name,is_active) VALUES(?,?,?,1)',[$tenantIds['cafe'],$cafeMenuId,'Coffee']);
+$cafeCatalogProductId=Database::insert('INSERT INTO products(tenant_id,category_id,name,price,is_available) VALUES(?,?,?,?,1)',[$tenantIds['cafe'],$cafeCategoryId,'Cafe latte CI',180000]);
+$cafePlacedOrder=OrderService::place($tenantIds['cafe'],['items'=>[['id'=>$cafeCatalogProductId,'qty'=>1]]],$cafeMenuId);
+phase4Assert(($cafePlacedOrder['ok']??false)===true,'Cafe menu order must be created through the shared order service.');
+$cafeOrderId=(int)$cafePlacedOrder['order']['id'];
 $cafeTicketId=$hospitality->createTicket($contexts['cafe'],$cafeOrderId,'coffee-bar',1);
 phase4Assert(count($hospitality->queue($contexts['cafe']))===1,'Cafe products must use the shared hospitality kitchen workflow.');
 $hospitality->transition($contexts['cafe'],$cafeTicketId,'preparing');
@@ -883,6 +932,68 @@ phase4Expect(DomainException::class,static function()use($crmEngine,$otherContex
 },'Customer interaction timeline must not cross tenant scope.');
 $crmEngine->removeTag($contexts['restaurant'],$crmCustomerId,$vipTagId);
 phase4Assert(count($crmEngine->customerTags($contexts['restaurant'],$crmCustomerId))===0,'Customer tag removal must affect only the scoped assignment.');
+
+// Product-owned menu/order isolation. Legacy ownership is never inferred.
+$menuService=new MenuProductService();
+$menuId=$menuService->create($contexts['restaurant'],'Restaurant primary menu');
+$catId=Database::insert('INSERT INTO categories(tenant_id,menu_id,name,is_active) VALUES(?,?,?,1)',[$tenantIds['restaurant'],$menuId,'Hot drinks']);
+$itemId=Database::insert('INSERT INTO products(tenant_id,category_id,name,price,is_available) VALUES(?,?,?,?,1)',[$tenantIds['restaurant'],$catId,'Menu-owned espresso',250]);
+$placed=OrderService::place($tenantIds['restaurant'],['items'=>[['id'=>$itemId,'qty'=>1]]],$menuId);
+phase4Assert(($placed['ok']??false)===true,'Product-owned menu must accept its own items.');
+$retryInput=['items'=>[['id'=>$itemId,'qty'=>1]],'idempotency_key'=>'order-retry-0001'];
+$retryFirst=OrderService::place($tenantIds['restaurant'],$retryInput,$menuId);
+$retrySecond=OrderService::place($tenantIds['restaurant'],$retryInput,$menuId);
+phase4Assert(($retryFirst['ok']??false)===true&&($retryFirst['idempotent_replay']??true)===false&&($retrySecond['idempotent_replay']??false)===true&&(int)$retryFirst['order']['id']===(int)$retrySecond['order']['id'],'Public order retries with the same product-scoped idempotency key must return the original order.');
+$orderRaceResults=phase4ConcurrentRace('order',$contexts['restaurant'],$menuId,null,null,$itemId);
+$orderRacePayloads=array_map(static fn(array $result):array=>json_decode((string)$result['stdout'],true)??[],$orderRaceResults);
+$orderRaceIds=array_values(array_unique(array_map(static fn(array $result):int=>(int)($result['order_id']??0),$orderRacePayloads)));
+phase4Assert(count($orderRaceIds)===1&&$orderRaceIds[0]>0&&count(array_filter($orderRacePayloads,static fn(array $result):bool=>(bool)($result['idempotent_replay']??false)))===3,'Four concurrent identical public order requests must converge on one order with three safe replays.');
+phase4Assert((int)Database::scalar('SELECT COUNT(*) FROM order_items WHERE order_id=?',[$orderRaceIds[0]])===1,'Concurrent idempotent order retries must not duplicate order lines.');
+$changedRetryInput=$retryInput;$changedRetryInput['items']=[['id'=>$itemId,'qty'=>2]];
+$changedRetry=OrderService::place($tenantIds['restaurant'],$changedRetryInput,$menuId);
+phase4Assert(($changedRetry['ok']??true)===false,'An idempotency key must reject a changed order payload.');
+$partialCart=OrderService::place($tenantIds['restaurant'],['items'=>[['id'=>$itemId,'qty'=>1],['id'=>0,'qty'=>1]]],$menuId);
+phase4Assert(($partialCart['ok']??true)===false,'Malformed cart lines must reject the whole order instead of being silently skipped.');
+$duplicateOverLimit=OrderService::place($tenantIds['restaurant'],['items'=>[['id'=>$itemId,'qty'=>60],['id'=>$itemId,'qty'=>40]]],$menuId);
+phase4Assert(($duplicateOverLimit['ok']??true)===false,'Duplicate lines must not bypass per-item quantity limits.');
+$stored=Database::one('SELECT saas_product_id,menu_id FROM orders WHERE id=?',[(int)$placed['order']['id']]);
+phase4Assert((int)$stored['saas_product_id']===$productIds['restaurant']&&(int)$stored['menu_id']===$menuId,'New order must inherit SaaS product ownership from its menu.');
+$editItem=Database::insert('INSERT INTO products(tenant_id,category_id,name,price,is_available) VALUES(?,?,?,?,1)',[$tenantIds['restaurant'],$catId,'Menu-owned tea',400]);
+$edited=OrderService::updateItems((int)$placed['order']['id'],$tenantIds['restaurant'],$productIds['restaurant'],0,[['id'=>$itemId,'qty'=>2],['id'=>$editItem,'qty'=>1]],$ownerId);
+phase4Assert(($edited['ok']??false)===true&&($edited['idempotent_replay']??true)===false&&(int)$edited['order']['total']===900,'Pending product-owned orders must support atomic item correction using database prices.');
+$editedReplay=OrderService::updateItems((int)$placed['order']['id'],$tenantIds['restaurant'],$productIds['restaurant'],0,[['id'=>$itemId,'qty'=>2],['id'=>$editItem,'qty'=>1]],$ownerId);
+phase4Assert(($editedReplay['ok']??false)===true&&($editedReplay['idempotent_replay']??false)===true&&(int)$editedReplay['order']['total']===900,'Replaying the same order correction must not rewrite price snapshots or duplicate audit events.');
+$correctionAudit=json_decode((string)Database::scalar("SELECT payload_json FROM audit_events WHERE tenant_id=? AND event_key='order.items.corrected' AND subject_id=? ORDER BY id DESC LIMIT 1",[$tenantIds['restaurant'],(int)$placed['order']['id']]),true);
+phase4Assert(is_array($correctionAudit)&&count($correctionAudit['before']??[])===1&&count($correctionAudit['after']??[])===2,'Order correction audit must preserve before/after item snapshots.');
+$editedLines=Database::all('SELECT product_id,quantity FROM order_items WHERE order_id=? ORDER BY product_id',[(int)$placed['order']['id']]);
+phase4Assert(count($editedLines)===2,'Order correction must replace the item set atomically.');
+$otherMenu=$menuService->create($contexts['restaurant'],'Restaurant second menu');
+$otherCat=Database::insert('INSERT INTO categories(tenant_id,menu_id,name,is_active) VALUES(?,?,?,1)',[$tenantIds['restaurant'],$otherMenu,'Desserts']);
+$otherItem=Database::insert('INSERT INTO products(tenant_id,category_id,name,price,is_available) VALUES(?,?,?,?,1)',[$tenantIds['restaurant'],$otherCat,'Menu-owned cake',300]);
+$badEdit=OrderService::updateItems((int)$placed['order']['id'],$tenantIds['restaurant'],$productIds['restaurant'],0,[['id'=>$itemId,'qty'=>1],['id'=>$otherItem,'qty'=>1]],$ownerId);
+phase4Assert(($badEdit['ok']??true)===false,'Order correction must reject items from another menu.');
+$confirmedEdit=OrderService::updateStatus((int)$placed['order']['id'],$tenantIds['restaurant'],'confirmed',$ownerId,$productIds['restaurant'],0);
+phase4Assert(($confirmedEdit['ok']??false)===true,'Product-scoped order status transition must succeed.');
+$lateEdit=OrderService::updateItems((int)$placed['order']['id'],$tenantIds['restaurant'],$productIds['restaurant'],0,[['id'=>$itemId,'qty'=>1]],$ownerId);
+phase4Assert(($lateEdit['ok']??true)===false,'Order items must become immutable after confirmation.');
+$cross=OrderService::place($tenantIds['restaurant'],['items'=>[['id'=>$otherItem,'qty'=>1]]],$menuId);
+phase4Assert(($cross['ok']??true)===false,'Product-owned menu must reject another menu items.');
+$menuModel=new \App\Models\Menu();
+$adminMenuId=$menuModel->createForTenantProduct($tenantIds['restaurant'],$productIds['restaurant'],'Admin product menu');
+phase4Assert($menuModel->findForTenantProduct($adminMenuId,$tenantIds['restaurant'],$productIds['restaurant'])!==null,'Admin-created menus must retain explicit SaaS product ownership.');
+$ownedMenus=$menuModel->forTenantProduct($tenantIds['restaurant'],$productIds['restaurant']);
+phase4Assert(count($ownedMenus)>=3,'Product menu listing must include only menus owned by the selected product.');
+$publicMenu=$menuModel->publishedByQr((string)Database::scalar('SELECT qr_token FROM menus WHERE id=?',[$menuId]));
+phase4Assert($publicMenu!==null&&(int)$publicMenu['saas_product_id']===$productIds['restaurant'],'Public QR lookup must resolve an explicitly product-owned menu.');
+$legacyQr=bin2hex(random_bytes(16));
+$legacy=Database::insert('INSERT INTO menus(tenant_id,name,is_default,is_published,qr_token) VALUES(?,?,0,1,?)',[$tenantIds['restaurant'],'Legacy unassigned menu',$legacyQr]);
+phase4Assert($menuModel->publishedByQr($legacyQr)===null,'Unassigned legacy menus must not remain publicly orderable.');
+$legacyOrder=OrderService::place($tenantIds['restaurant'],['items'=>[['id'=>$itemId,'qty'=>1]]],$legacy);
+phase4Assert(($legacyOrder['ok']??true)===false,'New orders must not be created against unassigned legacy menus.');
+
+$menuService->assignExisting($contexts['restaurant'],$legacy);
+phase4Assert((int)Database::scalar('SELECT saas_product_id FROM menus WHERE id=?',[$legacy])===$productIds['restaurant'],'Explicit legacy assignment must persist selected product.');
+phase4Expect(DomainException::class,static function()use($menuService,$contexts,$legacy):void{$menuService->assignExisting($contexts['cafe'],$legacy);},'Menu ownership cannot move across SaaS products.');
 
 Database::pdo()->exec('DROP TABLE IF EXISTS test_inventory_concurrency_workers');
 Database::pdo()->exec('DROP TABLE IF EXISTS test_inventory_concurrency_barriers');

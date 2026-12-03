@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\Controllers\Admin;
 
 use App\Core\Auth;
+use App\Core\Database;
 use App\Core\Request;
 use App\Core\Response;
 use App\Core\Session;
@@ -45,6 +46,23 @@ abstract class BaseAdminController
         }
 
         return $id;
+    }
+
+    protected static function productId(): int
+    {
+        $tenant=self::tenant();
+        $industryId=(int)($tenant['industry_id']??0);
+        $productId=(int)Database::scalar(
+            'SELECT p.id FROM saas_products p JOIN industries i ON i.id=p.industry_id
+             WHERE p.industry_id=? AND p.status<>\'disabled\' AND i.status<>\'disabled\'
+             ORDER BY p.id ASC LIMIT 1',
+            [$industryId]
+        );
+        if($productId<1){
+            Session::flash('error','برای این کسب‌وکار محصول SaaS فعال و قابل مدیریت پیدا نشد.');
+            Response::redirect(admin_url('dashboard'));
+        }
+        return $productId;
     }
 
     /** @return array<string, mixed> */

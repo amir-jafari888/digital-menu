@@ -19,6 +19,7 @@ final class SalesController extends BaseAdminController
     public static function orders(): void
     {
         $tenantId = (int) self::tenantId();
+        $productId = self::productId();
 
         $filters = [
             'status' => Request::query('status'),
@@ -28,10 +29,10 @@ final class SalesController extends BaseAdminController
         ];
 
         $orders = new Order();
-        $total  = $orders->countForTenant($tenantId, $filters);
+        $total  = $orders->countForTenantProduct($tenantId, $productId, $filters);
         $pager  = self::pagination($total);
-        $rows   = $orders->forTenant($tenantId, $filters, $pager['perPage'], $pager['offset']);
-        $counts = $orders->statusCounts($tenantId);
+        $rows   = $orders->forTenantProduct($tenantId, $productId, $filters, $pager['perPage'], $pager['offset']);
+        $counts = $orders->statusCountsForProduct($tenantId, $productId);
 
         $tabs = '<div class="seg-tabs">';
         $tabs .= '<a class="' . ($filters['status'] === '' ? 'is-active' : '') . '" href="' . e(admin_url('orders')) . '">همه</a>';
@@ -54,15 +55,16 @@ final class SalesController extends BaseAdminController
     public static function orderShow(array $params): void
     {
         $tenantId = (int) self::tenantId();
+        $productId = self::productId();
         $orders   = new Order();
-        $order    = $orders->findForTenant((int) $params['id'], $tenantId);
+        $order    = $orders->findForTenantProduct((int) $params['id'], $tenantId, $productId);
 
         if ($order === null) {
             self::flashError('سفارش پیدا نشد.');
             self::back(admin_url('orders'));
         }
 
-        $items = $orders->items((int) $order['id'], $tenantId);
+        $items = $orders->itemsForProduct((int) $order['id'], $tenantId, $productId);
 
         self::render('orders/show', [
             'order' => $order,
@@ -76,9 +78,10 @@ final class SalesController extends BaseAdminController
         Auth::requireAbility('orders.update');
 
         $tenantId = (int) self::tenantId();
+        $productId = self::productId();
         $status   = Request::string('status');
 
-        $result = OrderService::updateStatus((int) $params['id'], $tenantId, $status, Auth::id());
+        $result = OrderService::updateStatus((int) $params['id'], $tenantId, $status, Auth::id(), $productId);
 
         if (!$result['ok']) {
             self::flashError((string) ($result['error'] ?? 'تغییر وضعیت انجام نشد.'));
@@ -122,6 +125,7 @@ final class SalesController extends BaseAdminController
     public static function customerShow(array $params): void
     {
         $tenantId = (int) self::tenantId();
+        $productId = self::productId();
         $customer = (new Customer())->findForTenant((int) $params['id'], $tenantId);
 
         if ($customer === null) {
@@ -131,9 +135,9 @@ final class SalesController extends BaseAdminController
 
         $orders = Database::all(
             'SELECT id, code, status, total, placed_at FROM orders
-             WHERE tenant_id = ? AND customer_id = ?
+             WHERE tenant_id = ? AND saas_product_id = ? AND customer_id = ?
              ORDER BY id DESC LIMIT 20',
-            [$tenantId, (int) $customer['id']]
+            [$tenantId, $productId, (int) $customer['id']]
         );
 
         $redemptions = Database::all(

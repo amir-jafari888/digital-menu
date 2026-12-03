@@ -146,8 +146,16 @@ if (Request::isPost()) {
                 'email_verified_at'    => date('Y-m-d H:i:s'),
             ]);
 
-            // Every business starts with one published menu so the QR link works.
-            (new Menu())->createForTenant($tenantId, 'منوی اصلی', true);
+            // The initial menu must belong to the tenant's registered SaaS Product.
+            $saasProductId = (int) Database::scalar(
+                'SELECT p.id FROM saas_products p JOIN tenants t ON t.industry_id=p.industry_id
+                 WHERE t.id=? AND p.status<>\'disabled\' ORDER BY p.sort_order ASC,p.id ASC LIMIT 1',
+                [$tenantId]
+            );
+            if ($saasProductId < 1) {
+                throw new \RuntimeException('No active SaaS Product is registered for this tenant industry.');
+            }
+            (new Menu())->createForTenantProduct($tenantId, $saasProductId, 'منوی اصلی');
 
             if ($planId > 0) {
                 Database::run(
