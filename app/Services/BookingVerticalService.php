@@ -190,6 +190,33 @@ final class BookingVerticalService
         }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
     }
 
+    public function transitionDeparture(TenantContext $context,int $departureId,string $nextStatus,string $reason=''): void
+    {
+        $this->authorize($context,'industry.travel-agency.manage');
+        $allowed=['scheduled'=>['closed','departed','canceled'],'closed'=>['scheduled','departed','canceled'],'departed'=>['completed'],'completed'=>[],'canceled'=>[]];
+        $pdo=Database::pdo();$pdo->beginTransaction();
+        try{
+            $departure=Database::one('SELECT id,status FROM travel_departures WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? FOR UPDATE',[$departureId,$context->tenantId,$context->productId,$context->branchId]);
+            if(!$departure)throw new \DomainException('Departure not found in current scope.');
+            $current=(string)$departure['status'];
+            if($current===$nextStatus){$pdo->commit();return;}
+            if(!in_array($nextStatus,$allowed[$current]??[],true))throw new \DomainException('Invalid departure lifecycle transition.');
+            $active=Database::all("SELECT id,booking_id,status FROM travel_bookings WHERE departure_id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status IN ('confirmed','paid') ORDER BY id FOR UPDATE",[$departureId,$context->tenantId,$context->productId,$context->branchId]);
+            if($nextStatus==='canceled'&&$active!==[])throw new \DomainException('Cancel or resolve every confirmed/paid passenger booking before canceling the departure.');
+            if($nextStatus==='completed'){
+                foreach($active as $passengerBooking){
+                    if($passengerBooking['status']==='paid')throw new \DomainException('Paid passenger bookings require the approved Financial Engine settlement policy before departure completion.');
+                    (new ResourceBookingService())->transitionBooking($context,(int)$passengerBooking['booking_id'],'completed','Departure completed: '.$reason);
+                    Database::run("UPDATE travel_bookings SET status='completed' WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?",[(int)$passengerBooking['id'],$context->tenantId,$context->productId,$context->branchId]);
+                }
+            }
+            Database::run('UPDATE travel_departures SET status=? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$nextStatus,$departureId,$context->tenantId,$context->productId,$context->branchId]);
+            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'travel.departure.transition','travel_departure',$departureId,json_encode(['from'=>$current,'to'=>$nextStatus,'reason'=>mb_substr(trim($reason),0,255)],JSON_THROW_ON_ERROR)]);
+            (new WorkflowReportingService())->recordTransition($context,'travel_departure',$departureId,'status.changed',$current,$nextStatus,$reason);
+            $pdo->commit();
+        }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+    }
+
     public function cancelDepartureBooking(TenantContext $context,int $bookingId,string $reason=''): void
     {
         $this->authorize($context,'industry.travel-agency.manage');
