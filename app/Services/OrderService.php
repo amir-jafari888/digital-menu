@@ -192,6 +192,26 @@ final class OrderService
         $pdo->beginTransaction();
 
         try {
+            if ($idempotencyKey !== '') {
+                $existingInTransaction=Database::one(
+                    'SELECT id,request_hash FROM orders WHERE tenant_id=? AND saas_product_id=? AND idempotency_key=? FOR UPDATE',
+                    [$tenantId,$menuProductId,$idempotencyKey]
+                );
+                if($existingInTransaction!==null) {
+                    if(!hash_equals((string)($existingInTransaction['request_hash']??''),(string)$requestHash)) {
+                        $pdo->rollBack();
+                        return ['ok'=>false,'error'=>'این کلید تکرارپذیری قبلاً با محتوای متفاوت استفاده شده است.'];
+                    }
+                    $existingOrder=(new Order())->findForTenantProduct((int)$existingInTransaction['id'],$tenantId,$menuProductId);
+                    if($existingOrder===null) {
+                        $pdo->rollBack();
+                        return ['ok'=>false,'error'=>'سفارش قبلی در محدوده محصول پیدا نشد.'];
+                    }
+                    $pdo->commit();
+                    return ['ok'=>true,'idempotent_replay'=>true,'order'=>$existingOrder];
+                }
+            }
+            (new QuotaService())->assertPublicOrderCanBePlaced($tenantId,$menuProductId);
             if ($tableId !== null) {
                 $lockedTable = Database::one(
                     'SELECT id FROM dining_tables WHERE id=? AND tenant_id=? AND is_active=1 FOR UPDATE',

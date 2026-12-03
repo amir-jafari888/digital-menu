@@ -58,6 +58,7 @@ use App\Services\EducationService;
 use App\Services\IndustryVerticalService;
 use App\Services\Phase45DomainService;
 use App\Services\BookingVerticalService;
+use App\Services\ProductAccessService;
 
 Security::headers(true);
 Session::start();
@@ -78,7 +79,9 @@ function current_tenant_product_context(int $productId, int $branchId = 0): \App
     $tenantId = Auth::tenantId();
     if ($tenantId === null) Response::error('ابتدا یک کسب‌وکار را انتخاب کن.', 409);
     try {
-        return \App\Core\TenantContext::resolve(Auth::id(), $tenantId, $branchId, $productId);
+        $context = \App\Core\TenantContext::resolve(Auth::id(), $tenantId, $branchId, $productId);
+        (new ProductAccessService())->assertOperational($context);
+        return $context;
     } catch (DomainException $e) {
         Response::error($e->getMessage(), 403);
     }

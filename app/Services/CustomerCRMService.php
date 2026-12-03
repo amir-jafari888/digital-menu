@@ -13,7 +13,7 @@ final class CustomerCRMService
         $this->authorize($context,'customers.manage');
         $name=trim((string)($input['display_name']??''));$phone=trim((string)($input['phone']??''));$email=strtolower(trim((string)($input['email']??'')));
         if($name===''||mb_strlen($name)>160||mb_strlen($phone)>24||mb_strlen($email)>190||($phone===''&&$email==='')||($email!==''&&!filter_var($email,FILTER_VALIDATE_EMAIL)))throw new \InvalidArgumentException('Customer name and at least one valid contact method are required.');
-        return Database::insert('INSERT INTO customer_profiles(tenant_id,product_id,branch_id,display_name,phone,email,created_by) VALUES(?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,$name,$phone,$email,$context->userId]);
+        return (new QuotaService())->run($context,'customers',static fn(): int => Database::insert('INSERT INTO customer_profiles(tenant_id,product_id,branch_id,display_name,phone,email,created_by) VALUES(?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,$name,$phone,$email,$context->userId]));
     }
 
     public function list(TenantContext $context,int $limit=50,string $search=''): array

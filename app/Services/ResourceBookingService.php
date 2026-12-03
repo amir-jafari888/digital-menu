@@ -34,6 +34,7 @@ final class ResourceBookingService
         }
         $pdo=Database::pdo();$pdo->beginTransaction();
         try {
+            (new QuotaService())->assertCanCreate($context,'resources');
             $id=Database::insert(
                 'INSERT INTO resources(tenant_id,product_id,branch_id,resource_type,code,name,capacity_units,availability_mode,created_by)
                  VALUES(?,?,?,?,?,?,?,?,?)',
@@ -123,6 +124,7 @@ if($weekday<1||$weekday>7||!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?
                 if((int)$existing['branch_id']!==$context->branchId||$existing['code']!==$code||$existing['title']!==$title||$existing['starts_at']!==$start||$existing['ends_at']!==$end||$existing['status']!==$status||$existing['note']!==mb_substr(trim((string)($input['note']??'')),0,500)||(int)($existing['customer_id']??0)!==$customerId||$saved!==$expected)throw new \DomainException('Idempotency key was already used for a different booking payload or branch.');
                 if($ownsTransaction)$pdo->commit();return (int)$existing['id'];
             }
+            (new QuotaService())->assertCanCreate($context,'bookings');
             $resources=[];
             foreach($normalized as $id=>$units){
                 $resource=$this->resource($context,(int)$id,true);
