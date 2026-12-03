@@ -97,26 +97,28 @@ final class IndustryCommerceOrderService
                     $pdo->commit();
                 } catch(Throwable $error) { if($pdo->inTransaction())$pdo->rollBack();throw $error; }
             }
+            $order=Database::one('SELECT warehouse_id FROM industry_commerce_orders WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND industry_slug=?',[$orderId,$context->tenantId,$context->productId,$context->branchId,$definition['industry']]);
+            $lines=Database::all('SELECT inventory_item_id,quantity FROM industry_commerce_order_lines WHERE order_id=? AND tenant_id=? AND product_id=? AND branch_id=? ORDER BY inventory_item_id',[$orderId,$context->tenantId,$context->productId,$context->branchId]);
+            if(!$lines)throw new DomainException('Commerce order has no lines.');
+            $reservationLines=array_map(static fn(array $line):array=>['item_id'=>(int)$line['inventory_item_id'],'quantity'=>(string)$line['quantity']],$lines);
             try {
-                $order=Database::one('SELECT warehouse_id FROM industry_commerce_orders WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND industry_slug=?',[$orderId,$context->tenantId,$context->productId,$context->branchId,$definition['industry']]);
-                $lines=Database::all('SELECT inventory_item_id,quantity FROM industry_commerce_order_lines WHERE order_id=? AND tenant_id=? AND product_id=? AND branch_id=? ORDER BY inventory_item_id',[$orderId,$context->tenantId,$context->productId,$context->branchId]);
-                if(!$lines)throw new DomainException('Commerce order has no lines.');
-                $reservationLines=array_map(static fn(array $line):array=>['item_id'=>(int)$line['inventory_item_id'],'quantity'=>(string)$line['quantity']],$lines);
                 $reservationId=(new InventoryEngineService())->reserve($context,(int)$order['warehouse_id'],'industry_sale',$orderId,'commerce-reserve:'.$orderId,$reservationLines,null,'Commerce order #'.$orderId);
-                $pdo->beginTransaction();
-                try {
-                    $locked=Database::one('SELECT status FROM industry_commerce_orders WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? FOR UPDATE',[$orderId,$context->tenantId,$context->productId,$context->branchId]);
-                    if(!$locked||!in_array((string)$locked['status'],['reserving','confirmed'],true))throw new DomainException('Commerce order changed while stock was being reserved.');
-                    Database::run("UPDATE industry_commerce_orders SET reservation_id=?,status='confirmed',updated_at=NOW() WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?",[$reservationId,$orderId,$context->tenantId,$context->productId,$context->branchId]);
-                    Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'industry.commerce.order.confirmed','industry_commerce_order',$orderId,json_encode(['reservation_id'=>$reservationId],JSON_THROW_ON_ERROR)]);
-                    $pdo->commit();
-                } catch(Throwable $error) { if($pdo->inTransaction())$pdo->rollBack();throw $error; }
             } catch(Throwable $error) {
                 $pdo->beginTransaction();
                 try { Database::run("UPDATE industry_commerce_orders SET status='draft',updated_at=NOW() WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status='reserving'",[$orderId,$context->tenantId,$context->productId,$context->branchId]);$pdo->commit(); }
                 catch(Throwable $rollbackError) { if($pdo->inTransaction())$pdo->rollBack(); }
                 throw $error;
             }
+            // If finalization fails after reservation succeeds, retain the reserving state.
+            // A retry reuses the same reservation idempotency key and completes the order.
+            $pdo->beginTransaction();
+            try {
+                $locked=Database::one('SELECT status FROM industry_commerce_orders WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? FOR UPDATE',[$orderId,$context->tenantId,$context->productId,$context->branchId]);
+                if(!$locked||!in_array((string)$locked['status'],['reserving','confirmed'],true))throw new DomainException('Commerce order changed while stock was being reserved.');
+                Database::run("UPDATE industry_commerce_orders SET reservation_id=?,status='confirmed',updated_at=NOW() WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?",[$reservationId,$orderId,$context->tenantId,$context->productId,$context->branchId]);
+                Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'industry.commerce.order.confirmed','industry_commerce_order',$orderId,json_encode(['reservation_id'=>$reservationId],JSON_THROW_ON_ERROR)]);
+                $pdo->commit();
+            } catch(Throwable $error) { if($pdo->inTransaction())$pdo->rollBack();throw $error; }
             return $this->detail($context,$orderId);
         }
 
