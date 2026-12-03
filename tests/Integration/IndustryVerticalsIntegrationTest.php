@@ -209,9 +209,89 @@ verticalExpect(DomainException::class,static function()use($service,$veterinaryC
     $service->create($veterinaryContext,$veterinaryOverlap);
 },'Veterinary provider appointments must reject overlapping time ranges.');
 
+// Verify Resource/Booking consumers across the sales, service, care and creative verticals.
+$verticalCrm=new CustomerCRMService();
+$linkVerticalBooking=static function(string $industry,string $resourceType,string $code,string $startsAt,string $endsAt)use($resourceBookingEngine,$verticalCrm,$contexts,$recordIds,$service):array{
+    $context=$contexts[$industry];
+    $resourceId=$resourceBookingEngine->createResource($context,['resource_type'=>$resourceType,'code'=>'RES-'.$code,'name'=>$code.' resource','capacity_units'=>10]);
+    $customerId=$verticalCrm->create($context,['display_name'=>$code.' CRM customer','phone'=>'09129990010']);
+    return $service->linkBooking($context,$recordIds[$industry],[
+        'code'=>'BOOK-'.$code,'title'=>$code.' shared booking','starts_at'=>$startsAt,'ends_at'=>$endsAt,
+        'idempotency_key'=>'vertical-booking-'.$industry.'-001','customer_id'=>$customerId,
+        'resources'=>[['resource_id'=>$resourceId,'capacity_units'=>1]],
+    ]);
+};
+$verticalBookingCases=[
+    'travel-agency'=>['tour-seat','TRAVEL','2027-01-15 08:00:00','2027-01-15 12:00:00'],
+    'auto-repair'=>['repair-bay','REPAIR','2027-01-15 11:00:00','2027-01-15 13:00:00'],
+    'car-wash'=>['wash-bay','CARWASH','2027-01-15 14:00:00','2027-01-15 15:00:00'],
+    'clinic'=>['clinic-provider','CLINIC','2027-01-15 09:00:00','2027-01-15 09:30:00'],
+    'veterinary'=>['vet-provider','VET','2027-01-15 10:00:00','2027-01-15 10:30:00'],
+    'bakery'=>['production-slot','BAKERY','2027-01-15 12:00:00','2027-01-15 13:00:00'],
+    'florist'=>['florist-workbench','FLORIST','2027-01-15 13:00:00','2027-01-15 14:00:00'],
+    'laundry'=>['laundry-machine','LAUNDRY','2027-01-15 15:00:00','2027-01-15 16:00:00'],
+    'photography'=>['photo-studio','PHOTO','2027-01-15 17:00:00','2027-01-15 18:00:00'],
+    'service-company'=>['field-team','FIELD','2027-01-15 19:00:00','2027-01-15 20:00:00'],
+];
+$verticalBookingLinks=[];
+foreach($verticalBookingCases as $industry=>$case){
+    $link=$linkVerticalBooking($industry,$case[0],$case[1],$case[2],$case[3]);
+    verticalAssert((int)($link['booking_id']??0)>0&&($link['booking_status']??'')==='confirmed','Vertical '.$industry.' must link its operational record to a scoped Resource and confirmed shared Booking.');
+    $verticalBookingLinks[$industry]=$link;
+}
+$service->transition($contexts['travel-agency'],$recordIds['travel-agency'],'canceled');
+verticalAssert(($service->operationalLinks($contexts['travel-agency'],$recordIds['travel-agency'])['booking_status']??'')==='canceled','Travel cancellation must release its shared booking.');
+$service->transition($contexts['auto-repair'],$recordIds['auto-repair'],'awaiting_approval');
+$service->transition($contexts['auto-repair'],$recordIds['auto-repair'],'approved');
+$service->transition($contexts['auto-repair'],$recordIds['auto-repair'],'in_progress');
+$service->transition($contexts['auto-repair'],$recordIds['auto-repair'],'ready');
+$service->transition($contexts['auto-repair'],$recordIds['auto-repair'],'delivered');
+verticalAssert(($service->operationalLinks($contexts['auto-repair'],$recordIds['auto-repair'])['booking_status']??'')==='completed','Delivered repair work must complete its shared booking.');
+$service->transition($contexts['car-wash'],$recordIds['car-wash'],'quality_check');
+$service->transition($contexts['car-wash'],$recordIds['car-wash'],'ready');
+$service->transition($contexts['car-wash'],$recordIds['car-wash'],'completed');
+verticalAssert(($service->operationalLinks($contexts['car-wash'],$recordIds['car-wash'])['booking_status']??'')==='completed','Completed car wash work must complete its shared booking.');
+$service->transition($contexts['clinic'],$recordIds['clinic'],'canceled');
+verticalAssert(($service->operationalLinks($contexts['clinic'],$recordIds['clinic'])['booking_status']??'')==='canceled','Clinic cancellation must release its shared booking.');
+$service->transition($contexts['veterinary'],$recordIds['veterinary'],'checked_in');
+$service->transition($contexts['veterinary'],$recordIds['veterinary'],'completed');
+verticalAssert(($service->operationalLinks($contexts['veterinary'],$recordIds['veterinary'])['booking_status']??'')==='completed','Completed veterinary appointments must complete their shared booking.');
+$service->transition($contexts['bakery'],$recordIds['bakery'],'ready');
+$service->transition($contexts['bakery'],$recordIds['bakery'],'delivered');
+verticalAssert(($service->operationalLinks($contexts['bakery'],$recordIds['bakery'])['booking_status']??'')==='completed','Delivered bakery orders must complete their shared booking.');
+$service->transition($contexts['florist'],$recordIds['florist'],'preparing');
+$service->transition($contexts['florist'],$recordIds['florist'],'ready');
+$service->transition($contexts['florist'],$recordIds['florist'],'delivered');
+verticalAssert(($service->operationalLinks($contexts['florist'],$recordIds['florist'])['booking_status']??'')==='completed','Delivered florist orders must complete their shared booking.');
+$service->transition($contexts['laundry'],$recordIds['laundry'],'washing');
+$service->transition($contexts['laundry'],$recordIds['laundry'],'drying');
+$service->transition($contexts['laundry'],$recordIds['laundry'],'ironing');
+$service->transition($contexts['laundry'],$recordIds['laundry'],'ready');
+$service->transition($contexts['laundry'],$recordIds['laundry'],'delivered');
+verticalAssert(($service->operationalLinks($contexts['laundry'],$recordIds['laundry'])['booking_status']??'')==='completed','Delivered laundry orders must complete their shared booking.');
+$service->transition($contexts['photography'],$recordIds['photography'],'shooting');
+$service->transition($contexts['photography'],$recordIds['photography'],'editing');
+$service->transition($contexts['photography'],$recordIds['photography'],'review');
+$service->transition($contexts['photography'],$recordIds['photography'],'delivered');
+verticalAssert(($service->operationalLinks($contexts['photography'],$recordIds['photography'])['booking_status']??'')==='completed','Delivered photography projects must complete their shared booking.');
+$service->transition($contexts['service-company'],$recordIds['service-company'],'assigned');
+$service->transition($contexts['service-company'],$recordIds['service-company'],'in_progress');
+$service->transition($contexts['service-company'],$recordIds['service-company'],'completed');
+verticalAssert(($service->operationalLinks($contexts['service-company'],$recordIds['service-company'])['booking_status']??'')==='completed','Completed field service work must complete its shared booking.');
+
 // A venue inquiry/quote does not reserve a space; the reservation transition does.
 $venueContext=$contexts['event-venue'];
 $service->transition($venueContext,$recordIds['event-venue'],'reserved');
+$venueResourceId=$resourceBookingEngine->createResource($venueContext,['resource_type'=>'event-space','code'=>'EVENT-HALL-A','name'=>'Event Hall A','capacity_units'=>100]);
+$venueCustomerId=$verticalCrm->create($venueContext,['display_name'=>'Event venue CRM customer','phone'=>'09129990011']);
+$venueBooking=$service->linkBooking($venueContext,$recordIds['event-venue'],[
+    'code'=>'EVENT-SPACE-BOOK-001','title'=>'Wedding Hall Reservation',
+    'starts_at'=>'2027-01-15 18:00:00','ends_at'=>'2027-01-15 23:00:00',
+    'idempotency_key'=>'event-venue-booking-001','customer_id'=>$venueCustomerId,
+    'resources'=>[['resource_id'=>$venueResourceId,'capacity_units'=>1]],
+]);
+verticalAssert((int)($venueBooking['booking_id']??0)>0&&($venueBooking['booking_status']??'')==='confirmed','A reserved event venue must link to an actual event-space Resource and shared Booking.');
+
 $venueConflict=$products['event-venue']['input'];
 $venueConflict['code']='VERT-VENUE-CONFLICT';
 $venueId=$service->create($venueContext,$venueConflict);
