@@ -114,6 +114,7 @@ final class SalonService
             if($overlap>0)throw new \DomainException('Salon staff shifts cannot overlap across branches.');
             $id=Database::insert('INSERT INTO staff_shifts(tenant_id,product_id,branch_id,staff_id,weekday,opens_at,closes_at) VALUES(?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,(int)$staff['staff_profile_id'],$weekday,$openTime,$closeTime]);
             Database::run('INSERT INTO resource_availability_rules(tenant_id,product_id,resource_id,weekday,opens_at,closes_at) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->productId,(int)$staff['resource_id'],$weekday,$openTime,$closeTime]);
+            Database::run("UPDATE resources SET availability_mode='scheduled' WHERE id=? AND tenant_id=? AND product_id=?",[(int)$staff['resource_id'],$context->tenantId,$context->productId]);
             Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'salon.staff.shift.created','salon_staff',$staffId,json_encode(['staff_profile_id'=>(int)$staff['staff_profile_id'],'weekday'=>$weekday,'opens_at'=>$openTime,'closes_at'=>$closeTime],JSON_THROW_ON_ERROR)]);
             $pdo->commit();return $id;
         }catch(\Throwable $error){if($pdo->inTransaction())$pdo->rollBack();throw $error;}
