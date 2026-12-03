@@ -98,7 +98,7 @@ final class Menu extends Model
             'SELECT m.*, t.name AS tenant_name, t.slug AS tenant_slug, t.description AS tenant_description,
                     t.logo AS tenant_logo, t.phone AS tenant_phone, t.address AS tenant_address
              FROM menus m JOIN tenants t ON t.id = m.tenant_id
-             JOIN saas_products p ON p.id=m.saas_product_id AND (p.industry_id=t.industry_id OR EXISTS(SELECT 1 FROM industries io WHERE io.id=p.industry_id AND io.slug='other')) AND p.status<>\'disabled\'
+             JOIN saas_products p ON p.id=m.saas_product_id AND (p.industry_id=t.industry_id OR EXISTS(SELECT 1 FROM industries io WHERE io.id=p.industry_id AND io.slug=\'other\')) AND p.status<>\'disabled\'
              JOIN industries i ON i.id=p.industry_id AND i.status<>\'disabled\'
              WHERE m.qr_token = ? AND m.is_published = 1 AND t.status = \'active\'
              LIMIT 1',
@@ -113,7 +113,7 @@ final class Menu extends Model
             'SELECT m.*, t.name AS tenant_name, t.slug AS tenant_slug, t.description AS tenant_description,
                     t.logo AS tenant_logo, t.phone AS tenant_phone, t.address AS tenant_address
              FROM menus m JOIN tenants t ON t.id = m.tenant_id
-             JOIN saas_products p ON p.id=m.saas_product_id AND (p.industry_id=t.industry_id OR EXISTS(SELECT 1 FROM industries io WHERE io.id=p.industry_id AND io.slug='other')) AND p.status<>\'disabled\'
+             JOIN saas_products p ON p.id=m.saas_product_id AND (p.industry_id=t.industry_id OR EXISTS(SELECT 1 FROM industries io WHERE io.id=p.industry_id AND io.slug=\'other\')) AND p.status<>\'disabled\'
              JOIN industries i ON i.id=p.industry_id AND i.status<>\'disabled\'
              WHERE m.tenant_id = ? AND m.is_published = 1 AND t.status = \'active\'
              ORDER BY m.is_default DESC, m.id ASC LIMIT 1',
