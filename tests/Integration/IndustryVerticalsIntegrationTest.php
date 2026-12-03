@@ -225,6 +225,8 @@ $travelPayload=['code'=>'TRAVEL-BOOK-001','lead_name'=>'Test Lead','contact_phon
 $travelFirst=$bookingVerticalEngine->bookDeparture($travelContext,$travelDepartureId,$travelPayload);
 $travelReplay=$bookingVerticalEngine->bookDeparture($travelContext,$travelDepartureId,$travelPayload);
 verticalAssert($travelFirst['idempotent_replay']===false&&$travelReplay['idempotent_replay']===true&&(int)$travelFirst['booking_id']===(int)$travelReplay['booking_id'],'Travel booking retry must replay the same passenger booking.');
+$travelManifest=$bookingVerticalEngine->manifest($travelContext,$travelDepartureId);
+verticalAssert((int)$travelManifest['allocated_capacity']===2&&(int)$travelManifest['remaining_capacity']===1&&count($travelManifest['passengers'])===1,'Travel departure manifest must expose scoped passenger and capacity totals.');
 $travelOverflow=$travelPayload;$travelOverflow['code']='TRAVEL-BOOK-002';$travelOverflow['idempotency_key']='travel-booking-002';
 verticalExpect(DomainException::class,static function()use($bookingVerticalEngine,$travelContext,$travelDepartureId,$travelOverflow):void{$bookingVerticalEngine->bookDeparture($travelContext,$travelDepartureId,$travelOverflow);},'Travel departure Resource capacity must prevent overselling.');
 $bookingVerticalEngine->cancelDepartureBooking($travelContext,(int)$travelFirst['booking_id'],'test cancellation');
