@@ -1730,6 +1730,33 @@ $router->post('/tenant/products/{productId}/industry-workflow', static function 
     catch (DomainException $e) { Response::error($e->getMessage(),403); }
     catch (PDOException $e) { Response::error('کد رکورد تکراری است یا داده با محدودیت پایگاه داده مواجه شد.',409); }
 });
+$router->get('/tenant/products/{productId}/industry-workflow/laundry/{recordId}/items', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+        Response::ok(['items'=>(new LaundryItemService())->listItems($context,(int)$params['recordId'])]);
+    } catch (DomainException $e) { Response::error($e->getMessage(),404); }
+});
+$router->post('/tenant/products/{productId}/industry-workflow/laundry/{recordId}/items', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+        Response::ok(['items'=>(new LaundryItemService())->addItems($context,(int)$params['recordId'],Request::input('items',[]))],201);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('Laundry item label conflicts with existing intake data.',409); }
+});
+$router->post('/tenant/products/{productId}/industry-workflow/laundry/{recordId}/items/{itemId}/transition', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+        Response::ok(['items'=>(new LaundryItemService())->transitionItem($context,(int)$params['recordId'],(int)$params['itemId'],Request::string('status'))]);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+});
+
 $router->get('/tenant/products/{productId}/industry-workflow/{industry}/{recordId}/materials', static function (array $params): void {
     if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
     try {
