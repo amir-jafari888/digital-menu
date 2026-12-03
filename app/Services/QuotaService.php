@@ -23,7 +23,7 @@ final class QuotaService
         'documents' => ['sql' => 'SELECT COUNT(*) FROM secure_documents WHERE tenant_id=? AND product_id=? AND status=\'active\'', 'scope' => 'product'],
         'notifications_monthly' => ['sql' => 'SELECT COUNT(*) FROM notification_outbox WHERE tenant_id=? AND product_id=? AND created_at>=?', 'scope' => 'monthly'],
         'inventory_items' => ['sql' => 'SELECT COUNT(*) FROM inventory_items WHERE tenant_id=? AND product_id=? AND is_active=1', 'scope' => 'product'],
-        'industry_records' => ['sql' => 'SELECT COUNT(*) FROM industry_domain_records WHERE tenant_id=? AND product_id=?', 'scope' => 'product'],
+        'industry_records' => ['sql' => '', 'scope' => 'vertical'],
     ];
 
     /**
@@ -86,12 +86,31 @@ final class QuotaService
         }
 
         $definition = self::METRICS[$metric];
-        $params = match ($definition['scope']) {
-            'tenant' => [$context->tenantId],
-            'monthly' => [$context->tenantId, $context->productId, (new \DateTimeImmutable('first day of this month'))->format('Y-m-d 00:00:00')],
-            default => [$context->tenantId, $context->productId],
-        };
-        $usage = (int) Database::scalar($definition['sql'], $params);
+        if ($definition['scope'] === 'vertical') {
+            $industry = (string) Database::scalar('SELECT i.slug FROM saas_products p JOIN industries i ON i.id=p.industry_id WHERE p.id=?', [$context->productId]);
+            $table = [
+                'restaurant'=>'orders','cafe'=>'orders','education'=>'education_students','salon'=>'salon_appointments',
+                'gym'=>'gym_memberships','clinic'=>'clinic_appointments','apparel'=>'apparel_variants','real-estate'=>'real_estate_listings',
+                'travel-agency'=>'travel_bookings','hotel'=>'hotel_reservations','auto-repair'=>'auto_repair_work_orders','car-wash'=>'car_wash_queue',
+                'pet-shop'=>'petshop_catalog_items','veterinary'=>'veterinary_appointments','bakery'=>'bakery_custom_orders','florist'=>'florist_orders',
+                'laundry'=>'laundry_orders','cleaning'=>'cleaning_requests','photography'=>'photography_projects','event-venue'=>'event_bookings',
+                'service-company'=>'service_work_orders',
+            ][$industry] ?? null;
+            if ($table === null) {
+                throw new \DomainException('No quota metric is defined for this product industry.');
+            }
+            $usage = (int) Database::scalar('SELECT COUNT(*) FROM '.$table.' WHERE tenant_id=? AND product_id=?', [$context->tenantId,$context->productId]);
+            if ($table !== 'orders') {
+                $usage += (int) Database::scalar('SELECT COUNT(*) FROM industry_domain_records WHERE tenant_id=? AND product_id=?', [$context->tenantId,$context->productId]);
+            }
+        } else {
+            $params = match ($definition['scope']) {
+                'tenant' => [$context->tenantId],
+                'monthly' => [$context->tenantId, $context->productId, (new \DateTimeImmutable('first day of this month'))->format('Y-m-d 00:00:00')],
+                default => [$context->tenantId, $context->productId],
+            };
+            $usage = (int) Database::scalar($definition['sql'], $params);
+        }
         if ($usage >= $limit) {
             throw new \DomainException('Subscription quota reached for '.$metric.'.');
         }
