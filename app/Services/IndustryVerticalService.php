@@ -297,6 +297,10 @@ final class IndustryVerticalService
             if(($definition['industry']==='florist'&&$nextStatus==='preparing')||($definition['industry']==='laundry'&&$nextStatus==='washing')){
                 (new IndustryMaterialConsumptionService())->consumeForRecord($context,$definition['industry'],$recordId);
             }
+            $materialStart=(($definition['industry']==='auto-repair'&&$nextStatus==='in_progress')||($definition['industry']==='car-wash'&&$nextStatus==='washing')||($definition['industry']==='cleaning'&&$nextStatus==='in_progress')||($definition['industry']==='service-company'&&$nextStatus==='in_progress'));
+            if($materialStart){
+                (new IndustryMaterialConsumptionService())->consumeForRecordIfConfigured($context,$definition['industry'],$recordId);
+            }
             Database::run(
                 'UPDATE '.$definition['table'].' SET status=? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',
                 [$nextStatus,$recordId,$context->tenantId,$context->productId,$context->branchId]
