@@ -74,7 +74,7 @@ final class OrderService
              JOIN saas_products p ON p.id=m.saas_product_id
              JOIN tenants t ON t.id=m.tenant_id
              JOIN industries i ON i.id=p.industry_id
-             WHERE m.id=? AND m.tenant_id=? AND m.is_published=1 AND (t.industry_id=p.industry_id OR i.slug=\\'other\\') AND p.status<>\'disabled\' AND i.status<>\'disabled\' LIMIT 1',
+             WHERE m.id=? AND m.tenant_id=? AND m.is_published=1 AND (t.industry_id=p.industry_id OR i.slug=\'other\') AND p.status<>\'disabled\' AND i.status<>\'disabled\' LIMIT 1',
             [$menuId,$tenantId]
         );
         if ($menu === null || $menu['saas_product_id'] === null) {
