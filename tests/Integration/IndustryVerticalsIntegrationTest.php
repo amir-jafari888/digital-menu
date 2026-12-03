@@ -223,7 +223,8 @@ verticalExpect(DomainException::class,static function()use($service,$travelConte
 $travelResourceId=$resourceBookingEngine->createResource($travelContext,['resource_type'=>'travel-departure','code'=>'NORTH-DEP-RESOURCE','name'=>'North tour departure seats','capacity_units'=>3]);
 $travelTripId=$bookingVerticalEngine->createTrip($travelContext,['code'=>'NORTH-TRIP','title'=>'North Tour']);
 $travelDepartureId=$bookingVerticalEngine->createDeparture($travelContext,$travelTripId,['code'=>'NORTH-DEP-01','resource_id'=>$travelResourceId,'departure_at'=>'2027-01-15 08:00:00','arrival_at'=>'2027-01-15 12:00:00','capacity'=>3]);
-$travelPayload=['code'=>'TRAVEL-BOOK-001','lead_name'=>'Test Lead','contact_phone'=>'09120000001','passenger_count'=>2,'idempotency_key'=>'travel-booking-001'];
+$travelCustomerId=$verticalCrm->create($travelContext,['display_name'=>'Test Lead','phone'=>'09120000001']);
+$travelPayload=['code'=>'TRAVEL-BOOK-001','lead_name'=>'Test Lead','contact_phone'=>'09120000001','customer_id'=>$travelCustomerId,'passenger_count'=>2,'idempotency_key'=>'travel-booking-001'];
 $travelFirst=$bookingVerticalEngine->bookDeparture($travelContext,$travelDepartureId,$travelPayload);
 $travelReplay=$bookingVerticalEngine->bookDeparture($travelContext,$travelDepartureId,$travelPayload);
 verticalAssert($travelFirst['idempotent_replay']===false&&$travelReplay['idempotent_replay']===true&&(int)$travelFirst['booking_id']===(int)$travelReplay['booking_id'],'Travel booking retry must replay the same passenger booking.');
@@ -268,7 +269,7 @@ $service->transition($hotelContext,$recordIds['hotel'],'confirmed');
 $hotelOverlap=$products['hotel']['input'];$hotelOverlap['code']='VERT-HOTEL-OVERLAP';$hotelOverlap['starts_at']='2027-01-16 10:00:00';$hotelOverlap['ends_at']='2027-01-18 12:00:00';
 $hotelOverlapId=$service->create($hotelContext,$hotelOverlap);
 verticalExpect(DomainException::class,static function()use($bookingVerticalEngine,$hotelContext,$hotelOverlapId,$hotelRoomResourceId):void{
-    $bookingVerticalEngine->linkWorkflowBooking($hotelContext,$hotelOverlapId,['code'=>'HOTEL-OVERLAP-002','title'=>'Overlapping stay','starts_at'=>'2027-01-16 10:00:00','ends_at'=>'2027-01-18 12:00:00','idempotency_key'=>'hotel-overlap-002','resources'=>[['resource_id'=>$hotelRoomResourceId,'capacity_units'=>1]]]);
+    $bookingVerticalEngine->linkWorkflowBooking($hotelContext,$hotelOverlapId,['code'=>'HOTEL-OVERLAP-002','title'=>'Overlapping stay','starts_at'=>'2027-01-16 10:00:00','ends_at'=>'2027-01-18 12:00:00','idempotency_key'=>'hotel-overlap-002','customer_id'=>$hotelCustomerId,'resources'=>[['resource_id'=>$hotelRoomResourceId,'capacity_units'=>1]]]);
 },'Hotel room Resource must reject overlapping stays.');
 $service->transition($hotelContext,$recordIds['hotel'],'checked_in');
 $service->transition($hotelContext,$recordIds['hotel'],'checked_out');
@@ -320,7 +321,7 @@ verticalAssert((int)($clinicBooking['booking_id']??0)>0,'Clinic appointment must
 $bookingVerticalEngine->rescheduleWorkflowRecord($clinicContext,$recordIds['clinic'],['starts_at'=>'2027-01-15 11:00:00','ends_at'=>'2027-01-15 11:20:00']);
 $clinicOverlapInput=$products['clinic']['input'];$clinicOverlapInput['code']='CLINIC-OVERLAP-001';$clinicOverlapInput['starts_at']='2027-01-15 11:00:00';$clinicOverlapId=$service->create($clinicContext,$clinicOverlapInput);
 verticalExpect(DomainException::class,static function()use($bookingVerticalEngine,$clinicContext,$clinicOverlapId,$clinicStaffResource):void{
-    $bookingVerticalEngine->linkWorkflowBooking($clinicContext,$clinicOverlapId,['code'=>'CLINIC-OVERLAP-BOOK','title'=>'Overlapping clinic visit','starts_at'=>'2027-01-15 11:00:00','ends_at'=>'2027-01-15 11:20:00','idempotency_key'=>'clinic-overlap-book-001','resources'=>[['resource_id'=>$clinicStaffResource,'capacity_units'=>1]]]);
+    $bookingVerticalEngine->linkWorkflowBooking($clinicContext,$clinicOverlapId,['code'=>'CLINIC-OVERLAP-BOOK','title'=>'Overlapping clinic visit','starts_at'=>'2027-01-15 11:00:00','ends_at'=>'2027-01-15 11:20:00','idempotency_key'=>'clinic-overlap-book-001','customer_id'=>$clinicCustomerId,'resources'=>[['resource_id'=>$clinicStaffResource,'capacity_units'=>1]]]);
 },'Clinic Staff Resource must reject overlapping appointments.');
 $veterinaryContext=$contexts['veterinary'];
 $vetStaffResource=$resourceBookingEngine->createResource($veterinaryContext,['resource_type'=>'staff','code'=>'VET-PROVIDER-B','name'=>'Provider B','capacity_units'=>1]);
@@ -329,13 +330,14 @@ $vetBooking=$bookingVerticalEngine->linkWorkflowBooking($veterinaryContext,$reco
 verticalAssert((int)($vetBooking['booking_id']??0)>0,'Veterinary appointment must link to its provider Staff Resource.');
 $vetOverlapInput=$products['veterinary']['input'];$vetOverlapInput['code']='VET-OVERLAP-001';$vetOverlapId=$service->create($veterinaryContext,$vetOverlapInput);
 verticalExpect(DomainException::class,static function()use($bookingVerticalEngine,$veterinaryContext,$vetOverlapId,$vetStaffResource):void{
-    $bookingVerticalEngine->linkWorkflowBooking($veterinaryContext,$vetOverlapId,['code'=>'VET-OVERLAP-BOOK','title'=>'Overlapping vet visit','starts_at'=>'2027-01-15 10:00:00','ends_at'=>'2027-01-15 10:20:00','idempotency_key'=>'vet-overlap-book-001','resources'=>[['resource_id'=>$vetStaffResource,'capacity_units'=>1]]]);
+    $bookingVerticalEngine->linkWorkflowBooking($veterinaryContext,$vetOverlapId,['code'=>'VET-OVERLAP-BOOK','title'=>'Overlapping vet visit','starts_at'=>'2027-01-15 10:00:00','ends_at'=>'2027-01-15 10:20:00','idempotency_key'=>'vet-overlap-book-001','customer_id'=>$vetCustomerId,'resources'=>[['resource_id'=>$vetStaffResource,'capacity_units'=>1]]]);
 },'Veterinary Staff Resource must reject overlapping appointments.');
 $service->transition($veterinaryContext,$recordIds['veterinary'],'confirmed');
 $photoContext=$contexts['photography'];
 $photoStudioResource=$resourceBookingEngine->createResource($photoContext,['resource_type'=>'studio','code'=>'PHOTO-STUDIO-01','name'=>'Photo Studio','capacity_units'=>1]);
 $photoStaffResource=$resourceBookingEngine->createResource($photoContext,['resource_type'=>'staff','code'=>'PHOTO-STAFF-01','name'=>'Photographer','capacity_units'=>1]);
-$photoBooking=$bookingVerticalEngine->linkWorkflowBooking($photoContext,$recordIds['photography'],['code'=>'PHOTO-SESSION-001','title'=>'Portrait session','starts_at'=>'2027-01-15 12:00:00','ends_at'=>'2027-01-15 13:00:00','idempotency_key'=>'photo-session-001','resources'=>[['resource_id'=>$photoStudioResource,'capacity_units'=>1],['resource_id'=>$photoStaffResource,'capacity_units'=>1]]]);
+$photoCustomerId=$verticalCrm->create($photoContext,['display_name'=>'Photography CRM customer','phone'=>'09129990014']);
+$photoBooking=$bookingVerticalEngine->linkWorkflowBooking($photoContext,$recordIds['photography'],['customer_id'=>$photoCustomerId,'code'=>'PHOTO-SESSION-001','title'=>'Portrait session','starts_at'=>'2027-01-15 12:00:00','ends_at'=>'2027-01-15 13:00:00','idempotency_key'=>'photo-session-001','resources'=>[['resource_id'=>$photoStudioResource,'capacity_units'=>1],['resource_id'=>$photoStaffResource,'capacity_units'=>1]]]);
 verticalAssert((int)($photoBooking['booking_id']??0)>0,'Photography session must reserve both studio and photographer Resources.');
 $service->transition($photoContext,$recordIds['photography'],'booked');
 $service->transition($contexts['clinic'],$recordIds['clinic'],'canceled');
@@ -477,7 +479,7 @@ $service->transition($venueContext,$recordIds['event-venue'],'reserved');
 $venueConflict=$products['event-venue']['input'];$venueConflict['code']='VERT-VENUE-CONFLICT';
 $venueId=$service->create($venueContext,$venueConflict);$service->transition($venueContext,$venueId,'quoted');
 verticalExpect(DomainException::class,static function()use($bookingVerticalEngine,$venueContext,$venueId,$venueResourceId):void{
-    $bookingVerticalEngine->linkWorkflowBooking($venueContext,$venueId,['code'=>'EVENT-SPACE-BOOK-002','title'=>'Conflicting event','starts_at'=>'2027-01-15 18:00:00','ends_at'=>'2027-01-15 23:00:00','idempotency_key'=>'event-venue-booking-002','resources'=>[['resource_id'=>$venueResourceId,'capacity_units'=>100]]]);
+    $bookingVerticalEngine->linkWorkflowBooking($venueContext,$venueId,['code'=>'EVENT-SPACE-BOOK-002','title'=>'Conflicting event','starts_at'=>'2027-01-15 18:00:00','ends_at'=>'2027-01-15 23:00:00','idempotency_key'=>'event-venue-booking-002','customer_id'=>$venueCustomerId,'resources'=>[['resource_id'=>$venueResourceId,'capacity_units'=>100]]]);
 },'Event space Resource must reject overlapping reservations.');
 
 $gymContext=$contexts['gym'];
