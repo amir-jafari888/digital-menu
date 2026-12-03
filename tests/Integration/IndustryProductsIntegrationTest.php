@@ -932,6 +932,13 @@ $catId=Database::insert('INSERT INTO categories(tenant_id,menu_id,name,is_active
 $itemId=Database::insert('INSERT INTO products(tenant_id,category_id,name,price,is_available) VALUES(?,?,?,?,1)',[$tenantIds['restaurant'],$catId,'Menu-owned espresso',250]);
 $placed=OrderService::place($tenantIds['restaurant'],['items'=>[['id'=>$itemId,'qty'=>1]]],$menuId);
 phase4Assert(($placed['ok']??false)===true,'Product-owned menu must accept its own items.');
+$retryInput=['items'=>[['id'=>$itemId,'qty'=>1]],'idempotency_key'=>'order-retry-0001'];
+$retryFirst=OrderService::place($tenantIds['restaurant'],$retryInput,$menuId);
+$retrySecond=OrderService::place($tenantIds['restaurant'],$retryInput,$menuId);
+phase4Assert(($retryFirst['ok']??false)===true&&($retryFirst['idempotent_replay']??true)===false&&($retrySecond['idempotent_replay']??false)===true&&(int)$retryFirst['order']['id']===(int)$retrySecond['order']['id'],'Public order retries with the same product-scoped idempotency key must return the original order.');
+$changedRetryInput=$retryInput;$changedRetryInput['items']=[['id'=>$itemId,'qty'=>2]];
+$changedRetry=OrderService::place($tenantIds['restaurant'],$changedRetryInput,$menuId);
+phase4Assert(($changedRetry['ok']??true)===false,'An idempotency key must reject a changed order payload.');
 $partialCart=OrderService::place($tenantIds['restaurant'],['items'=>[['id'=>$itemId,'qty'=>1],['id'=>0,'qty'=>1]]],$menuId);
 phase4Assert(($partialCart['ok']??true)===false,'Malformed cart lines must reject the whole order instead of being silently skipped.');
 $duplicateOverLimit=OrderService::place($tenantIds['restaurant'],['items'=>[['id'=>$itemId,'qty'=>60],['id'=>$itemId,'qty'=>40]]],$menuId);
