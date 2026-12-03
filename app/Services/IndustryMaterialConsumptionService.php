@@ -1,10 +1,10 @@
 <?php
 declare(strict_types=1);
 
-namespace App\\Services;
+namespace App\Services;
 
-use App\\Core\\Database;
-use App\\Core\\TenantContext;
+use App\Core\Database;
+use App\Core\TenantContext;
 use DomainException;
 use LogicException;
 use Throwable;
@@ -27,16 +27,16 @@ final class IndustryMaterialConsumptionService
         $this->authorize($context,$definition,'manage');
         (new ModuleAccessService())->requirePermission($context,'inventory-ledger','inventory.manage');
         if($recordId<1||!is_array($lines)||$lines===[]||count($lines)>100) {
-            throw new \\InvalidArgumentException('A material plan requires 1-100 explicit inventory lines.');
+            throw new \InvalidArgumentException('A material plan requires 1-100 explicit inventory lines.');
         }
         $normalized=[];
         foreach($lines as $line) {
-            if(!is_array($line))throw new \\InvalidArgumentException('Invalid material plan line.');
+            if(!is_array($line))throw new \InvalidArgumentException('Invalid material plan line.');
             if(!is_scalar($line['inventory_item_id']??null)||!is_scalar($line['quantity_per_basis']??null))throw new \InvalidArgumentException('Material item and quantity must be scalar values.');
             $itemId=(int)$line['inventory_item_id'];
             $quantity=trim((string)$line['quantity_per_basis']);
-            if($itemId<1||!preg_match('/^\\d{1,9}(?:\\.\\d{1,3})?$/',$quantity)||(float)$quantity<=0) {
-                throw new \\InvalidArgumentException('Each material requires an inventory item and positive base-unit quantity.');
+            if($itemId<1||!preg_match('/^\d{1,9}(?:\.\d{1,3})?$/',$quantity)||(float)$quantity<=0) {
+                throw new \InvalidArgumentException('Each material requires an inventory item and positive base-unit quantity.');
             }
             $normalized[$itemId]=($normalized[$itemId]??0.0)+(float)$quantity;
         }
