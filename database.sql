@@ -3762,7 +3762,6 @@ PREPARE menuchi_stmt FROM @menuchi_ddl; EXECUTE menuchi_stmt; DEALLOCATE PREPARE
 SET @menuchi_ddl = IF((SELECT COUNT(*) FROM information_schema.table_constraints WHERE constraint_schema=DATABASE() AND table_name='photography_projects' AND constraint_name='fk_photography_project_package')=0,'ALTER TABLE photography_projects ADD CONSTRAINT fk_photography_project_package FOREIGN KEY(package_id) REFERENCES photography_packages(id) ON DELETE RESTRICT','DO 0');
 PREPARE menuchi_stmt FROM @menuchi_ddl; EXECUTE menuchi_stmt; DEALLOCATE PREPARE menuchi_stmt;
 
-ALTER TABLE gym_memberships ADD KEY idx_gym_membership_plan(tenant_id,product_id,branch_id,plan_record_id);
 -- Phase 4.5 typed sub-workflows (canonical schema replay).
 CREATE TABLE IF NOT EXISTS industry_domain_records (
  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
