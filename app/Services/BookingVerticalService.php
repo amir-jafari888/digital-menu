@@ -287,7 +287,7 @@ final class BookingVerticalService
         $link=Database::one("SELECT booking_id FROM industry_record_links WHERE tenant_id=? AND product_id=? AND branch_id=? AND industry_slug='hotel' AND record_id=?",[$context->tenantId,$context->productId,$context->branchId,$reservationId]);
         $bookingId=(int)($link['booking_id']??0);
         if($bookingId<1)return;
-        $room=Database::one("SELECT r.id FROM booking_resources br JOIN resources r ON r.id=br.resource_id WHERE br.booking_id=? AND br.tenant_id=? AND br.product_id=? AND r.resource_type='hotel-room' FOR UPDATE",[$bookingId,$context->tenantId,$context->productId]);
+        $room=Database::one("SELECT r.id,r.branch_id FROM booking_resources br JOIN resources r ON r.id=br.resource_id WHERE br.booking_id=? AND br.tenant_id=? AND br.product_id=? AND r.resource_type='hotel-room' FOR UPDATE",[$bookingId,$context->tenantId,$context->productId]);
         if(!$room)return;
         $current=Database::one('SELECT status FROM hotel_room_housekeeping WHERE resource_id=? AND tenant_id=? AND product_id=? FOR UPDATE',[(int)$room['id'],$context->tenantId,$context->productId]);
         if(($current['status']??'')==='out_of_service')return;
