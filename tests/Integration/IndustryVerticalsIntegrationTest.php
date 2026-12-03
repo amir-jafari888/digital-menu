@@ -256,6 +256,12 @@ $links=$service->linkOperationalReferences($cleaningContext,$recordIds['cleaning
 ]);
 verticalAssert((int)($links['customer_profile_id']??0)===$cleaningCustomerId&&(int)($links['staff_profile_id']??0)===$cleaningStaffId&&(int)($links['booking_id']??0)>0,'Vertical workflow records must link to CRM customers and availability-backed staff assignments.');
 verticalAssert(($links['booking_status']??'')==='confirmed','A vertical staff assignment must be represented by a confirmed shared booking.');
+$service->transition($cleaningContext,$recordIds['cleaning'],'assigned');
+$service->transition($cleaningContext,$recordIds['cleaning'],'in_progress');
+$service->transition($cleaningContext,$recordIds['cleaning'],'completed');
+$completedLinks=$service->operationalLinks($cleaningContext,$recordIds['cleaning']);
+$assignmentStatus=(string)Database::scalar('SELECT status FROM staff_assignments WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=0',[(int)$completedLinks['staff_assignment_id'],$cleaningContext->tenantId,$cleaningContext->productId]);
+verticalAssert(($completedLinks['booking_status']??'')==='completed'&&$assignmentStatus==='completed','Completing a linked vertical work item must complete its shared Booking and Staff assignment atomically.');
 $otherCustomerId=$crmEngine->create($otherContext,['display_name'=>'Other tenant customer','phone'=>'09129990002']);
 verticalExpect(DomainException::class,static function()use($service,$cleaningContext,$recordIds,$otherCustomerId):void{
     $service->linkOperationalReferences($cleaningContext,$recordIds['cleaning'],['customer_id'=>$otherCustomerId]);

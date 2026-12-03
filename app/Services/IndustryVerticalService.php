@@ -153,6 +153,43 @@ final class IndustryVerticalService
             if ($definition['industry'] === 'event-venue' && in_array($nextStatus, ['reserved','confirmed'], true)) {
                 $this->validateReservationCapacity($context, $definition, $record, $recordId);
             }
+            $bookingTarget=null;
+            if($nextStatus==='canceled')$bookingTarget='canceled';
+            elseif($nextStatus==='no_show')$bookingTarget='no_show';
+            elseif(in_array($definition['industry'],['travel-agency','hotel','auto-repair','car-wash','clinic','veterinary','bakery','florist','laundry','cleaning','photography','event-venue','service-company'],true)){
+                $terminal=[
+                    'travel-agency'=>['completed'],
+                    'hotel'=>['checked_out'],
+                    'auto-repair'=>['delivered'],
+                    'car-wash'=>['completed'],
+                    'clinic'=>['completed'],
+                    'veterinary'=>['completed'],
+                    'bakery'=>['delivered'],
+                    'florist'=>['delivered'],
+                    'laundry'=>['delivered'],
+                    'cleaning'=>['completed'],
+                    'photography'=>['delivered'],
+                    'event-venue'=>['completed'],
+                    'service-company'=>['completed'],
+                ];
+                if(in_array($nextStatus,$terminal[$definition['industry']]??[],true))$bookingTarget='completed';
+            }
+            if($bookingTarget!==null){
+                $link=Database::one('SELECT booking_id,staff_assignment_id FROM industry_record_links WHERE tenant_id=? AND product_id=? AND branch_id=? AND industry_slug=? AND record_id=? FOR UPDATE',[$context->tenantId,$context->productId,$context->branchId,$definition['industry'],$recordId]);
+                $bookingId=(int)($link['booking_id']??0);
+                if($bookingId>0){
+                    $booking=Database::one('SELECT id,status FROM bookings WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? FOR UPDATE',[$bookingId,$context->tenantId,$context->productId,$context->branchId]);
+                    if(!$booking)throw new \DomainException('Linked shared booking is missing from the current scope.');
+                    if((string)$booking['status']!==$bookingTarget){
+                        $assignmentId=(int)($link['staff_assignment_id']??0);
+                        if($assignmentId>0&&in_array($bookingTarget,['completed','canceled'],true)){
+                            (new StaffWorkforceService())->transitionAssignment($context,$assignmentId,$bookingTarget,'Vertical workflow '.$nextStatus);
+                        }else{
+                            (new ResourceBookingService())->transitionBooking($context,$bookingId,$bookingTarget,'Vertical workflow '.$nextStatus);
+                        }
+                    }
+                }
+            }
             if($definition['industry']==='bakery'&&$nextStatus==='in_production'){
                 $link=Database::one('SELECT production_recipe_id FROM industry_record_links WHERE tenant_id=? AND product_id=? AND branch_id=? AND industry_slug=? AND record_id=? FOR UPDATE',[$context->tenantId,$context->productId,$context->branchId,'bakery',$recordId]);
                 $recipeId=(int)($link['production_recipe_id']??0);
