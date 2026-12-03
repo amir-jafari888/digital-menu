@@ -916,6 +916,17 @@ $placed=OrderService::place($tenantIds['restaurant'],['items'=>[['id'=>$itemId,'
 phase4Assert(($placed['ok']??false)===true,'Product-owned menu must accept its own items.');
 $stored=Database::one('SELECT saas_product_id,menu_id FROM orders WHERE id=?',[(int)$placed['order']['id']]);
 phase4Assert((int)$stored['saas_product_id']===$productIds['restaurant']&&(int)$stored['menu_id']===$menuId,'New order must inherit SaaS product ownership from its menu.');
+$editItem=Database::insert('INSERT INTO products(tenant_id,category_id,name,price,is_available) VALUES(?,?,?,?,1)',[$tenantIds['restaurant'],$catId,'Menu-owned tea',400]);
+$edited=OrderService::updateItems((int)$placed['order']['id'],$tenantIds['restaurant'],$productIds['restaurant'],0,[['id'=>$itemId,'qty'=>2],['id'=>$editItem,'qty'=>1]],$ownerId);
+phase4Assert(($edited['ok']??false)===true&&(int)$edited['order']['total']===900,'Pending product-owned orders must support atomic item correction using database prices.');
+$editedLines=Database::all('SELECT product_id,quantity FROM order_items WHERE order_id=? ORDER BY product_id',[(int)$placed['order']['id']]);
+phase4Assert(count($editedLines)===2,'Order correction must replace the item set atomically.');
+$badEdit=OrderService::updateItems((int)$placed['order']['id'],$tenantIds['restaurant'],$productIds['restaurant'],0,[['id'=>$itemId,'qty'=>1],['id'=>$otherItem??0,'qty'=>1]],$ownerId);
+phase4Assert(($badEdit['ok']??true)===false,'Order correction must reject items from another menu.');
+$confirmedEdit=OrderService::updateStatus((int)$placed['order']['id'],$tenantIds['restaurant'],'confirmed',$ownerId,$productIds['restaurant'],0);
+phase4Assert(($confirmedEdit['ok']??false)===true,'Product-scoped order status transition must succeed.');
+$lateEdit=OrderService::updateItems((int)$placed['order']['id'],$tenantIds['restaurant'],$productIds['restaurant'],0,[['id'=>$itemId,'qty'=>1]],$ownerId);
+phase4Assert(($lateEdit['ok']??true)===false,'Order items must become immutable after confirmation.');
 $otherMenu=$menuService->create($contexts['restaurant'],'Restaurant second menu');
 $otherCat=Database::insert('INSERT INTO categories(tenant_id,menu_id,name,is_active) VALUES(?,?,?,1)',[$tenantIds['restaurant'],$otherMenu,'Desserts']);
 $otherItem=Database::insert('INSERT INTO products(tenant_id,category_id,name,price,is_available) VALUES(?,?,?,?,1)',[$tenantIds['restaurant'],$otherCat,'Menu-owned cake',300]);
