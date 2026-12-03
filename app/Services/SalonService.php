@@ -64,6 +64,7 @@ final class SalonService
                 [$context->tenantId,$userId]
             );
             if(!$membership)throw new \DomainException('Staff login must belong to an active tenant member.');
+            $membershipId=(int)$membership['id'];
             if($context->branchId>0&&$membership['branch_scope_mode']==='selected'&&!Database::scalar(
                 'SELECT id FROM membership_branch_scopes WHERE membership_id=? AND branch_id=?',
                 [(int)$membership['id'],$context->branchId]
