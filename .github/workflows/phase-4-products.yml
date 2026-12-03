@@ -4,6 +4,8 @@ on:
   pull_request:
     branches:
       - "phase-3/**"
+      - "phase-4/**"
+      - "phase-4.3/**"
   push:
     branches:
       - "phase-4/**"
