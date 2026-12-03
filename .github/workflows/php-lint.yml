@@ -5,9 +5,11 @@ on:
     branches:
       - main
       - "phase-0/**"
+      - "phase-1/**"
   pull_request:
     branches:
       - main
+      - "phase-1/**"
   workflow_dispatch:
 
 jobs:
@@ -36,3 +38,95 @@ jobs:
           for file in "${files[@]}"; do
             php -l "$file"
           done
+      - name: Run SaaS Core smoke tests
+        run: php tests/Unit/SaaSCorePolicyTest.php
+
+  migration-integration:
+    name: SaaS Core migration (${{ matrix.database }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        database: [mysql:8.0, mariadb:10.11]
+    services:
+      database:
+        image: ${{ matrix.database }}
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: digital_menu
+          MARIADB_ROOT_PASSWORD: root
+          MARIADB_DATABASE: digital_menu
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Set up PHP with MySQL driver
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.1"
+          extensions: pdo_mysql
+          coverage: none
+      - name: Load legacy baseline schema from main
+        run: |
+          git fetch origin main --depth=1
+          git show FETCH_HEAD:database.sql > /tmp/legacy-database.sql
+      - name: Import legacy fixture into disposable database
+        run: |
+          DB_CONTAINER="$(docker ps --filter "ancestor=${{ matrix.database }}" -q | head -n1)"
+          test -n "$DB_CONTAINER"
+          docker exec -i "$DB_CONTAINER" mysql -uroot -proot < /tmp/legacy-database.sql
+      - name: Apply additive SaaS Core migration
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: "3306"
+          DB_NAME: digital_menu
+          DB_USER: root
+          DB_PASS: root
+          APP_ENV: testing
+          MIGRATIONS_ENABLED: "1"
+          MIGRATIONS_BACKUP_CONFIRMED: "1"
+        run: php bin/migrate.php --apply
+      - name: Verify migration backfill and schema
+        run: |
+          DB_CONTAINER="$(docker ps --filter "ancestor=${{ matrix.database }}" -q | head -n1)"
+          query() { docker exec "$DB_CONTAINER" mysql -uroot -proot -N -e "$1" digital_menu; }
+          query "SELECT 'industries', COUNT(*) FROM industries UNION ALL SELECT 'saas_products', COUNT(*) FROM saas_products UNION ALL SELECT 'tenant_memberships', COUNT(*) FROM tenant_memberships UNION ALL SELECT 'membership_roles', COUNT(*) FROM membership_roles UNION ALL SELECT 'plans_with_product', COUNT(*) FROM plans WHERE product_id IS NOT NULL UNION ALL SELECT 'subscriptions_with_product', COUNT(*) FROM subscriptions WHERE product_id IS NOT NULL UNION ALL SELECT 'tenants_with_industry', COUNT(*) FROM tenants WHERE industry_id IS NOT NULL UNION ALL SELECT 'schema_migrations', COUNT(*) FROM schema_migrations"
+          test "$(query "SELECT COUNT(*) FROM industries")" -eq 22
+          test "$(query "SELECT COUNT(*) FROM saas_products")" -eq 1
+          test "$(query "SELECT COUNT(*) FROM tenant_memberships")" -eq 2
+          test "$(query "SELECT COUNT(*) FROM membership_roles")" -eq 2
+          test "$(query "SELECT COUNT(*) FROM plans WHERE product_id IS NOT NULL")" -eq 3
+          test "$(query "SELECT COUNT(*) FROM subscriptions WHERE product_id IS NOT NULL")" -eq 1
+          test "$(query "SELECT COUNT(*) FROM tenants WHERE industry_id IS NOT NULL")" -eq 1
+          test "$(query "SELECT COUNT(*) FROM schema_migrations")" -eq 1
+      - name: Run SaaS Core integration tests
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: "3306"
+          DB_NAME: digital_menu
+          DB_USER: root
+          DB_PASS: root
+          APP_ENV: testing
+        run: php tests/Integration/SaaSCoreIntegrationTest.php
+
+      - name: Validate canonical fresh-install schema (twice)
+        run: |
+          DB_CONTAINER="$(docker ps --filter "ancestor=${{ matrix.database }}" -q | head -n1)"
+          sed 's/digital_menu/digital_menu_canonical/g' database.sql > /tmp/canonical.sql
+          docker exec -i "$DB_CONTAINER" mysql -uroot -proot < /tmp/canonical.sql
+          docker exec -i "$DB_CONTAINER" mysql -uroot -proot < /tmp/canonical.sql
+          query() { docker exec "$DB_CONTAINER" mysql -uroot -proot -N -e "$1" digital_menu_canonical; }
+          test "$(query "SELECT COUNT(*) FROM industries")" -eq 22
+          test "$(query "SELECT COUNT(*) FROM saas_products")" -eq 1
+          test "$(query "SELECT COUNT(*) FROM tenant_memberships")" -eq 2
+          test "$(query "SELECT COUNT(*) FROM plans WHERE product_id IS NOT NULL")" -eq 3
+          test "$(query "SELECT COUNT(*) FROM subscriptions WHERE product_id IS NOT NULL")" -eq 1
+          test "$(query "SELECT COUNT(*) FROM schema_migrations")" -eq 1

@@ -25,6 +25,26 @@ CREATE DATABASE IF NOT EXISTS `digital_menu`
 USE `digital_menu`;
 
 -- Drop in reverse dependency order so a re-import always starts clean.
+-- Drop phase-one platform tables before their dependencies.
+DROP TABLE IF EXISTS `schema_migrations`;
+DROP TABLE IF EXISTS `subscription_entitlement_snapshots`;
+DROP TABLE IF EXISTS `subscription_history`;
+DROP TABLE IF EXISTS `subscription_entitlements`;
+DROP TABLE IF EXISTS `plan_entitlements`;
+DROP TABLE IF EXISTS `audit_events`;
+DROP TABLE IF EXISTS `membership_branch_scopes`;
+DROP TABLE IF EXISTS `membership_roles`;
+DROP TABLE IF EXISTS `role_permissions`;
+DROP TABLE IF EXISTS `tenant_memberships`;
+DROP TABLE IF EXISTS `branches`;
+DROP TABLE IF EXISTS `product_modules`;
+DROP TABLE IF EXISTS `modules`;
+DROP TABLE IF EXISTS `roles`;
+DROP TABLE IF EXISTS `permissions`;
+DROP TABLE IF EXISTS `features`;
+DROP TABLE IF EXISTS `plans`;
+DROP TABLE IF EXISTS `saas_products`;
+DROP TABLE IF EXISTS `industries`;
 DROP TABLE IF EXISTS `uploaded_files`;
 DROP TABLE IF EXISTS `audit_logs`;
 DROP TABLE IF EXISTS `settings`;
@@ -54,12 +74,15 @@ DROP TABLE IF EXISTS `plans`;
 -- ----------------------------------------------------------------------------
 CREATE TABLE `plans` (
     `id`            TINYINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `product_id`    INT UNSIGNED NULL,
     `slug`          VARCHAR(40)  NOT NULL,
     `name`          VARCHAR(80)  NOT NULL,
     `description`   VARCHAR(255) NOT NULL DEFAULT '',
     `monthly_price` INT UNSIGNED NOT NULL DEFAULT 0,
     `yearly_price`  INT UNSIGNED NOT NULL DEFAULT 0,
     `features`      JSON NULL,
+    `status`        ENUM('development','testing','published','disabled') NOT NULL DEFAULT 'development',
+    `version`       INT UNSIGNED NOT NULL DEFAULT 1,
     `sort_order`    TINYINT UNSIGNED NOT NULL DEFAULT 0,
     `is_active`     TINYINT(1)   NOT NULL DEFAULT 1,
     `created_at`    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -76,6 +99,7 @@ CREATE TABLE `tenants` (
     `name`          VARCHAR(120) NOT NULL,
     `slug`          VARCHAR(60)  NOT NULL,
     `category`      ENUM('cafe','restaurant','bakery','dessert','other') NOT NULL DEFAULT 'cafe',
+    `industry_id`   INT UNSIGNED NULL,
     `description`   VARCHAR(500) NOT NULL DEFAULT '',
     `phone`         VARCHAR(20)  NULL,
     `address`       VARCHAR(255) NOT NULL DEFAULT '',
@@ -395,11 +419,13 @@ CREATE TABLE `contact_messages` (
 CREATE TABLE `subscriptions` (
     `id`         INT UNSIGNED NOT NULL AUTO_INCREMENT,
     `tenant_id`  INT UNSIGNED NOT NULL,
+    `product_id` INT UNSIGNED NULL,
     `plan_id`    TINYINT UNSIGNED NOT NULL,
     `billing`    ENUM('monthly','yearly') NOT NULL DEFAULT 'monthly',
     `price`      INT UNSIGNED NOT NULL DEFAULT 0,
     `starts_at`  DATE NOT NULL,
     `ends_at`    DATE NOT NULL,
+    `canceled_at` DATETIME NULL,
     `status`     ENUM('trial','active','expired','canceled') NOT NULL DEFAULT 'trial',
     `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -475,7 +501,141 @@ CREATE TABLE `settings` (
     PRIMARY KEY (`key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- ============================================================================
+
+CREATE TABLE industries (
+ id INT UNSIGNED NOT NULL AUTO_INCREMENT,slug VARCHAR(80) NOT NULL,name VARCHAR(120) NOT NULL,description VARCHAR(500) NOT NULL DEFAULT '',
+ status ENUM('development','testing','published','disabled') NOT NULL DEFAULT 'development',sort_order SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+ created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ PRIMARY KEY(id),UNIQUE KEY uq_industries_slug(slug),KEY idx_industries_status(status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE saas_products (
+ id INT UNSIGNED NOT NULL AUTO_INCREMENT,industry_id INT UNSIGNED NOT NULL,slug VARCHAR(80) NOT NULL,name VARCHAR(120) NOT NULL,
+ description VARCHAR(500) NOT NULL DEFAULT '',status ENUM('development','testing','published','disabled') NOT NULL DEFAULT 'development',
+ version INT UNSIGNED NOT NULL DEFAULT 1,sort_order SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+ created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ PRIMARY KEY(id),UNIQUE KEY uq_saas_products_slug(slug),KEY idx_saas_products_industry_status(industry_id,status),
+ CONSTRAINT fk_saas_products_industry FOREIGN KEY(industry_id) REFERENCES industries(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE modules (
+ id INT UNSIGNED NOT NULL AUTO_INCREMENT,slug VARCHAR(100) NOT NULL,name VARCHAR(120) NOT NULL,version VARCHAR(30) NOT NULL DEFAULT '1.0.0',
+ status ENUM('development','testing','published','disabled') NOT NULL DEFAULT 'development',manifest_json JSON NOT NULL,
+ created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ PRIMARY KEY(id),UNIQUE KEY uq_modules_slug(slug)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE product_modules (
+ product_id INT UNSIGNED NOT NULL,module_id INT UNSIGNED NOT NULL,is_required TINYINT(1) NOT NULL DEFAULT 0,
+ PRIMARY KEY(product_id,module_id),CONSTRAINT fk_product_modules_product FOREIGN KEY(product_id) REFERENCES saas_products(id) ON DELETE CASCADE,
+ CONSTRAINT fk_product_modules_module FOREIGN KEY(module_id) REFERENCES modules(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE tenant_memberships (
+ id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,tenant_id INT UNSIGNED NOT NULL,user_id INT UNSIGNED NOT NULL,
+ status ENUM('invited','active','suspended','revoked') NOT NULL DEFAULT 'invited',
+ branch_scope_mode ENUM('all','selected') NOT NULL DEFAULT 'all',joined_at DATETIME NULL,revoked_at DATETIME NULL,
+ created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ PRIMARY KEY(id),UNIQUE KEY uq_membership_tenant_user(tenant_id,user_id),KEY idx_membership_user_status(user_id,status),
+ CONSTRAINT fk_membership_tenant FOREIGN KEY(tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
+ CONSTRAINT fk_membership_user FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE roles (
+ id INT UNSIGNED NOT NULL AUTO_INCREMENT,tenant_id INT UNSIGNED NULL,slug VARCHAR(80) NOT NULL,name VARCHAR(120) NOT NULL,
+ description VARCHAR(255) NOT NULL DEFAULT '',is_system TINYINT(1) NOT NULL DEFAULT 0,status ENUM('active','disabled') NOT NULL DEFAULT 'active',
+ PRIMARY KEY(id),UNIQUE KEY uq_roles_tenant_slug(tenant_id,slug),KEY idx_roles_slug(slug),
+ CONSTRAINT fk_roles_tenant FOREIGN KEY(tenant_id) REFERENCES tenants(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE permissions (
+ id INT UNSIGNED NOT NULL AUTO_INCREMENT,slug VARCHAR(120) NOT NULL,name VARCHAR(120) NOT NULL,description VARCHAR(255) NOT NULL DEFAULT '',
+ PRIMARY KEY(id),UNIQUE KEY uq_permissions_slug(slug)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE role_permissions (
+ role_id INT UNSIGNED NOT NULL,permission_id INT UNSIGNED NOT NULL,PRIMARY KEY(role_id,permission_id),
+ CONSTRAINT fk_role_permissions_role FOREIGN KEY(role_id) REFERENCES roles(id) ON DELETE CASCADE,
+ CONSTRAINT fk_role_permissions_permission FOREIGN KEY(permission_id) REFERENCES permissions(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE membership_roles (
+ membership_id BIGINT UNSIGNED NOT NULL,role_id INT UNSIGNED NOT NULL,PRIMARY KEY(membership_id,role_id),
+ CONSTRAINT fk_membership_roles_membership FOREIGN KEY(membership_id) REFERENCES tenant_memberships(id) ON DELETE CASCADE,
+ CONSTRAINT fk_membership_roles_role FOREIGN KEY(role_id) REFERENCES roles(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE branches (
+ id INT UNSIGNED NOT NULL AUTO_INCREMENT,tenant_id INT UNSIGNED NOT NULL,name VARCHAR(120) NOT NULL,slug VARCHAR(60) NOT NULL,
+ status ENUM('active','inactive','archived') NOT NULL DEFAULT 'active',address VARCHAR(255) NOT NULL DEFAULT '',phone VARCHAR(20) NULL,
+ created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ PRIMARY KEY(id),UNIQUE KEY uq_branches_tenant_slug(tenant_id,slug),KEY idx_branches_tenant_status(tenant_id,status),
+ CONSTRAINT fk_branches_tenant FOREIGN KEY(tenant_id) REFERENCES tenants(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE membership_branch_scopes (
+ membership_id BIGINT UNSIGNED NOT NULL,branch_id INT UNSIGNED NOT NULL,PRIMARY KEY(membership_id,branch_id),
+ CONSTRAINT fk_branch_scope_membership FOREIGN KEY(membership_id) REFERENCES tenant_memberships(id) ON DELETE CASCADE,
+ CONSTRAINT fk_branch_scope_branch FOREIGN KEY(branch_id) REFERENCES branches(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE features (
+ id INT UNSIGNED NOT NULL AUTO_INCREMENT,feature_key VARCHAR(120) NOT NULL,name VARCHAR(120) NOT NULL,
+ value_type ENUM('boolean','integer','json') NOT NULL DEFAULT 'boolean',description VARCHAR(255) NOT NULL DEFAULT '',
+ PRIMARY KEY(id),UNIQUE KEY uq_features_key(feature_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE plan_entitlements (
+ plan_id TINYINT UNSIGNED NOT NULL,feature_key VARCHAR(120) NOT NULL,value_json JSON NOT NULL,PRIMARY KEY(plan_id,feature_key),
+ CONSTRAINT fk_plan_entitlements_plan FOREIGN KEY(plan_id) REFERENCES plans(id) ON DELETE CASCADE,
+ CONSTRAINT fk_plan_entitlements_feature FOREIGN KEY(feature_key) REFERENCES features(feature_key) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE subscription_entitlements (
+ subscription_id INT UNSIGNED NOT NULL,feature_key VARCHAR(120) NOT NULL,value_json JSON NOT NULL,source_version INT UNSIGNED NOT NULL DEFAULT 1,
+ PRIMARY KEY(subscription_id,feature_key),CONSTRAINT fk_subscription_entitlements_subscription FOREIGN KEY(subscription_id) REFERENCES subscriptions(id) ON DELETE CASCADE,
+ CONSTRAINT fk_subscription_entitlements_feature FOREIGN KEY(feature_key) REFERENCES features(feature_key) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE subscription_entitlement_snapshots (
+ subscription_id INT UNSIGNED NOT NULL,plan_version INT UNSIGNED NOT NULL,created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(subscription_id),CONSTRAINT fk_entitlement_snapshot_subscription FOREIGN KEY(subscription_id) REFERENCES subscriptions(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE subscription_history (
+ id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,subscription_id INT UNSIGNED NOT NULL,tenant_id INT UNSIGNED NOT NULL,
+ actor_user_id INT UNSIGNED NULL,action VARCHAR(40) NOT NULL,snapshot_json JSON NULL,created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(id),KEY idx_subscription_history_tenant(tenant_id,created_at),
+ CONSTRAINT fk_subscription_history_subscription FOREIGN KEY(subscription_id) REFERENCES subscriptions(id) ON DELETE CASCADE,
+ CONSTRAINT fk_subscription_history_tenant FOREIGN KEY(tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
+ CONSTRAINT fk_subscription_history_actor FOREIGN KEY(actor_user_id) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE schema_migrations (
+ migration VARCHAR(190) NOT NULL PRIMARY KEY,applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE audit_events (
+ id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,tenant_id INT UNSIGNED NULL,actor_user_id INT UNSIGNED NULL,event_key VARCHAR(120) NOT NULL,
+ subject_type VARCHAR(60) NULL,subject_id BIGINT UNSIGNED NULL,payload_json JSON NULL,created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(id),KEY idx_audit_events_tenant_time(tenant_id,created_at),KEY idx_audit_events_actor_time(actor_user_id,created_at),
+ CONSTRAINT fk_audit_events_tenant FOREIGN KEY(tenant_id) REFERENCES tenants(id) ON DELETE SET NULL,
+ CONSTRAINT fk_audit_events_actor FOREIGN KEY(actor_user_id) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+ALTER TABLE tenants ADD CONSTRAINT fk_tenants_industry FOREIGN KEY(industry_id) REFERENCES industries(id) ON DELETE SET NULL;
+ALTER TABLE plans ADD CONSTRAINT fk_plans_product FOREIGN KEY(product_id) REFERENCES saas_products(id) ON DELETE SET NULL;
+ALTER TABLE subscriptions ADD CONSTRAINT fk_subscriptions_product FOREIGN KEY(product_id) REFERENCES saas_products(id) ON DELETE SET NULL;
+
+INSERT IGNORE INTO industries(slug,name,status,sort_order) VALUES
+('restaurant','رستوران و فست‌فود','development',10),('cafe','کافه','development',20),('education','آموزشگاه و مدرسه','development',30),
+('salon','سالن زیبایی و آرایشگاه','development',40),('gym','باشگاه ورزشی','development',50),('clinic','کلینیک و مرکز درمانی','development',60),
+('apparel','فروشگاه پوشاک','development',70),('real-estate','املاک','development',80),('travel-agency','آژانس مسافرتی','development',90),
+('hotel','هتل و اقامتگاه','development',100),('auto-repair','تعمیرگاه خودرو','development',110),('car-wash','کارواش','development',120),
+('pet-shop','پت‌شاپ','development',130),('veterinary','دامپزشکی','development',140),('bakery','قنادی و شیرینی‌فروشی','development',150),
+('florist','گل‌فروشی','development',160),('laundry','خشکشویی','development',170),('cleaning','خدمات نظافت','development',180),
+('photography','عکاسی و آتلیه','development',190),('event-venue','تالار و تشریفات','development',200),
+('service-company','شرکت خدماتی','development',210),('other','سایر / محصول عمومی','development',999);
+INSERT IGNORE INTO saas_products(industry_id,slug,name,status) SELECT id,'menuchi-core','هسته محصولات منوچی','development' FROM industries WHERE slug='other';
+UPDATE tenants t JOIN industries i ON i.slug=CASE t.category WHEN 'dessert' THEN 'bakery' ELSE t.category END SET t.industry_id=i.id WHERE t.industry_id IS NULL;
+INSERT IGNORE INTO roles(tenant_id,slug,name,is_system) VALUES (NULL,'owner','مالک کسب‌وکار',1),(NULL,'manager','مدیر',1),(NULL,'staff','کارمند',1),(NULL,'platform_admin','مدیر پلتفرم',1);
+INSERT IGNORE INTO permissions(slug,name) VALUES
+('tenant.view','مشاهده کسب‌وکار'),('tenant.manage','مدیریت کسب‌وکار'),('members.view','مشاهده اعضا'),('members.manage','مدیریت اعضا'),
+('branches.view','مشاهده شعب'),('branches.manage','مدیریت شعب'),('catalog.view','مشاهده کاتالوگ'),('catalog.manage','مدیریت کاتالوگ'),
+('subscription.view','مشاهده اشتراک'),('subscription.manage','مدیریت اشتراک'),('reports.view','مشاهده گزارش‌ها'),('settings.manage','مدیریت تنظیمات'),
+('menu.view','مشاهده منو'),('menu.manage','مدیریت منو'),('categories.manage','مدیریت دسته‌ها'),('products.manage','مدیریت محصولات'),
+('orders.view','مشاهده سفارش‌ها'),('orders.update','به‌روزرسانی سفارش‌ها'),('orders.manage','مدیریت سفارش‌ها'),('customers.manage','مدیریت مشتریان'),
+('rewards.manage','مدیریت وفاداری'),('campaigns.manage','مدیریت کمپین‌ها'),('uploads.manage','مدیریت فایل‌ها'),('tables.manage','مدیریت میزها'),('users.manage','مدیریت کاربران');
+INSERT IGNORE INTO role_permissions(role_id,permission_id) SELECT r.id,p.id FROM roles r CROSS JOIN permissions p WHERE r.tenant_id IS NULL AND r.slug IN ('owner','platform_admin');
+INSERT IGNORE INTO role_permissions(role_id,permission_id) SELECT r.id,p.id FROM roles r JOIN permissions p WHERE r.tenant_id IS NULL AND r.slug='manager' AND p.slug IN ('tenant.view','members.view','branches.view','catalog.view','catalog.manage','subscription.view','reports.view','menu.view','menu.manage','categories.manage','products.manage','orders.view','orders.update','orders.manage','customers.manage','rewards.manage','campaigns.manage','uploads.manage','tables.manage','users.manage');
+INSERT IGNORE INTO role_permissions(role_id,permission_id) SELECT r.id,p.id FROM roles r JOIN permissions p WHERE r.tenant_id IS NULL AND r.slug='staff' AND p.slug IN ('tenant.view','catalog.view','reports.view','menu.view','orders.view','orders.update');
+INSERT IGNORE INTO tenant_memberships(tenant_id,user_id,status,joined_at) SELECT tenant_id,id,'active',created_at FROM users WHERE tenant_id IS NOT NULL;
+INSERT IGNORE INTO membership_roles(membership_id,role_id) SELECT tm.id,r.id FROM tenant_memberships tm JOIN users u ON u.id=tm.user_id JOIN roles r ON r.tenant_id IS NULL AND r.slug=CASE u.role WHEN 'owner' THEN 'owner' WHEN 'staff' THEN 'staff' ELSE 'owner' END;
+INSERT IGNORE INTO schema_migrations(migration) VALUES ('001_saas_core.sql');
+
 --  Demo data
 -- ============================================================================
 
@@ -487,10 +647,14 @@ INSERT INTO `plans` (`id`, `slug`, `name`, `description`, `monthly_price`, `year
 (3, 'business', 'کسب‌وکار', 'برای چند شعبه و رشد جدی از طریق تبلیغات.', 590000, 5900000,
  JSON_ARRAY('همه‌ی امکانات حرفه‌ای', 'تبلیغات در اپ سراغ', 'چند شعبه و چند منو', 'گزارش پیشرفته و خروجی', 'پشتیبانی اولویت‌دار'), 3);
 
+UPDATE `plans` SET `product_id` = (SELECT `id` FROM `saas_products` WHERE `slug` = 'menuchi-core' LIMIT 1);
+
 INSERT INTO `tenants` (`id`, `name`, `slug`, `category`, `description`, `phone`, `address`, `status`, `plan_id`, `trial_ends_at`) VALUES
 (1, 'کافه منوچی', 'cafe-monochi', 'cafe',
  'کافه‌ای کوچک با قهوه‌ی تازه، دسر خانگی و منوی دیجیتال منوچی.',
  '021-88776655', 'تهران، خیابان ولیعصر، پلاک ۱۲۰', 'active', 2, NULL);
+
+UPDATE `tenants` t JOIN `industries` i ON i.slug = CASE t.category WHEN 'dessert' THEN 'bakery' ELSE t.category END SET t.industry_id = i.id WHERE t.industry_id IS NULL;
 
 -- Demo passwords (change them after the first login):
 --   admin@monochi.ir  Admin@1404   (super admin)
@@ -503,6 +667,9 @@ INSERT INTO `users` (`id`, `tenant_id`, `name`, `email`, `phone`, `password_hash
  '$2y$12$E.Kv5aXYy5jSRwGdz9f/QuHQbjML0bU1m5QrKEbHvRR6MtT2vRAla', 'owner', 'active', 1, NOW()),
 (3, 1, 'کارمند کافه', 'staff@monochi.ir', '09120000003',
  '$2y$12$Lw09cLoESJ2B/LTEs88IF.OdDefYOrgxcoRgsECuC/ifid4HrDWHu', 'staff', 'active', 1, NOW());
+
+INSERT IGNORE INTO `tenant_memberships` (`tenant_id`, `user_id`, `status`, `joined_at`) SELECT `tenant_id`, `id`, 'active', `created_at` FROM `users` WHERE `tenant_id` IS NOT NULL;
+INSERT IGNORE INTO `membership_roles` (`membership_id`, `role_id`) SELECT tm.id, r.id FROM `tenant_memberships` tm JOIN `users` u ON u.id=tm.user_id JOIN `roles` r ON r.tenant_id IS NULL AND r.slug=CASE u.role WHEN 'owner' THEN 'owner' WHEN 'staff' THEN 'staff' ELSE 'owner' END;
 
 INSERT INTO `menus` (`id`, `tenant_id`, `name`, `is_default`, `is_published`, `qr_token`) VALUES
 (1, 1, 'منوی اصلی', 1, 1, 'a1b2c3d4e5f60718293a4b5c6d7e8f90');
@@ -568,6 +735,8 @@ INSERT INTO `contact_messages` (`name`, `contact`, `subject`, `message`, `ip_has
 
 INSERT INTO `subscriptions` (`id`, `tenant_id`, `plan_id`, `billing`, `price`, `starts_at`, `ends_at`, `status`) VALUES
 (1, 1, 2, 'monthly', 290000, CURDATE() - INTERVAL 10 DAY, CURDATE() + INTERVAL 20 DAY, 'active');
+
+UPDATE `subscriptions` s JOIN `plans` p ON p.id = s.plan_id SET s.product_id = p.product_id WHERE s.product_id IS NULL;
 
 INSERT INTO `payments` (`tenant_id`, `subscription_id`, `amount`, `gateway`, `reference`, `status`, `paid_at`, `meta`) VALUES
 (1, 1, 290000, 'manual', 'DEMO-1001', 'paid', NOW() - INTERVAL 10 DAY, JSON_OBJECT('note', 'پرداخت آزمایشی'));

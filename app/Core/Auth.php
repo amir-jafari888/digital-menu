@@ -65,10 +65,21 @@ final class Auth
             return null;
         }
 
-        if (($row['tenant_status'] ?? null) === 'suspended') {
-            self::logout(false);
-
-            return null;
+        if (in_array(($row['tenant_status'] ?? null), ['suspended', 'archived'], true)) {
+            $hasOtherActiveMembership = false;
+            try {
+                $hasOtherActiveMembership = (int) Database::scalar(
+                    "SELECT COUNT(*) FROM tenant_memberships tm JOIN tenants t ON t.id = tm.tenant_id
+                     WHERE tm.user_id = ? AND tm.status = 'active' AND t.status IN ('pending','active')",
+                    [$id]
+                ) > 0;
+            } catch (\Throwable) {
+                $hasOtherActiveMembership = false;
+            }
+            if (!$hasOtherActiveMembership) {
+                self::logout(false);
+                return null;
+            }
         }
 
         return self::$user = $row;
@@ -89,44 +100,155 @@ final class Auth
         return (int) (self::user()['id'] ?? 0);
     }
 
+    /** @return array<int, array<string, mixed>> */
+    public static function memberships(): array
+    {
+        if (!self::check() || (self::user()['role'] ?? '') === 'super_admin') return [];
+        try {
+            return Database::all(
+                "SELECT tm.id AS membership_id, tm.tenant_id, t.name AS tenant_name, t.slug AS tenant_slug,
+                        t.status AS tenant_status, tm.joined_at
+                 FROM tenant_memberships tm JOIN tenants t ON t.id = tm.tenant_id
+                 WHERE tm.user_id = ? AND tm.status = 'active' AND t.status IN ('pending','active')
+                 ORDER BY t.name ASC",
+                [self::id()]
+            );
+        } catch (\Throwable) {
+            $user = self::user() ?? [];
+            if (!empty($user['tenant_id'])) return [[
+                'membership_id' => 0, 'tenant_id' => (int) $user['tenant_id'],
+                'tenant_name' => (string) ($user['tenant_name'] ?? ''),
+                'tenant_slug' => (string) ($user['tenant_slug'] ?? ''),
+                'tenant_status' => (string) ($user['tenant_status'] ?? ''),
+            ]];
+            return [];
+        }
+    }
+
+    public static function selectTenant(int $tenantId): void
+    {
+        if (!self::check() || (self::user()['role'] ?? '') === 'super_admin') {
+            throw new \DomainException('Tenant selection is unavailable for this account.');
+        }
+        $membership = Database::one(
+            "SELECT tm.id AS membership_id, t.id AS tenant_id, t.name, t.slug
+             FROM tenant_memberships tm JOIN tenants t ON t.id = tm.tenant_id
+             WHERE tm.user_id = ? AND tm.tenant_id = ? AND tm.status = 'active' AND t.status IN ('pending','active') LIMIT 1",
+            [self::id(), $tenantId]
+        );
+        if ($membership === null) throw new \DomainException('You are not an active member of this tenant.');
+        Session::set('active_tenant_id', $tenantId);
+        if (self::$user !== null) {
+            self::$user['tenant_id'] = $tenantId;
+            self::$user['tenant_name'] = $membership['name'];
+            self::$user['tenant_slug'] = $membership['slug'];
+            self::$user['membership_id'] = (int) $membership['membership_id'];
+            self::$user['tenant_status'] = 'active';
+        }
+    }
+
+    public static function clearTenantSelection(): void
+    {
+        Session::forget('active_tenant_id');
+        if (self::$user !== null && (self::$user['role'] ?? '') !== 'super_admin') {
+            self::$user['tenant_id'] = null;
+            self::$user['tenant_name'] = null;
+            self::$user['tenant_slug'] = null;
+            self::$user['membership_id'] = null;
+        }
+    }
+
+    /** @return array<string, mixed>|null */
+    public static function currentTenant(): ?array
+    {
+        $tenantId = self::tenantId();
+        if ($tenantId === null) return null;
+        return Database::one('SELECT id, name, slug, status, industry_id FROM tenants WHERE id = ? LIMIT 1', [$tenantId]);
+    }
+
     public static function tenantId(): ?int
     {
-        $tenant = self::user()['tenant_id'] ?? null;
+        $user = self::user();
+        if ($user === null || ($user['role'] ?? '') === 'super_admin') return null;
+        $selected = (int) Session::get('active_tenant_id', 0);
+        if ($selected > 0) {
+            foreach (self::memberships() as $membership) {
+                if ((int) $membership['tenant_id'] === $selected) return $selected;
+            }
+            Session::forget('active_tenant_id');
+        }
+        $memberships = self::memberships();
+        if (count($memberships) === 1) {
+            $tenantId = (int) $memberships[0]['tenant_id'];
+            Session::set('active_tenant_id', $tenantId);
+            return $tenantId;
+        }
+        return null;
+    }
 
-        return $tenant === null ? null : (int) $tenant;
+    /** @return array<int, string> */
+    public static function roles(): array
+    {
+        $user = self::user();
+        if ($user === null) return [];
+        if (($user['role'] ?? '') === 'super_admin') return ['super_admin'];
+        $tenantId = self::tenantId();
+        if ($tenantId === null) return [];
+        try {
+            $rows = Database::all(
+                "SELECT DISTINCT r.slug FROM tenant_memberships tm
+                 JOIN membership_roles mr ON mr.membership_id = tm.id
+                 JOIN roles r ON r.id = mr.role_id
+                 WHERE tm.user_id = ? AND tm.tenant_id = ? AND tm.status = 'active' AND r.status = 'active' AND r.slug <> 'platform_admin'
+                 ORDER BY r.id ASC",
+                [self::id(), $tenantId]
+            );
+            if ($rows !== []) return array_values(array_map(static fn(array $row): string => (string) $row['slug'], $rows));
+        } catch (\Throwable) {
+            // Before migration, keep the legacy role behavior.
+        }
+        return (int) ($user['tenant_id'] ?? 0) === $tenantId ? [(string) ($user['role'] ?? '')] : [];
     }
 
     public static function role(): string
     {
-        return (string) (self::user()['role'] ?? '');
+        return self::roles()[0] ?? '';
     }
 
     public static function isSuperAdmin(): bool
     {
-        return self::role() === 'super_admin';
+        return in_array('super_admin', self::roles(), true);
     }
 
     public static function is(string ...$roles): bool
     {
-        return in_array(self::role(), $roles, true);
+        return count(array_intersect(self::roles(), $roles)) > 0;
     }
 
     public static function can(string $ability): bool
     {
         $role = self::role();
-        if ($role === '') {
-            return false;
+        if ($role === '') return false;
+        $tenantId = self::tenantId();
+        if ($tenantId !== null) {
+            try {
+                $allowed = (int) Database::scalar(
+                    "SELECT COUNT(*) FROM tenant_memberships tm
+                     JOIN membership_roles mr ON mr.membership_id = tm.id
+                     JOIN role_permissions rp ON rp.role_id = mr.role_id
+                     JOIN permissions p ON p.id = rp.permission_id
+                     WHERE tm.user_id = ? AND tm.tenant_id = ? AND tm.status = 'active' AND p.slug = ? AND r.slug <> 'platform_admin'",
+                    [self::id(), $tenantId, $ability]
+                );
+                if ($allowed > 0) return true;
+            } catch (\Throwable) {
+                // Legacy role rules remain available before the schema migration.
+            }
         }
-
         foreach (self::ABILITIES[$role] ?? [] as $granted) {
-            if ($granted === '*' || $granted === $ability) {
-                return true;
-            }
-            if (str_ends_with($granted, '.*') && str_starts_with($ability, substr($granted, 0, -1))) {
-                return true;
-            }
+            if ($granted === '*' || $granted === $ability) return true;
+            if (str_ends_with($granted, '.*') && str_starts_with($ability, substr($granted, 0, -1))) return true;
         }
-
         return false;
     }
 
@@ -155,7 +277,7 @@ final class Auth
         if (!self::check()) {
             self::redirectToLogin();
         }
-        if (!in_array(self::role(), $roles, true)) {
+        if (!self::is(...$roles)) {
             self::forbidden();
         }
     }
@@ -237,10 +359,21 @@ final class Auth
 
         if ($user['tenant_id'] !== null) {
             $tenantStatus = Database::scalar('SELECT status FROM tenants WHERE id = ?', [(int) $user['tenant_id']]);
-            if ($tenantStatus === 'suspended') {
-                self::recordAttempt($idHash, $ipHash, false);
-
-                return ['ok' => false, 'message' => 'دسترسی این کسب‌وکار موقتاً غیرفعال شده است.'];
+            if (in_array($tenantStatus, ['suspended', 'archived'], true)) {
+                $hasOtherActiveMembership = false;
+                try {
+                    $hasOtherActiveMembership = (int) Database::scalar(
+                        "SELECT COUNT(*) FROM tenant_memberships tm JOIN tenants t ON t.id = tm.tenant_id
+                         WHERE tm.user_id = ? AND tm.status = 'active' AND t.status IN ('pending','active')",
+                        [(int) $user['id']]
+                    ) > 0;
+                } catch (\Throwable) {
+                    $hasOtherActiveMembership = false;
+                }
+                if (!$hasOtherActiveMembership) {
+                    self::recordAttempt($idHash, $ipHash, false);
+                    return ['ok' => false, 'message' => 'دسترسی این کسب‌وکار موقتاً غیرفعال شده است.'];
+                }
             }
         }
 
@@ -272,6 +405,7 @@ final class Auth
         Session::regenerate();
         Csrf::rotate();
 
+        Session::forget('active_tenant_id');
         Session::set(self::SESSION_KEY, (int) $user['id']);
         self::$user     = $user;
         self::$resolved = true;
