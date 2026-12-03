@@ -75,7 +75,7 @@ final class SalonService
         try {
             $existingProfile=$userId>0?Database::one("SELECT id,resource_id,branch_id,membership_id FROM staff_profiles WHERE tenant_id=? AND product_id=? AND user_id=? AND status='active' FOR UPDATE",[$context->tenantId,$context->productId,$userId]):null;
             if($existingProfile){
-                if(!in_array((int)$existingProfile['branch_id'],[0,$context->branchId],true)||(int)($existingProfile['resource_id']??0)<1)throw new \DomainException('Existing workforce profile is not available in this salon branch.');
+                if(!in_array((int)$existingProfile['branch_id'],[0,$context->branchId],true)||(int)($existingProfile['resource_id']??0)<1||($membershipId!==null&&(int)($existingProfile['membership_id']??0)!==$membershipId))throw new \DomainException('Existing workforce profile is not available in this salon branch.');
                 $staffProfileId=(int)$existingProfile['id'];$resourceId=(int)$existingProfile['resource_id'];
                 $sharedResource=Database::one("SELECT id FROM resources WHERE id=? AND tenant_id=? AND product_id=? AND branch_id IN (0,?) AND resource_type='staff' AND status='active' FOR UPDATE",[$resourceId,$context->tenantId,$context->productId,$context->branchId]);
                 if(!$sharedResource)throw new \DomainException('Existing workforce profile has no active Staff Resource in this product and branch.');
