@@ -26,7 +26,7 @@ final class Phase45DomainService
         'gym'=>[
             'gym-class'=>['title'=>'name','fields'=>['name'=>'string','instructor_staff_id'=>'int','room_resource_id'=>'int','duration_minutes'=>'positive_int'],'statuses'=>['draft','scheduled','in_progress','completed','canceled'],'transitions'=>['draft'=>['scheduled','canceled'],'scheduled'=>['in_progress','canceled'],'in_progress'=>['completed','canceled'],'completed'=>[],'canceled'=>[]]],
             'gym-class-session'=>['title'=>'title','fields'=>['title'=>'string','starts_at'=>'datetime','ends_at'=>'datetime','instructor_staff_id'=>'int','room_resource_id'=>'int'],'statuses'=>['scheduled','in_progress','completed','canceled'],'transitions'=>['scheduled'=>['in_progress','canceled'],'in_progress'=>['completed','canceled'],'completed'=>[],'canceled'=>[]]],
-            'gym-class-enrollment'=>['title'=>'membership_code','fields'=>['membership_id'=>'positive_int'],'statuses'=>['enrolled','attended','canceled'],'transitions'=>['enrolled'=>['attended','canceled'],'attended'=>[],'canceled'=>[]]],
+            'gym-class-enrollment'=>['title'=>'membership_id','fields'=>['membership_id'=>'positive_int'],'statuses'=>['enrolled','attended','canceled'],'transitions'=>['enrolled'=>['attended','canceled'],'attended'=>[],'canceled'=>[]]],
         ],
         'real-estate'=>[
             'property-party'=>['title'=>'name','fields'=>['name'=>'string','role'=>'enum:owner,co_owner,beneficiary,representative','phone'=>'string','contact_ref'=>'string'],'statuses'=>['active','inactive'],'transitions'=>['active'=>['inactive'],'inactive'=>['active']]],
@@ -46,7 +46,7 @@ final class Phase45DomainService
         ],
         'cleaning'=>[
             'checklist-template'=>['title'=>'name','fields'=>['name'=>'string','items'=>'array','version'=>'positive_int'],'statuses'=>['active','inactive'],'transitions'=>['active'=>['inactive'],'inactive'=>['active']]],
-            'checklist-run'=>['title'=>'reference','fields'=>['reference'=>'string','template_record_id'=>'positive_int','items'=>'array','assigned_staff_id'=>'positive_int'],'statuses'=>['open','in_progress','submitted','approved','rejected'],'transitions'=>['open'=>['in_progress','canceled'],'in_progress'=>['submitted','canceled'],'submitted'=>['approved','rejected'],'rejected'=>['in_progress'],'approved'=>[],'canceled'=>[]]],
+            'checklist-run'=>['title'=>'reference','fields'=>['reference'=>'string','template_record_id'=>'positive_int','items'=>'array','assigned_staff_id'=>'positive_int'],'statuses'=>['open','in_progress','submitted','approved','rejected','canceled'],'transitions'=>['open'=>['in_progress','canceled'],'in_progress'=>['submitted','canceled'],'submitted'=>['approved','rejected'],'rejected'=>['in_progress'],'approved'=>[],'canceled'=>[]]],
         ],
         'service-company'=>[
             'service-catalog'=>['title'=>'name','fields'=>['name'=>'string','description'=>'string','duration_minutes'=>'positive_int','price_minor'=>'nonnegative_int','currency'=>'currency'],'statuses'=>['active','inactive'],'transitions'=>['active'=>['inactive'],'inactive'=>['active']]],
@@ -102,6 +102,8 @@ final class Phase45DomainService
                 if(!$session||(string)$session['status']!=='scheduled')throw new \DomainException('Enrollment requires a scheduled class session in the current scope.');
                 if((int)$session['reserved_count'] >= (int)$session['capacity'])throw new \DomainException('Class session capacity is full.');
                 $membershipId=(int)$payload['membership_id'];
+                $duplicate=Database::scalar("SELECT id FROM industry_domain_records WHERE tenant_id=? AND product_id=? AND branch_id=? AND industry_slug='gym' AND record_kind='gym-class-enrollment' AND parent_record_id=? AND JSON_UNQUOTE(JSON_EXTRACT(payload_json,'$.membership_id'))=? AND status IN ('enrolled','attended') LIMIT 1",[$context->tenantId,$context->productId,$context->branchId,$parentId,(string)$membershipId]);
+                if($duplicate)throw new \\DomainException('This member is already enrolled in the selected class session.');
                 if(!Database::scalar('SELECT id FROM gym_memberships WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status=?',[$membershipId,$context->tenantId,$context->productId,$context->branchId,'active']))throw new \DomainException('Active membership not found in the current scope.');
                 Database::run('UPDATE industry_domain_records SET reserved_count=reserved_count+1,version=version+1 WHERE id=? AND reserved_count<capacity',[$parentId]);
             }
