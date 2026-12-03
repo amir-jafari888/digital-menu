@@ -3809,6 +3809,20 @@ INSERT IGNORE INTO features(feature_key,name,value_type,description) VALUES
 ('core.limits.notifications_monthly','سقف پیام ماهانه','integer','Product-wide monthly notification enqueue count.'),
 ('core.limits.inventory_items','حداکثر اقلام انبار','integer','Product-wide inventory item count.'),
 ('core.limits.industry_records','حداکثر رکوردهای عملیاتی','integer','Product-wide vertical and Phase 4.5 domain record count.');
+-- Phase 4.6: capability-level boolean entitlements, with no plan values assumed.
+INSERT IGNORE INTO features(feature_key,name,value_type,description)
+SELECT CONCAT('capability.',i.slug,'.',ic.capability_key,'.enabled'),
+       CONCAT('قابلیت: ',ic.name),
+       'boolean',
+       CONCAT('Capability entitlement for ',i.slug,':',ic.capability_key)
+FROM industry_capabilities ic
+JOIN industries i ON i.id=ic.industry_id
+WHERE i.slug<>'other';
+UPDATE industry_capabilities ic
+JOIN industries i ON i.id=ic.industry_id
+SET ic.entitlement_key=CONCAT('capability.',i.slug,'.',ic.capability_key,'.enabled')
+WHERE i.slug<>'other' AND ic.entitlement_key IS NULL;
+
 UPDATE industry_capabilities SET delivery_status='planned'
 WHERE delivery_status='available'
 AND NOT EXISTS (
