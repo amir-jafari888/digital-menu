@@ -266,7 +266,7 @@ final class Phase45DomainService
             }
             if($kind==='gym-class-session'&&$nextStatus==='completed'){
                 $activeEnrollments=(int)Database::scalar("SELECT COUNT(*) FROM industry_domain_records WHERE tenant_id=? AND product_id=? AND branch_id=? AND industry_slug='gym' AND record_kind='gym-class-enrollment' AND parent_record_id=? AND status='enrolled'",[$context->tenantId,$context->productId,$context->branchId,$id]);
-                if($activeEnrollments>0)throw new \\DomainException('Every enrolled member must be marked attended or canceled before class completion.');
+                if($activeEnrollments>0)throw new \DomainException('Every enrolled member must be marked attended or canceled before class completion.');
             }
             if($kind==='gym-class-session'&&$nextStatus==='canceled'){
                 $enrollments=Database::all("SELECT id FROM industry_domain_records WHERE tenant_id=? AND product_id=? AND branch_id=? AND industry_slug='gym' AND record_kind='gym-class-enrollment' AND parent_record_id=? AND status='enrolled' FOR UPDATE",[$context->tenantId,$context->productId,$context->branchId,$id]);
