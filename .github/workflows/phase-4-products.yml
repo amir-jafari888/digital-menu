@@ -24,6 +24,8 @@ jobs:
         run: |
           set -euo pipefail
           while IFS= read -r -d '' file; do php -l "$file"; done < <(find . -type f -name '*.php' -not -path './vendor/*' -print0)
+      - name: Check public menu JavaScript syntax
+        run: node --check assets/js/menu.js
       - name: SaaS Core policy smoke tests
         run: php tests/Unit/SaaSCorePolicyTest.php
 
