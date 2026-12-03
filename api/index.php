@@ -2109,6 +2109,17 @@ $router->post('/tenant/products/{productId}/salon/appointments/{appointmentId}/r
     catch (DomainException $e) { Response::error($e->getMessage(),409); }
 });
 
+$router->post('/tenant/products/{productId}/salon/staff/{staffId}/shifts', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+        $id=(new SalonService())->addStaffShift($context,(int)$params['staffId'],Request::int('weekday'),Request::string('opens_at'),Request::string('closes_at'));
+        Response::ok(['shift_id'=>$id],201);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+});
+
 $router->fallback(static function (): void {
     Response::error('مسیر API پیدا نشد.', 404);
 });
