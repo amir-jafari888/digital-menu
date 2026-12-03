@@ -72,7 +72,7 @@ final class BookingVerticalService
             $hasPhotographer=count(array_filter($resolved,static fn(array $r):bool=>$r['resource_type']==='staff'))>0;
             if(!$hasStudio||!$hasPhotographer)throw new \DomainException('Photography booking requires both a studio Resource and a photographer Staff Resource.');
         }else{
-            throw new \DomainException('This industry does not use the shared workflow booking adapter.');
+            return (new IndustryVerticalService())->linkBooking($context,$recordId,$input);
         }
         return (new IndustryVerticalService())->linkBooking($context,$recordId,$input);
     }
