@@ -1879,6 +1879,16 @@ $router->get('/tenant/products/{productId}/industry-domain/{industry}/{kind}', s
     } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
     catch (DomainException $e) { Response::error($e->getMessage(),403); }
 });
+$router->put('/tenant/products/{productId}/industry-domain/{industry}/{kind}/{recordId}', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+        Response::ok(['record'=>(new Phase45DomainService())->update($context,(string)$params['industry'],(string)$params['kind'],(int)$params['recordId'],Request::all())]);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('ویرایش رکورد دامنه‌ای با محدودیت داده مواجه شد.',409); }
+});
 $router->post('/tenant/products/{productId}/industry-domain/{industry}/{kind}', static function (array $params): void {
     if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
     Csrf::assert();
