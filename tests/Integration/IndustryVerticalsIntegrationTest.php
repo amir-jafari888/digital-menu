@@ -213,6 +213,9 @@ $serviceCompanyStaff2=verticalCreateStaffProfile($serviceCompanyContext,$service
 $gymPlan=$domainEngine->create($gymContext,'gym','gym-membership-plan',['code'=>'GYM-PLAN-30','name'=>'30 Day / 8 Sessions','duration_days'=>30,'session_limit'=>8,'description'=>'Explicit monthly access plan']);
 $plannedMembership=$service->create($gymContext,['code'=>'GYM-PLAN-MEMBER-01','member_name'=>'Plan Member','plan_name'=>'30 Day / 8 Sessions','plan_record_id'=>$gymPlan['id'],'starts_at'=>$gymToday,'ends_at'=>(new DateTimeImmutable($gymToday))->modify('+30 days')->format('Y-m-d'),'session_limit'=>8]);
 verticalAssert((int)Database::scalar('SELECT plan_record_id FROM gym_memberships WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$plannedMembership,$gymContext->tenantId,$gymContext->productId,$gymContext->branchId])===(int)$gymPlan['id'],'Gym memberships must reference a real scoped plan.');
+$renewalStart=(new DateTimeImmutable($gymToday))->modify('+31 days')->format('Y-m-d');
+$renewedMembership=$service->renewMembership($gymContext,$plannedMembership,(int)$gymPlan['id'],$renewalStart);
+verticalAssert(($renewedMembership['status']??'')==='active'&&(int)$renewedMembership['sessions_used']===0&&(string)$renewedMembership['starts_at']===$renewalStart,'Membership renewal must apply the selected plan, reset session usage and preserve explicit start dates.');
 verticalExpect(InvalidArgumentException::class,static function()use($service,$gymContext,$gymPlan,$gymToday):void{$service->create($gymContext,['code'=>'GYM-PLAN-MISMATCH','member_name'=>'Invalid Plan Member','plan_name'=>'30 Day / 8 Sessions','plan_record_id'=>$gymPlan['id'],'starts_at'=>$gymToday,'ends_at'=>(new DateTimeImmutable($gymToday))->modify('+7 days')->format('Y-m-d'),'session_limit'=>8]);},'Gym membership dates must match the selected plan duration.');
 
 $domainEngine=new Phase45DomainService();
