@@ -207,6 +207,15 @@ final class Phase45DomainService
                 foreach($newItems as $item)if(!isset($item['completed'])||!is_bool($item['completed']))throw new \InvalidArgumentException('Each checklist item requires a boolean completed value.');
             }
             $merged=array_merge($current,$payload);
+            if($kind==='service-mission'&&(array_key_exists('scheduled_at',$payload)||array_key_exists('ends_at',$payload))){
+                if(empty($merged['scheduled_at'])||empty($merged['ends_at'])||$merged['ends_at']<=$merged['scheduled_at'])throw new \\InvalidArgumentException('Mission rescheduling requires a valid start and end time.');
+                $bookingId=(int)($merged['booking_id']??0);
+                if($bookingId>0)(new ResourceBookingService())->rescheduleBooking($context,$bookingId,(string)$merged['scheduled_at'],(string)$merged['ends_at']);
+                else{
+                    $bookingId=$this->createSharedBookingIfRequired($context,$industry,$kind,(string)$row['code'],$merged);
+                    if($bookingId!==null)$merged['booking_id']=$bookingId;
+                }
+            }
             Database::run('UPDATE industry_domain_records SET payload_json=?,version=version+1 WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?', [json_encode($merged,JSON_THROW_ON_ERROR),$id,$context->tenantId,$context->productId,$context->branchId]);
             $this->audit($context,$industry,$kind,$id,'industry.domain.updated',['fields'=>array_keys($payload)]);
             $pdo->commit();
