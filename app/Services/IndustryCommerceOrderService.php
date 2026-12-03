@@ -243,7 +243,7 @@ final class IndustryCommerceOrderService
         $definition=$this->definition($context);
         $this->authorize($context,$definition,'view');
         (new ModuleAccessService())->requirePermission($context,'inventory-ledger','inventory.view');
-        $order=Database::one('SELECT id,industry_slug,code,status,idempotency_key,created_by,created_at,updated_at FROM industry_commerce_orders WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND industry_slug=?',[$orderId,$context->tenantId,$context->productId,$context->branchId,$definition['industry']]);
+        $order=Database::one('SELECT id,industry_slug,code,status,warehouse_id,reservation_id,idempotency_key,created_by,created_at,updated_at FROM industry_commerce_orders WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND industry_slug=?',[$orderId,$context->tenantId,$context->productId,$context->branchId,$definition['industry']]);
         if(!$order)throw new DomainException('Commerce order not found in the selected scope.');
         $order['lines']=Database::all('SELECT id,record_id,inventory_item_id,sku_snapshot,item_name_snapshot,unit_price_snapshot,quantity,returned_quantity FROM industry_commerce_order_lines WHERE order_id=? AND tenant_id=? AND product_id=? AND branch_id=? ORDER BY id',[$orderId,$context->tenantId,$context->productId,$context->branchId]);
         $order['returns']=Database::all('SELECT id,code,created_at FROM industry_commerce_returns WHERE order_id=? AND tenant_id=? AND product_id=? AND branch_id=? ORDER BY id',[$orderId,$context->tenantId,$context->productId,$context->branchId]);
