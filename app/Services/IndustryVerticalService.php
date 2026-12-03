@@ -207,6 +207,7 @@ final class IndustryVerticalService
     {
         $definition = $this->definition($context);
         $this->authorize($context, $definition, 'manage');
+        if($definition['industry']==='travel-agency')throw new \DomainException('Travel bookings are transitioned through their persisted Departure lifecycle.');
         if ($recordId < 1 || !in_array($nextStatus, $definition['statuses'], true)) {
             throw new \InvalidArgumentException('Invalid workflow record or status.');
         }
