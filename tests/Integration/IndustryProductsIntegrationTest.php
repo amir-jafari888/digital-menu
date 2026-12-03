@@ -916,6 +916,10 @@ $catId=Database::insert('INSERT INTO categories(tenant_id,menu_id,name,is_active
 $itemId=Database::insert('INSERT INTO products(tenant_id,category_id,name,price,is_available) VALUES(?,?,?,?,1)',[$tenantIds['restaurant'],$catId,'Menu-owned espresso',250]);
 $placed=OrderService::place($tenantIds['restaurant'],['items'=>[['id'=>$itemId,'qty'=>1]]],$menuId);
 phase4Assert(($placed['ok']??false)===true,'Product-owned menu must accept its own items.');
+$partialCart=OrderService::place($tenantIds['restaurant'],['items'=>[['id'=>$itemId,'qty'=>1],['id'=>0,'qty'=>1]]],$menuId);
+phase4Assert(($partialCart['ok']??true)===false,'Malformed cart lines must reject the whole order instead of being silently skipped.');
+$duplicateOverLimit=OrderService::place($tenantIds['restaurant'],['items'=>[['id'=>$itemId,'qty'=>60],['id'=>$itemId,'qty'=>40]]],$menuId);
+phase4Assert(($duplicateOverLimit['ok']??true)===false,'Duplicate lines must not bypass per-item quantity limits.');
 $stored=Database::one('SELECT saas_product_id,menu_id FROM orders WHERE id=?',[(int)$placed['order']['id']]);
 phase4Assert((int)$stored['saas_product_id']===$productIds['restaurant']&&(int)$stored['menu_id']===$menuId,'New order must inherit SaaS product ownership from its menu.');
 $editItem=Database::insert('INSERT INTO products(tenant_id,category_id,name,price,is_available) VALUES(?,?,?,?,1)',[$tenantIds['restaurant'],$catId,'Menu-owned tea',400]);
