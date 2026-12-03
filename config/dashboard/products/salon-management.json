@@ -1,0 +1,103 @@
+{
+  "schema_version": 1,
+  "product": "salon-management",
+  "name": "داشبورد سالن زیبایی",
+  "layout": {
+    "sidebar": "right",
+    "header": true,
+    "content_width": "wide",
+    "responsive": true
+  },
+  "theme": {
+    "colors": {
+      "primary": "#75445F",
+      "on_primary": "#FFFFFF",
+      "surface": "#FAF7F9",
+      "on_surface": "#29232A",
+      "surface_variant": "#F0E6ED",
+      "outline": "#877B84",
+      "danger": "#B3261E"
+    }
+  },
+  "navigation": [
+    {
+      "id": "overview",
+      "label": "نمای کلی",
+      "route": "/",
+      "permission": "reports.view"
+    },
+    {
+      "id": "appointments",
+      "label": "نوبت‌ها",
+      "route": "/appointments",
+      "permission": "salon.appointments.view"
+    },
+    {
+      "id": "customers",
+      "label": "مراجعان",
+      "route": "/customers",
+      "permission": "customers.view"
+    },
+    {
+      "id": "staff",
+      "label": "پرسنل",
+      "route": "/staff",
+      "permission": "salon.staff.view"
+    },
+    {
+      "id": "resources",
+      "label": "اتاق‌ها و تجهیزات",
+      "route": "/resources",
+      "permission": "resources.view",
+      "entitlement": "resource_booking.enabled"
+    }
+  ],
+  "pages": [
+    {
+      "id": "overview",
+      "route": "/",
+      "title": "نمای کلی",
+      "permission": "reports.view",
+      "widgets": [
+        {
+          "id": "today-appointments",
+          "type": "stat",
+          "title": "نوبت‌های امروز",
+          "permission": "salon.appointments.view"
+        },
+        {
+          "id": "today-revenue",
+          "type": "stat",
+          "title": "درآمد امروز",
+          "permission": "reports.view"
+        },
+        {
+          "id": "appointment-trend",
+          "type": "chart",
+          "title": "روند نوبت‌ها",
+          "permission": "reports.view"
+        },
+        {
+          "id": "recent-activity",
+          "type": "activity",
+          "title": "فعالیت‌های اخیر",
+          "permission": "reports.view"
+        }
+      ]
+    },
+    {
+      "id": "appointments",
+      "route": "/appointments",
+      "title": "نوبت‌ها",
+      "permission": "salon.appointments.view",
+      "widgets": [
+        {
+          "id": "appointments-table",
+          "type": "table",
+          "title": "فهرست نوبت‌ها",
+          "permission": "salon.appointments.view"
+        }
+      ]
+    }
+  ]
+}

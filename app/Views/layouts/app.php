@@ -87,6 +87,7 @@ if (Auth::isSuperAdmin()) {
     <meta name="theme-color" content="#f7faf3">
     <meta name="color-scheme" content="light">
     <meta name="robots" content="noindex, nofollow">
+    <meta name="csrf-token" content="<?= e(\App\Core\Csrf::token()) ?>">
 
     <title><?= e($pageTitle) ?> | <?= e(SITE_NAME) ?></title>
 
@@ -96,6 +97,7 @@ if (Auth::isSuperAdmin()) {
     <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="<?= e(asset('css/system.css')) ?>">
     <link rel="stylesheet" href="<?= e(asset('css/admin.css')) ?>">
+    <link rel="stylesheet" href="<?= e(asset('css/dashboard-engine.css')) ?>">
 </head>
 
 <body class="admin-body">
@@ -200,6 +202,7 @@ if (Auth::isSuperAdmin()) {
     </div>
 
     <script src="<?= e(asset('js/admin.js')) ?>" defer></script>
+    <script src="<?= e(asset('js/dashboard-engine.js')) ?>" defer></script>
 </body>
 
 </html>
