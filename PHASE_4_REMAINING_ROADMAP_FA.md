@@ -240,6 +240,35 @@
 - `POST /tenant/products/{productId}/industry-workflow/laundry/{recordId}/items`
 - `POST /tenant/products/{productId}/industry-workflow/laundry/{recordId}/items/{itemId}/transition`
 
+### نتیجه اجرای Scope Freeze مرحله 4.3 — 2026-12-03
+
+**وضعیت فنی:** تمام کارهای مستقل از تصمیم مالک که در این نوبت قابل پیاده‌سازی و تست بودند، انجام شده‌اند. این وضعیت به معنی پذیرش نهایی مرحله نیست؛ موارد Owner/Environment Gate پایین‌تر باز هستند.
+
+**موارد تکمیل و تست‌شده:**
+- [x] مالکیت صریح Menu و Order به SaaS Product؛ شناسه `order_items.product_id` همچنان شناسه کالای کاتالوگ است.
+- [x] پنل کاتالوگ، دسته‌بندی و منو در محدوده Product؛ منوی عمومی فقط وقتی قابل سفارش است که مالکیت Product معتبر و فعال داشته باشد.
+- [x] عدم انتساب خودکار داده‌های Legacy؛ منوی قدیمی دارای سفارش تاریخی از انتساب خودکار رد می‌شود.
+- [x] سفارش رستوران/کافه از منوی محصول‌محور، اعتبارسنجی کامل اقلام و رد سبد ناقص/نامعتبر.
+- [x] اصلاح اتمیک اقلام سفارش در وضعیت pending، جلوگیری از اصلاح پس از تأیید یا ورود به صف آشپزخانه، و ثبت snapshot قبل/بعد در Audit.
+- [x] Idempotency اصلاح سفارش با replay امن؛ retry یک اصلاح یکسان قیمت snapshot را تغییر نمی‌دهد.
+- [x] Product Isolation در Kitchen Ticket و Recipe Consumption؛ انتقال آماده‌سازی، آماده‌شدن، تحویل و لغو با وضعیت سفارش در یک تراکنش هماهنگ است.
+- [x] فروش، رزرو موجودی، fulfillment، لغو و مرجوعی جزئی/کامل Apparel و Pet Shop.
+- [x] Bakery: سفارش سفارشی، Recipe صریح، Production Batch، مصرف مواد و ثبت خروجی تولید.
+- [x] Florist: Material Plan صریح، مصرف اتمیک per-order و تحویل.
+- [x] Laundry: پذیرش و برچسب‌گذاری اقلام، پردازش مرحله‌ای، کنترل کیفیت، Rework، مصرف per-item و تحویل قلم‌به‌قلم.
+- [x] اتصال‌ها و تست‌های Integration موجود برای CRM، Staff، Resource/Booking، Inventory، Workflow و Notification در سناریوهای محصولات.
+- [x] تست‌های Integration و Migration روی MySQL 8.0 و MariaDB 10.11 و تست PHP 8.1 Syntax/Policy در Commit `53a37f8a6384f911d286df5f757c04cbebe6c4a7`.
+
+**Owner / Environment Gates — خارج از اختیار پیاده‌سازی خودکار:**
+- [ ] قرارداد مالی: currency، tax، rounding، discount، invoice، payment، refund، settlement و commission. در حال حاضر Financial Engine و قرارداد مالی قابل اتکایی در این محدوده وجود ندارد؛ هیچ محاسبه مالی فرضی اضافه نشده است.
+- [ ] تعیین تکلیف سفارش‌ها و منوهای تاریخی فاقد Product mapping. منوهای دارای سفارش تاریخی و سفارش‌های Legacy تا ارائه mapping معتبر به Product متصل نمی‌شوند.
+- [ ] سیاست Laundry برای damaged/lost، تحویل جزئی، هزینه اصلاح و مسئولیت اقلام مفقود/آسیب‌دیده.
+- [ ] سیاست ضایعات/دورریز و تعیین تکلیف خروجی تولید یا مواد مصرف‌شده در سفارش‌های لغوشده، جایی که اثر مالی/عملیاتی آن نیازمند تصمیم کسب‌وکار است.
+- [ ] اعتبارسنجی ارسال واقعی Notification با Provider credentials و receiptهای محیط عملیاتی؛ تست‌های فعلی مسیر داخلی و Outbox را پوشش می‌دهند.
+- [ ] تأیید سیاست‌های عملیاتی/مالی Booking در مواردی که به prepayment، cancellation fee یا timezone قراردادی وابسته‌اند.
+
+**تصمیم اجرایی:** Scope مرحله 4.3 ثابت می‌ماند. نقص داخل همین Scope اصلاح می‌شود؛ قابلیت جدید به این مرحله اضافه نمی‌شود. تا بسته‌شدن Owner/Environment Gates، مرحله از نظر پیاده‌سازی فنی پیش رفته و CI سبز است، اما از نظر پذیرش نهایی «Complete» اعلام نمی‌شود.
+
 ## مرحله 4.4 — تکمیل محصولات رزرو، نوبت و ظرفیت
 
 **محصولات:** سالن زیبایی، کلینیک، دامپزشکی، هتل، آژانس مسافرتی، آموزشگاه، تالار و تشریفات، عکاسی و آتلیه.
