@@ -10,6 +10,7 @@ use App\Services\InventoryEngineService;
 use App\Services\ResourceBookingService;
 use App\Services\InventoryProductionService;
 use App\Services\OrderService;
+use App\Services\BookingVerticalService;
 
 [$script,$action,$tenantId,$productId,$userId,$branchId,$targetId,$barrierId,$workerKey]=$argv+array_fill(0,9,'');
 try {
@@ -53,6 +54,17 @@ try {
             'code'=>$code,'title'=>'Concurrent booking integration test',
             'starts_at'=>$startsAt,'ends_at'=>$endsAt,'idempotency_key'=>$workerKey,
             'resources'=>[['resource_id'=>(int)$targetId,'capacity_units'=>1]],
+        ]);
+        exit(0);
+    }
+    if($action==='travel-booking') {
+        $customerId=(int)($argv[9]??0);
+        $customer=Database::one("SELECT id,display_name,phone FROM customer_profiles WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status='active'",[$customerId,$context->tenantId,$context->productId,$context->branchId]);
+        if(!$customer)throw new DomainException('Concurrent travel booking customer is outside the current scope.');
+        (new BookingVerticalService())->bookDeparture($context,(int)$targetId,[
+            'code'=>strtoupper($workerKey),'lead_name'=>(string)$customer['display_name'],
+            'contact_phone'=>(string)$customer['phone'],'customer_id'=>$customerId,
+            'passenger_count'=>1,'idempotency_key'=>$workerKey,
         ]);
         exit(0);
     }
