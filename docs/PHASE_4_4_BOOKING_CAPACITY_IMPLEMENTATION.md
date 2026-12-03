@@ -76,7 +76,8 @@ Mutating routes require authentication, CSRF validation, product/branch context 
 
 ## Migration
 - `028_booking_capacity_verticals.sql`
-- Adds Trip/Departure identity, travel booking references/idempotency, hotel housekeeping and room profiles, clinic/veterinary service catalogs, event/photography packages, Education class Resource/Booking references and the Salon-to-Staff profile link.
+- `029_booking_vertical_catalogs.sql`
+- Adds Trip/Departure identity, travel booking references/idempotency, hotel housekeeping and room profiles, clinic/veterinary service catalogs, event/photography packages, Education class Resource/Booking references and the Salon-to-Staff profile link. Both migrations are additive and replay-safe.
 - Migration is additive and replay-safe; historical travel bookings are not auto-mapped.
 
 ## Owner / operator gates still open
