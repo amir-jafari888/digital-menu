@@ -267,7 +267,7 @@ $sessionAfterCancel=$domainEngine->detail($gymContext,'gym','gym-class-session',
 $sessionBookingStatus=(string)Database::scalar('SELECT status FROM bookings WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[(int)$sessionAfterCancel['payload']['booking_id'],$gymContext->tenantId,$gymContext->productId,$gymContext->branchId]);
 verticalAssert((int)$sessionAfterCancel['reserved_count']===0&&$sessionBookingStatus==='canceled'&&($domainEngine->detail($gymContext,'gym','gym-class-enrollment',(int)$secondEnrollment['id'])['status']??'')==='canceled','Canceling a class session must release capacity, close enrollments and cancel its shared booking.');
 $raceSession=$domainEngine->create($gymContext,'gym','gym-class-session',['code'=>'GYM-SESSION-RACE','title'=>'Concurrency Session','starts_at'=>'2027-01-15 11:00:00','ends_at'=>'2027-01-15 11:45:00','instructor_staff_id'=>$gymInstructor,'room_resource_id'=>$gymRoom,'capacity'=>1,'parent_record_id'=>$gymClass['id']]);
-$raceResults=verticalConcurrentGymEnrollmentRace($gymContext,(int)$raceSession['id'],$plannedMembership);
+$raceResults=verticalConcurrentGymEnrollmentRace($gymContext,(int)$raceSession['id'],$secondMembership);
 $raceSuccess=count(array_filter($raceResults,static fn(array $result):bool=>$result['exit']===0));
 $raceConflicts=count(array_filter($raceResults,static fn(array $result):bool=>$result['exit']===10));
 verticalAssert($raceSuccess===1&&$raceConflicts===3&&(int)Database::scalar('SELECT reserved_count FROM industry_domain_records WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[(int)$raceSession['id'],$gymContext->tenantId,$gymContext->productId,$gymContext->branchId])===1,'Concurrent class enrollment must admit exactly one member into the last available seat.');
