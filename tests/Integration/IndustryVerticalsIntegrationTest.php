@@ -740,6 +740,7 @@ verticalExpect(DomainException::class,static function()use($service,$hotelContex
 verticalExpect(DomainException::class,static function()use($service,$otherContext,$recordIds):void{
     $service->transition($otherContext,$recordIds['gym'],'active');
 },'A workflow record must not cross tenant boundaries.');
+verticalExpect(DomainException::class,static function()use($domainEngine,$otherContext,$gymSession):void{$domainEngine->detail($otherContext,'gym','gym-class-session',(int)$gymSession['id']);},'Domain sub-workflows must not cross tenant boundaries.');
 
 $branchId=(new BranchService())->create((int)$gymContext->tenantId,'Vertical branch','vertical-branch');
 $branchContext=TenantContext::resolve($ownerId,$gymContext->tenantId,$branchId,$gymContext->productId);
