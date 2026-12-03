@@ -281,7 +281,9 @@ final class OrderService
     public static function updateStatus(int $orderId, int $tenantId, string $status, int $actorUserId, ?int $productId = null, ?int $branchId = null): array
     {
         $order = $productId !== null
-            ? Database::one('SELECT * FROM orders WHERE id=? AND tenant_id=? AND saas_product_id=? AND branch_id=? LIMIT 1',[$orderId,$tenantId,$productId,$branchId ?? 0])
+            ? ($branchId !== null
+                ? Database::one('SELECT * FROM orders WHERE id=? AND tenant_id=? AND saas_product_id=? AND branch_id=? LIMIT 1',[$orderId,$tenantId,$productId,$branchId])
+                : Database::one('SELECT * FROM orders WHERE id=? AND tenant_id=? AND saas_product_id=? LIMIT 1',[$orderId,$tenantId,$productId]))
             : (new Order())->findForTenant($orderId, $tenantId);
         if ($order === null) {
             return ['ok' => false, 'error' => 'سفارش پیدا نشد.'];
@@ -313,7 +315,7 @@ final class OrderService
         try {
             $updateSql='UPDATE orders SET status=?,completed_at=? WHERE id=? AND tenant_id=? AND status=?';
             $updateParams=[$status,$status==='completed'?date('Y-m-d H:i:s'):null,$orderId,$tenantId,$current];
-            if($productId!==null){$updateSql.=' AND saas_product_id=? AND branch_id=?';$updateParams[]=$productId;$updateParams[]=$branchId??0;}
+            if($productId!==null){$updateSql.=' AND saas_product_id=?';$updateParams[]=$productId;if($branchId!==null){$updateSql.=' AND branch_id=?';$updateParams[]=$branchId;}}
             $affected=Database::run($updateSql,$updateParams)->rowCount();
 
             if ($affected === 0) {
