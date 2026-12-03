@@ -74,12 +74,12 @@ function current_tenant_context(): \App\Core\TenantContext
         Response::error($e->getMessage(), 403);
     }
 }
-function current_tenant_product_context(int $productId, int $branchId = 0): \\App\\Core\\TenantContext
+function current_tenant_product_context(int $productId, int $branchId = 0): \App\Core\TenantContext
 {
     $tenantId = Auth::tenantId();
     if ($tenantId === null) Response::error('ابتدا یک کسب‌وکار را انتخاب کن.', 409);
     try {
-        $context = \\App\\Core\\TenantContext::resolve(Auth::id(), $tenantId, $branchId, $productId);
+        $context = \App\Core\TenantContext::resolve(Auth::id(), $tenantId, $branchId, $productId);
         (new ProductAccessService())->assertOperational($context);
         return $context;
     } catch (DomainException $e) {
