@@ -77,6 +77,39 @@ final class BookingVerticalService
         return (new IndustryVerticalService())->linkBooking($context,$recordId,$input);
     }
 
+    public function rescheduleWorkflowRecord(TenantContext $context,int $recordId,array $input): void
+    {
+        $industry=(string)Database::scalar('SELECT i.slug FROM saas_products p JOIN industries i ON i.id=p.industry_id WHERE p.id=?',[$context->productId]);
+        $tables=['clinic'=>'clinic_appointments','veterinary'=>'veterinary_appointments','hotel'=>'hotel_reservations','event-venue'=>'event_bookings','photography'=>'photography_projects'];
+        if(!isset($tables[$industry]))throw new \DomainException('This workflow type does not support shared booking rescheduling.');
+        $record=(new IndustryVerticalService())->detail($context,$recordId);
+        $start=$this->dateTime((string)($input['starts_at']??''));
+        $end=$this->dateTime((string)($input['ends_at']??''));
+        if($end<=$start)throw new \InvalidArgumentException('Booking end must be after its start.');
+        if(in_array($industry,['clinic','veterinary'],true)){
+            $expected=(new \DateTimeImmutable((string)$record['starts_at']))->modify('+'.(int)$record['duration_minutes'].' minutes')->getTimestamp();
+            if($end->getTimestamp()-$start->getTimestamp()!==(int)$record['duration_minutes']*60)throw new \DomainException('Appointment duration cannot change during rescheduling.');
+        }elseif($industry==='photography'){
+            if($end->getTimestamp()-$start->getTimestamp()!==(int)$record['session_duration_minutes']*60)throw new \DomainException('Photography session duration cannot change during rescheduling.');
+        }
+        $pdo=Database::pdo();$pdo->beginTransaction();
+        try{
+            $table=$tables[$industry];
+            $locked=Database::one('SELECT id FROM '.$table.' WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? FOR UPDATE',[$recordId,$context->tenantId,$context->productId,$context->branchId]);
+            $link=Database::one('SELECT booking_id FROM industry_record_links WHERE tenant_id=? AND product_id=? AND branch_id=? AND industry_slug=? AND record_id=? FOR UPDATE',[$context->tenantId,$context->productId,$context->branchId,$industry,$recordId]);
+            $bookingId=(int)($link['booking_id']??0);
+            if(!$locked||$bookingId<1)throw new \DomainException('A scoped shared Booking is required before rescheduling.');
+            (new ResourceBookingService())->rescheduleBooking($context,$bookingId,$start->format('Y-m-d H:i:s'),$end->format('Y-m-d H:i:s'));
+            if($industry==='hotel')Database::run('UPDATE hotel_reservations SET starts_at=?,ends_at=? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$start->format('Y-m-d H:i:s'),$end->format('Y-m-d H:i:s'),$recordId,$context->tenantId,$context->productId,$context->branchId]);
+            elseif($industry==='event-venue')Database::run('UPDATE event_bookings SET event_at=?,ends_at=? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$start->format('Y-m-d H:i:s'),$end->format('Y-m-d H:i:s'),$recordId,$context->tenantId,$context->productId,$context->branchId]);
+            elseif($industry==='photography')Database::run('UPDATE photography_projects SET session_at=? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$start->format('Y-m-d H:i:s'),$recordId,$context->tenantId,$context->productId,$context->branchId]);
+            else Database::run('UPDATE '.$table.' SET starts_at=? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$start->format('Y-m-d H:i:s'),$recordId,$context->tenantId,$context->productId,$context->branchId]);
+            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'industry.workflow.rescheduled',$table,$recordId,json_encode(['booking_id'=>$bookingId,'starts_at'=>$start->format('Y-m-d H:i:s'),'ends_at'=>$end->format('Y-m-d H:i:s')],JSON_THROW_ON_ERROR)]);
+            (new WorkflowReportingService())->recordTransition($context,$table,$recordId,'rescheduled',(string)($record['starts_at']??$record['event_at']??$record['session_at']??''),$start->format('Y-m-d H:i:s'),'');
+            $pdo->commit();
+        }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+    }
+
     public function createTrip(TenantContext $context,array $input): int
     {
         $this->authorize($context,'industry.travel-agency.manage');
