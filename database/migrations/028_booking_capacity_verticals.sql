@@ -100,4 +100,4 @@ PREPARE menuchi_stmt FROM @menuchi_ddl; EXECUTE menuchi_stmt; DEALLOCATE PREPARE
 SET @menuchi_ddl = IF((SELECT COUNT(*) FROM information_schema.table_constraints WHERE constraint_schema=DATABASE() AND table_name='education_classes' AND constraint_name='fk_education_instructor_resource')=0,'ALTER TABLE education_classes ADD CONSTRAINT fk_education_instructor_resource FOREIGN KEY(instructor_resource_id) REFERENCES resources(id) ON DELETE RESTRICT','DO 0');
 PREPARE menuchi_stmt FROM @menuchi_ddl; EXECUTE menuchi_stmt; DEALLOCATE PREPARE menuchi_stmt;
 SET @menuchi_ddl = IF((SELECT COUNT(*) FROM information_schema.table_constraints WHERE constraint_schema=DATABASE() AND table_name='education_classes' AND constraint_name='fk_education_class_booking')=0,'ALTER TABLE education_classes ADD CONSTRAINT fk_education_class_booking FOREIGN KEY(booking_id) REFERENCES bookings(id) ON DELETE RESTRICT','DO 0');
-PREPARE menuchi_stmt FROM @menuchi_ddl; EXECUTE PREPARE menuchi_stmt; DEALLOCATE PREPARE menuchi_stmt;
+PREPARE menuchi_stmt FROM @menuchi_ddl; EXECUTE menuchi_stmt; DEALLOCATE PREPARE menuchi_stmt;
