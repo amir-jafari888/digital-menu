@@ -84,6 +84,7 @@ final class PlanService
                     throw new \DomainException('Every product module must be published before the plan.');
                 }
             }
+            }
         }
         Database::run('UPDATE plans SET status=?,is_active=?,version=version+1 WHERE id=?',[$status,$active?1:0,$planId]);
     }
