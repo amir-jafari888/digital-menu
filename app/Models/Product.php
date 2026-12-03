@@ -47,6 +47,45 @@ final class Product extends Model
         );
     }
 
+    /**
+     * @param array{search?:string,category_id?:int,available?:bool} $filters
+     * @return array<int,array<string,mixed>>
+     */
+    public function forTenantProduct(int $tenantId,int $productId,array $filters=[],int $limit=200,int $offset=0): array
+    {
+        [$where,$params]=$this->filterSql($tenantId,$filters);
+        $where.=' AND EXISTS(SELECT 1 FROM categories pc JOIN menus pm ON pm.id=pc.menu_id AND pm.tenant_id=pc.tenant_id
+                            WHERE pc.id=p.category_id AND pc.tenant_id=p.tenant_id AND pm.saas_product_id=?)';
+        $params[]=$productId;
+        $limit=max(1,min(500,$limit));$offset=max(0,$offset);
+        return Database::all(
+            'SELECT p.*,c.name AS category_name FROM products p LEFT JOIN categories c ON c.id=p.category_id
+             WHERE '.$where.' ORDER BY c.sort_order ASC,p.sort_order ASC,p.id DESC LIMIT '.$limit.' OFFSET '.$offset,
+            $params
+        );
+    }
+
+    /** @param array{search?:string,category_id?:int,available?:bool} $filters */
+    public function countForTenantProduct(int $tenantId,int $productId,array $filters=[]): int
+    {
+        [$where,$params]=$this->filterSql($tenantId,$filters);
+        $where.=' AND EXISTS(SELECT 1 FROM categories pc JOIN menus pm ON pm.id=pc.menu_id AND pm.tenant_id=pc.tenant_id
+                            WHERE pc.id=p.category_id AND pc.tenant_id=p.tenant_id AND pm.saas_product_id=?)';
+        $params[]=$productId;
+        return (int)Database::scalar('SELECT COUNT(*) FROM products p WHERE '.$where,$params);
+    }
+
+    /** @return array<string,mixed>|null */
+    public function findForTenantProduct(int $productId,int $tenantId,int $saasProductId): ?array
+    {
+        return Database::one(
+            'SELECT p.* FROM products p JOIN categories c ON c.id=p.category_id AND c.tenant_id=p.tenant_id
+             JOIN menus m ON m.id=c.menu_id AND m.tenant_id=c.tenant_id
+             WHERE p.id=? AND p.tenant_id=? AND m.saas_product_id=? LIMIT 1',
+            [$productId,$tenantId,$saasProductId]
+        );
+    }
+
     /** @return array<int, array<string, mixed>> */
     public function forMenu(int $menuId): array
     {
