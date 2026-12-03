@@ -98,8 +98,8 @@ final class OrderService
         }
 
         $products = (new Product())->findManyForTenant(array_keys($wanted), $tenantId);
-        if ($products === []) {
-            return ['ok' => false, 'error' => 'محصولات سبد خرید در دسترس نیستند.'];
+        if (count($products) !== count($wanted)) {
+            return ['ok' => false, 'error' => 'یک یا چند قلم سبد خرید متعلق به این کسب‌وکار نیست.'];
         }
 
         $type = (string) ($input['type'] ?? 'dine_in');
@@ -117,7 +117,7 @@ final class OrderService
         foreach ($wanted as $productId => $qty) {
             $product = $products[$productId] ?? null;
             if ($product === null || (int) $product['is_available'] !== 1) {
-                continue;
+                return ['ok' => false, 'error' => 'یکی از اقلام سبد خرید دیگر در دسترس نیست.'];
             }
             $unit = (int) $product['price'];
             $total = $unit * $qty;
