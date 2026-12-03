@@ -232,6 +232,14 @@ $travelSecond=$bookingVerticalEngine->bookDeparture($travelContext,$travelDepart
 verticalAssert($travelSecond['idempotent_replay']===false,'Canceling a confirmed passenger booking must release departure capacity.');
 $changedTravelReplay=$travelOverflow;$changedTravelReplay['passenger_count']=1;
 verticalExpect(DomainException::class,static function()use($bookingVerticalEngine,$travelContext,$travelDepartureId,$changedTravelReplay):void{$bookingVerticalEngine->bookDeparture($travelContext,$travelDepartureId,$changedTravelReplay);},'Travel booking idempotency must reject changed payloads.');
+$bookingVerticalEngine->transitionDeparture($travelContext,$travelDepartureId,'closed','Sales closed before departure.');
+$closedPayload=$travelPayload;$closedPayload['code']='TRAVEL-BOOK-003';$closedPayload['idempotency_key']='travel-booking-003';
+verticalExpect(DomainException::class,static function()use($bookingVerticalEngine,$travelContext,$travelDepartureId,$closedPayload):void{$bookingVerticalEngine->bookDeparture($travelContext,$travelDepartureId,$closedPayload);},'Closed departures must reject new passenger bookings.');
+$bookingVerticalEngine->transitionDeparture($travelContext,$travelDepartureId,'scheduled','Reopened for test.');
+$bookingVerticalEngine->transitionDeparture($travelContext,$travelDepartureId,'departed','Departure left.');
+$bookingVerticalEngine->transitionDeparture($travelContext,$travelDepartureId,'completed','Trip completed.');
+verticalAssert((string)Database::scalar('SELECT status FROM travel_bookings WHERE id=?',[(int)$travelSecond['booking_id']])==='completed'&&(string)Database::scalar('SELECT status FROM bookings WHERE id=?',[(int)$travelSecond['shared_booking_id']])==='completed','Departure completion must close all confirmed passenger bookings in the shared engine.');
+
 
 // The same physical hotel room cannot have overlapping active reservations.
 $hotelContext=$contexts['hotel'];
