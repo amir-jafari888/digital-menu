@@ -72,7 +72,7 @@ final class OrderService
             return ['ok' => false, 'error' => 'ثبت سفارش به منوی متعلق به محصول نیاز دارد.'];
         }
         $menu = Database::one(
-            'SELECT m.id,m.saas_product_id FROM menus m
+            'SELECT m.id,m.saas_product_id,m.is_published FROM menus m
              JOIN saas_products p ON p.id=m.saas_product_id
              JOIN tenants t ON t.id=m.tenant_id
              JOIN industries i ON i.id=p.industry_id
@@ -114,6 +114,38 @@ final class OrderService
         $note  = mb_substr($note, 0, 500);
         $phone = trim((string) ($input['customer_phone'] ?? ''));
         $name  = Validator::cleanText((string) ($input['customer_name'] ?? ''));
+
+        $idempotencyKey = trim((string) ($input['idempotency_key'] ?? ''));
+        if ($idempotencyKey !== '' && (strlen($idempotencyKey) > 128 || !preg_match('/^[A-Za-z0-9._:-]{8,128}$/', $idempotencyKey))) {
+            return ['ok' => false, 'error' => 'کلید تکرارپذیری سفارش معتبر نیست.'];
+        }
+        $requestHash = null;
+        if ($idempotencyKey !== '') {
+            $canonicalItems = $wanted;
+            ksort($canonicalItems);
+            $requestHash = hash('sha256', json_encode([
+                'menu_id' => $menuId, 'table_id' => $tableId, 'branch_id' => $branchId,
+                'type' => $type, 'items' => $canonicalItems, 'note' => $note,
+                'customer_phone' => $phone, 'customer_name' => $name,
+            ], JSON_THROW_ON_ERROR));
+            $existing = Database::one(
+                'SELECT id,request_hash FROM orders WHERE tenant_id=? AND saas_product_id=? AND idempotency_key=? LIMIT 1',
+                [$tenantId, $menuProductId, $idempotencyKey]
+            );
+            if ($existing !== null) {
+                if (!hash_equals((string) ($existing['request_hash'] ?? ''), $requestHash)) {
+                    return ['ok' => false, 'error' => 'این کلید تکرارپذیری قبلاً با محتوای متفاوت استفاده شده است.'];
+                }
+                $existingOrder = (new Order())->findForTenantProduct((int) $existing['id'], $tenantId, $menuProductId);
+                if ($existingOrder === null) {
+                    return ['ok' => false, 'error' => 'سفارش قبلی در محدوده محصول پیدا نشد.'];
+                }
+                return ['ok' => true, 'idempotent_replay' => true, 'order' => $existingOrder];
+            }
+        }
+        if ((int) $menu['is_published'] !== 1) {
+            return ['ok' => false, 'error' => 'منوی انتخابی منتشر نشده است.'];
+        }
 
         $lines    = [];
         $subtotal = 0;
@@ -188,10 +220,10 @@ final class OrderService
             $code = self::uniqueOrderCode();
             $orderId = Database::insert(
                 'INSERT INTO orders
-                    (tenant_id, branch_id, menu_id, saas_product_id, table_id, customer_id, code, type, status,
+                    (tenant_id, branch_id, menu_id, saas_product_id, idempotency_key, request_hash, table_id, customer_id, code, type, status,
                      subtotal, discount, total, points_earned, note, placed_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, \'pending\', ?, 0, ?, 0, ?, NOW())',
-                [$tenantId, $branchId, $menuId, $menuProductId, $tableId, $customerId, $code, $type, $subtotal, $subtotal, $note]
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \'pending\', ?, 0, ?, 0, ?, NOW())',
+                [$tenantId, $branchId, $menuId, $menuProductId, $idempotencyKey !== '' ? $idempotencyKey : null, $requestHash, $tableId, $customerId, $code, $type, $subtotal, $subtotal, $note]
             );
 
             foreach ($lines as $line) {
@@ -204,9 +236,23 @@ final class OrderService
 
             $pdo->commit();
         } catch (Throwable $e) {
-            $pdo->rollBack();
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            if ($idempotencyKey !== '') {
+                $existing = Database::one(
+                    'SELECT id,request_hash FROM orders WHERE tenant_id=? AND saas_product_id=? AND idempotency_key=? LIMIT 1',
+                    [$tenantId, $menuProductId, $idempotencyKey]
+                );
+                if ($existing !== null) {
+                    if (!hash_equals((string) ($existing['request_hash'] ?? ''), (string) $requestHash)) {
+                        return ['ok' => false, 'error' => 'این کلید تکرارپذیری قبلاً با محتوای متفاوت استفاده شده است.'];
+                    }
+                    $existingOrder = (new Order())->findForTenantProduct((int) $existing['id'], $tenantId, $menuProductId);
+                    if ($existingOrder !== null) {
+                        return ['ok' => true, 'idempotent_replay' => true, 'order' => $existingOrder];
+                    }
+                }
+            }
             Logger::error('Order placement failed', ['message' => $e->getMessage()]);
-
             return ['ok' => false, 'error' => 'ثبت سفارش انجام نشد. دوباره تلاش کن.'];
         }
 
@@ -216,7 +262,7 @@ final class OrderService
 
         $order = (new Order())->findForTenant($orderId, $tenantId);
 
-        return ['ok' => true, 'order' => $order ?? ['id' => $orderId, 'code' => $code, 'total' => $subtotal]];
+        return ['ok' => true, 'idempotent_replay' => false, 'order' => $order ?? ['id' => $orderId, 'code' => $code, 'total' => $subtotal]];
     }
 
     /**
