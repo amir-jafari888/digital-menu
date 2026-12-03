@@ -68,6 +68,39 @@ function verticalConcurrentGymEnrollmentRace(TenantContext $context,int $session
     return $results;
 }
 
+function verticalConcurrentWashBayRace(TenantContext $context,int $bayId,int $queueId,int $staffId,string $startsAt,string $endsAt): array
+{
+    if(!function_exists('proc_open'))throw new RuntimeException('proc_open is required for wash-bay concurrency tests.');
+    Database::pdo()->exec("CREATE TABLE IF NOT EXISTS test_inventory_concurrency_barriers (barrier_id VARCHAR(64) NOT NULL PRIMARY KEY,released TINYINT(1) NOT NULL DEFAULT 0) ENGINE=InnoDB");
+    Database::pdo()->exec("CREATE TABLE IF NOT EXISTS test_inventory_concurrency_workers (barrier_id VARCHAR(64) NOT NULL,worker_key VARCHAR(100) NOT NULL,PRIMARY KEY(barrier_id,worker_key)) ENGINE=InnoDB");
+    $barrier=bin2hex(random_bytes(12));
+    Database::run('INSERT INTO test_inventory_concurrency_barriers(barrier_id,released) VALUES(?,0)',[$barrier]);
+    $processes=[];
+    for($i=1;$i<=4;$i++){
+        $workerKey='wash-bay-'.$barrier.'-'.$i;$pipes=[];
+        $command=[PHP_BINARY,__DIR__.'/InventoryConcurrencyWorker.php','wash-bay-assignment',(string)$context->tenantId,(string)$context->productId,(string)$context->userId,(string)$context->branchId,(string)$bayId,$barrier,$workerKey,(string)$queueId,(string)$staffId,$startsAt,$endsAt];
+        $process=proc_open($command,[0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']],$pipes,__DIR__);
+        if(!is_resource($process))throw new RuntimeException('Could not start wash-bay concurrency worker.');
+        fclose($pipes[0]);$processes[]=['process'=>$process,'pipes'=>$pipes];
+    }
+    $deadline=microtime(true)+15;
+    do{
+        $started=(int)Database::scalar('SELECT COUNT(*) FROM test_inventory_concurrency_workers WHERE barrier_id=?',[$barrier]);
+        if($started===4)break;
+        usleep(10000);
+    }while(microtime(true)<$deadline);
+    Database::run('UPDATE test_inventory_concurrency_barriers SET released=1 WHERE barrier_id=?',[$barrier]);
+    $results=[];
+    foreach($processes as $entry){
+        $stdout=stream_get_contents($entry['pipes'][1]);$stderr=stream_get_contents($entry['pipes'][2]);
+        fclose($entry['pipes'][1]);fclose($entry['pipes'][2]);
+        $results[]=['exit'=>proc_close($entry['process']),'stdout'=>$stdout,'stderr'=>$stderr];
+    }
+    Database::run('DELETE FROM test_inventory_concurrency_workers WHERE barrier_id=?',[$barrier]);
+    Database::run('DELETE FROM test_inventory_concurrency_barriers WHERE barrier_id=?',[$barrier]);
+    return $results;
+}
+
 function verticalConcurrentTravelBookingRace(TenantContext $context,int $departureId,int $customerId): array
 {
     if(!function_exists('proc_open'))throw new RuntimeException('proc_open is required for travel capacity concurrency tests.');
@@ -308,6 +341,12 @@ $domainEngine->transition($washContext,'car-wash','wash-bay-assignment',(int)$ba
 $domainEngine->transition($washContext,'car-wash','wash-bay-assignment',(int)$bayAssignment['id'],'completed');
 $washQueueStatus=(string)Database::scalar('SELECT status FROM car_wash_queue WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$recordIds['car-wash'],$washContext->tenantId,$washContext->productId,$washContext->branchId]);
 verticalAssert($washQueueStatus==='completed','Wash-bay lifecycle must synchronize the queue record to completion.');
+$raceWashQueue=$service->create($washContext,['code'=>'WASH-RACE-QUEUE','vehicle_plate'=>'RACE-PLATE','service_name'=>'Exterior wash']);
+$washRaceResults=verticalConcurrentWashBayRace($washContext,(int)$bay['id'],(int)$raceWashQueue,$washStaff,'2027-01-15 15:00:00','2027-01-15 15:30:00');
+$washRaceSuccess=count(array_filter($washRaceResults,static fn(array $result):bool=>$result['exit']===0));
+$washRaceConflicts=count(array_filter($washRaceResults,static fn(array $result):bool=>$result['exit']===10));
+$activeWashAssignments=(int)Database::scalar("SELECT COUNT(*) FROM industry_domain_records WHERE tenant_id=? AND product_id=? AND branch_id=? AND industry_slug='car-wash' AND record_kind='wash-bay-assignment' AND status IN ('assigned','washing','quality_check')",[$washContext->tenantId,$washContext->productId,$washContext->branchId]);
+verticalAssert($washRaceSuccess===1&&$washRaceConflicts===3&&$activeWashAssignments===1,'Concurrent wash dispatch must reserve one bay and one operator exactly once.');
 
 $cleaningTemplate=$domainEngine->create($cleaningContext,'cleaning','checklist-template',['code'=>'CLEAN-TPL-01','name'=>'Standard clean','version'=>1,'items'=>[['key'=>'floors','label'=>'Clean floors'],['key'=>'surfaces','label'=>'Wipe surfaces']]]);
 $cleaningRun=$domainEngine->create($cleaningContext,'cleaning','checklist-run',['code'=>'CLEAN-RUN-01','reference'=>'CLEAN-001','template_record_id'=>$cleaningTemplate['id'],'assigned_staff_id'=>$phase45CleaningStaff,'items'=>[['key'=>'floors','label'=>'Clean floors','completed'=>false],['key'=>'surfaces','label'=>'Wipe surfaces','completed'=>false]],'parent_record_id'=>$recordIds['cleaning']]);
