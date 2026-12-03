@@ -1920,6 +1920,17 @@ $router->post('/tenant/products/{productId}/industry-domain/{industry}/{kind}/{r
     catch (PDOException $e) { Response::error('تغییر وضعیت رکورد با محدودیت داده مواجه شد.',409); }
 });
 
+$router->post('/tenant/products/{productId}/gym/memberships/{membershipId}/renew', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+        Response::ok(['membership'=>(new IndustryVerticalService())->renewMembership($context,(int)$params['membershipId'],Request::int('plan_record_id'),Request::string('starts_at'))]);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('تمدید عضویت با محدودیت داده مواجه شد.',409); }
+});
+
 // Phase 4.5: atomic gym member entry/exit backed by the append-only audit stream.
 $router->post('/tenant/products/{productId}/gym/memberships/{membershipId}/check-in', static function (array $params): void {
     if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
