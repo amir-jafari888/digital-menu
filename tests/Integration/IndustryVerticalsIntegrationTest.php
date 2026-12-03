@@ -282,12 +282,21 @@ verticalExpect(DomainException::class,static function()use($service,$floristCont
 },'Florist preparation must require an explicit material plan.');
 $floristPlan=$materialEngine->saveRecipe($floristContext,'florist',$floristRecordId,['lines'=>[['inventory_item_id'=>$floristStem,'quantity_per_basis'=>'12.000'],['inventory_item_id'=>$floristWrap,'quantity_per_basis'=>'1.000']]]);
 verticalAssert($floristPlan>0,'Florist material plan must be saved with explicit per-order quantities.');
+$materialEngine->saveRecipe($floristContext,'florist',$floristRecordId,['lines'=>[['inventory_item_id'=>$floristStem,'quantity_per_basis'=>'99.000']]]);
+verticalExpect(DomainException::class,static function()use($service,$floristContext,$floristRecordId):void{
+    $service->transition($floristContext,$floristRecordId,'preparing');
+},'Insufficient florist materials must reject preparation without partial posting.');
+verticalAssert((string)Database::scalar('SELECT status FROM florist_orders WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=0',[$floristRecordId,$floristContext->tenantId,$floristContext->productId])==='confirmed','Failed florist material posting must roll back the workflow transition.');
+$materialEngine->saveRecipe($floristContext,'florist',$floristRecordId,['lines'=>[['inventory_item_id'=>$floristStem,'quantity_per_basis'=>'12.000'],['inventory_item_id'=>$floristWrap,'quantity_per_basis'=>'1.000']]]);
 $service->transition($floristContext,$floristRecordId,'preparing');
 $service->transition($floristContext,$floristRecordId,'preparing');
 $floristStemBalance=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$floristStem]);
 $floristWrapBalance=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$floristWrap]);
 verticalAssert(abs($floristStemBalance-18.0)<0.001&&abs($floristWrapBalance-9.0)<0.001,'Florist recipe must consume per-order quantities once, including on repeated transitions.');
 verticalAssert((int)($materialEngine->recipe($floristContext,'florist',$floristRecordId)['consumption']['id']??0)>0,'Florist material consumption must be auditable.');
+verticalExpect(DomainException::class,static function()use($materialEngine,$floristContext,$floristRecordId,$floristStem):void{
+    $materialEngine->saveRecipe($floristContext,'florist',$floristRecordId,['lines'=>[['inventory_item_id'=>$floristStem,'quantity_per_basis'=>'1.000']]]);
+},'Consumed florist material plans must be immutable.');
 $service->transition($floristContext,$floristRecordId,'ready');
 $service->transition($contexts['florist'],$recordIds['florist'],'delivered');
 verticalAssert(($service->operationalLinks($contexts['florist'],$recordIds['florist'])['booking_status']??'')==='completed','Delivered florist orders must complete their shared booking.');
