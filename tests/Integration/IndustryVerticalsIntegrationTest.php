@@ -346,6 +346,12 @@ $clinicOverlapInput=$products['clinic']['input'];$clinicOverlapInput['code']='CL
 verticalExpect(DomainException::class,static function()use($bookingVerticalEngine,$clinicContext,$clinicOverlapId,$clinicStaffResource):void{
     $bookingVerticalEngine->linkWorkflowBooking($clinicContext,$clinicOverlapId,['code'=>'CLINIC-OVERLAP-BOOK','title'=>'Overlapping clinic visit','starts_at'=>'2027-01-15 11:00:00','ends_at'=>'2027-01-15 11:20:00','idempotency_key'=>'clinic-overlap-book-001','customer_id'=>$clinicCustomerId,'resources'=>[['resource_id'=>$clinicStaffResource,'capacity_units'=>1]]]);
 },'Clinic Staff Resource must reject overlapping appointments.');
+$service->transition($clinicContext,$recordIds['clinic'],'confirmed');
+$service->transition($clinicContext,$recordIds['clinic'],'no_show');
+verticalAssert((string)Database::scalar('SELECT status FROM bookings WHERE id=? AND tenant_id=? AND product_id=?',[(int)$clinicBooking['booking_id'],$clinicContext->tenantId,$clinicContext->productId])==='no_show','Clinic no-show must synchronize the shared Booking and release provider capacity.');
+verticalExpect(DomainException::class,static function()use($bookingVerticalEngine,$clinicContext,$recordIds):void{
+    $bookingVerticalEngine->rescheduleWorkflowRecord($clinicContext,$recordIds['clinic'],['starts_at'=>'2027-01-15 12:00:00','ends_at'=>'2027-01-15 12:20:00']);
+},'A clinic appointment marked no-show must not be rescheduled as an active booking.');
 $veterinaryContext=$contexts['veterinary'];
 $vetStaffResource=$resourceBookingEngine->createResource($veterinaryContext,['resource_type'=>'staff','code'=>'VET-PROVIDER-B','name'=>'Provider B','capacity_units'=>1,'availability_mode'=>'scheduled']);
 $vetStaffProfileId=verticalCreateStaffProfile($veterinaryContext,$vetStaffResource,'Provider B');
@@ -359,6 +365,11 @@ verticalExpect(DomainException::class,static function()use($bookingVerticalEngin
     $bookingVerticalEngine->linkWorkflowBooking($veterinaryContext,$vetOverlapId,['code'=>'VET-OVERLAP-BOOK','title'=>'Overlapping vet visit','starts_at'=>'2027-01-15 10:00:00','ends_at'=>'2027-01-15 10:20:00','idempotency_key'=>'vet-overlap-book-001','customer_id'=>$vetCustomerId,'resources'=>[['resource_id'=>$vetStaffResource,'capacity_units'=>1]]]);
 },'Veterinary Staff Resource must reject overlapping appointments.');
 $service->transition($veterinaryContext,$recordIds['veterinary'],'confirmed');
+$service->transition($veterinaryContext,$recordIds['veterinary'],'no_show');
+verticalAssert((string)Database::scalar('SELECT status FROM bookings WHERE id=? AND tenant_id=? AND product_id=?',[(int)$vetBooking['booking_id'],$veterinaryContext->tenantId,$veterinaryContext->productId])==='no_show','Veterinary no-show must synchronize the shared Booking and release provider capacity.');
+verticalExpect(DomainException::class,static function()use($bookingVerticalEngine,$veterinaryContext,$recordIds):void{
+    $bookingVerticalEngine->rescheduleWorkflowRecord($veterinaryContext,$recordIds['veterinary'],['starts_at'=>'2027-01-15 12:00:00','ends_at'=>'2027-01-15 12:20:00']);
+},'A veterinary appointment marked no-show must not be rescheduled as an active booking.');
 $photoContext=$contexts['photography'];
 $photoStudioResource=$resourceBookingEngine->createResource($photoContext,['resource_type'=>'studio','code'=>'PHOTO-STUDIO-01','name'=>'Photo Studio','capacity_units'=>1]);
 $photoStaffResource=$resourceBookingEngine->createResource($photoContext,['resource_type'=>'staff','code'=>'PHOTO-STAFF-01','name'=>'Photographer','capacity_units'=>1,'availability_mode'=>'scheduled']);
