@@ -118,6 +118,7 @@ final class IndustryVerticalService
         $pdo = Database::pdo();
         $pdo->beginTransaction();
         try {
+            (new QuotaService())->assertCanCreate($context,'industry_records');
             if ($definition['industry'] === 'travel-agency') {
                 throw new \DomainException('Create a Trip and Departure first, then book against its capacity Resource.');
             }
