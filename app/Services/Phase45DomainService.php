@@ -342,35 +342,35 @@ final class Phase45DomainService
             $resources[]=['resource_id'=>(int)$payload['room_resource_id'],'capacity_units'=>1];
             $staff=(int)$payload['instructor_staff_id'];
             $resourceId=(int)Database::scalar('SELECT resource_id FROM staff_profiles WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$staff,$context->tenantId,$context->productId,$context->branchId]);
-            if($resourceId<1)throw new \\DomainException('Gym instructor must have a linked Resource.');
+            if($resourceId<1)throw new \DomainException('Gym instructor must have a linked Resource.');
             $resources[]=['resource_id'=>$resourceId,'capacity_units'=>1];
         }elseif($kind==='property-viewing'){
             $start=(string)$payload['scheduled_at'];$end=(string)($payload['ends_at']??'');
-            if($end<=$start)throw new \\InvalidArgumentException('Property viewing requires an end time after its start time.');
+            if($end<=$start)throw new \InvalidArgumentException('Property viewing requires an end time after its start time.');
             $staff=(int)$payload['staff_profile_id'];
             $resourceId=(int)Database::scalar('SELECT resource_id FROM staff_profiles WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$staff,$context->tenantId,$context->productId,$context->branchId]);
-            if($resourceId<1)throw new \\DomainException('Property viewing agent must have a linked Resource.');
+            if($resourceId<1)throw new \DomainException('Property viewing agent must have a linked Resource.');
             $resources[]=['resource_id'=>$resourceId,'capacity_units'=>1];
         }elseif($kind==='wash-bay-assignment'){
             $start=(string)($payload['starts_at']??'');$end=(string)($payload['ends_at']??'');
-            if($start===''||$end<=$start)throw new \\InvalidArgumentException('Wash-bay assignment requires a valid time range.');
+            if($start===''||$end<=$start)throw new \InvalidArgumentException('Wash-bay assignment requires a valid time range.');
             $bayId=(int)$payload['bay_record_id'];
             $bayPayload=json_decode((string)Database::scalar('SELECT payload_json FROM industry_domain_records WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND industry_slug=? AND record_kind=?',[$bayId,$context->tenantId,$context->productId,$context->branchId,'car-wash','wash-bay']),true,512,JSON_THROW_ON_ERROR);
             $resources[]=['resource_id'=>(int)$bayPayload['resource_id'],'capacity_units'=>1];
             $staffResource=(int)Database::scalar('SELECT resource_id FROM staff_profiles WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[(int)$payload['staff_profile_id'],$context->tenantId,$context->productId,$context->branchId]);
-            if($staffResource<1)throw new \\DomainException('Wash operator must have a linked Resource.');
+            if($staffResource<1)throw new \DomainException('Wash operator must have a linked Resource.');
             $resources[]=['resource_id'=>$staffResource,'capacity_units'=>1];
         }elseif($kind==='service-mission'&&isset($payload['scheduled_at'],$payload['ends_at'])){
             $start=(string)$payload['scheduled_at'];$end=(string)$payload['ends_at'];
-            if($end<=$start)throw new \\InvalidArgumentException('Service mission end time must follow its scheduled start.');
+            if($end<=$start)throw new \InvalidArgumentException('Service mission end time must follow its scheduled start.');
             foreach(($payload['team_staff_ids']??[]) as $staffId){
                 $resourceId=(int)Database::scalar('SELECT resource_id FROM staff_profiles WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[(int)$staffId,$context->tenantId,$context->productId,$context->branchId]);
-                if($resourceId<1)throw new \\DomainException('Every assigned technician must have a linked Resource.');
+                if($resourceId<1)throw new \DomainException('Every assigned technician must have a linked Resource.');
                 $resources[]=['resource_id'=>$resourceId,'capacity_units'=>1];
             }
-            if($resources===[])throw new \\InvalidArgumentException('A scheduled mission requires at least one assigned technician.');
+            if($resources===[])throw new \InvalidArgumentException('A scheduled mission requires at least one assigned technician.');
         }elseif($kind==='service-mission'&&(isset($payload['scheduled_at'])||isset($payload['ends_at']))){
-            throw new \\InvalidArgumentException('Scheduled missions require both start and end times.');
+            throw new \InvalidArgumentException('Scheduled missions require both start and end times.');
         }else{return null;}
         $idempotency='phase45:'.$industry.':'.$context->tenantId.':'.$context->productId.':'.$context->branchId.':'.$code;
         return (new ResourceBookingService())->createBooking($context,[
