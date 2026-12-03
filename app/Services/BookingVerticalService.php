@@ -130,7 +130,7 @@ final class BookingVerticalService
         $start=$this->dateTime((string)($input['starts_at']??''));
         $end=$this->dateTime((string)($input['ends_at']??''));
         if($end<=$start)throw new \InvalidArgumentException('Booking end must be after its start.');
-        if($start<new \DateTimeImmutable())throw new \InvalidArgumentException('Rescheduled bookings must start in the future.');
+        if($start<new \DateTimeImmutable())throw new \InvalidArgumentException('Booking must start in the future.');
         $resolved=[];
         foreach($resources as $allocation){
             if(!is_array($allocation))throw new \InvalidArgumentException('Invalid Resource allocation.');
@@ -142,7 +142,6 @@ final class BookingVerticalService
             if(!$resource||$resource['status']!=='active')throw new \DomainException('Every allocation must reference an active Resource in the current scope.');
             $resolved[]=$resource;
         }
-        if($industry==='travel-agency')throw new \DomainException('Travel bookings must reference a persisted Trip and Departure; use the travel departure booking endpoint.');
         if(in_array($industry,['clinic','veterinary'],true)){
             $expectedStart=(string)$record['starts_at'];
             $duration=(int)$record['duration_minutes'];
