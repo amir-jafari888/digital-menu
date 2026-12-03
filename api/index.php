@@ -56,6 +56,7 @@ use App\Services\RestaurantService;
 use App\Services\SalonService;
 use App\Services\EducationService;
 use App\Services\IndustryVerticalService;
+use App\Services\BookingVerticalService;
 
 Security::headers(true);
 Session::start();
