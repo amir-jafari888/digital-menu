@@ -85,6 +85,31 @@ final class Phase45DomainService
             $payload[$field]=$this->validateValue($field,$type,$input[$field]);
         }
         if(!array_key_exists($titleField,$payload))throw new \InvalidArgumentException('Required title field is missing: '.$titleField);
+        $requiredFields=match($industry.':'.$kind){
+            'gym:gym-membership-plan'=>['duration_days'],
+            'gym:gym-class'=>['instructor_staff_id','duration_minutes'],
+            'gym:gym-class-session'=>['starts_at','ends_at','instructor_staff_id','room_resource_id'],
+            'real-estate:property-party'=>['role'],
+            'real-estate:property-lead'=>['intent'],
+            'real-estate:property-viewing'=>['ends_at','lead_record_id','staff_profile_id'],
+            'auto-repair:vehicle'=>['plate'],
+            'auto-repair:repair-diagnostic'=>['severity','technician_staff_id'],
+            'auto-repair:repair-estimate'=>['labor_minor','parts_minor','currency'],
+            'auto-repair:operation-cost-note'=>['amount_minor','currency'],
+            'car-wash:wash-service'=>['duration_minutes','price_minor','currency'],
+            'car-wash:wash-bay'=>['resource_id'],
+            'car-wash:wash-bay-assignment'=>['queue_record_id','bay_record_id','staff_profile_id','starts_at','ends_at'],
+            'car-wash:operation-cost-note'=>['amount_minor','currency'],
+            'cleaning:checklist-template'=>['items','version'],
+            'cleaning:checklist-run'=>['template_record_id','items','assigned_staff_id'],
+            'cleaning:operation-cost-note'=>['amount_minor','currency'],
+            'service-company:service-catalog'=>['duration_minutes','price_minor','currency'],
+            'service-company:service-estimate'=>['labor_minor','materials_minor','currency'],
+            'service-company:service-mission'=>['team_staff_ids','service_catalog_id'],
+            'service-company:operation-cost-note'=>['amount_minor','currency'],
+            default=>[],
+        };
+        foreach($requiredFields as $requiredField)if(!array_key_exists($requiredField,$payload))throw new \\InvalidArgumentException('Required domain field is missing: '.$requiredField);
         $title=is_array($payload[$titleField])?json_encode($payload[$titleField],JSON_THROW_ON_ERROR):(string)$payload[$titleField];
         $parentId=isset($input['parent_record_id'])?(int)$input['parent_record_id']:null;
         $capacity=isset($input['capacity'])?(int)$input['capacity']:null;
