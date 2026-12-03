@@ -174,6 +174,18 @@ foreach($products as $industry=>$definition){
     $recordIds[$industry]=$id;
     $planIds[$industry]=$planId;
 
+$gymContext=$contexts['gym'];
+$gymToday=(string)Database::scalar('SELECT CURRENT_DATE');
+$gymEnds=(new DateTimeImmutable($gymToday))->modify('+7 days')->format('Y-m-d');
+$attendanceMembership=$service->create($gymContext,['code'=>'GYM-ATTENDANCE-01','member_name'=>'Attendance Member','plan_name'=>'Seven day pass','starts_at'=>$gymToday,'ends_at'=>$gymEnds,'session_limit'=>1,'sessions_used'=>0]);
+$checkIn=$service->checkInMember($gymContext,$attendanceMembership);
+verticalAssert(($checkIn['status']??'')==='checked_in'&&(int)$checkIn['sessions_used']===1,'Gym check-in must atomically consume one available session.');
+verticalExpect(DomainException::class,static function()use($service,$gymContext,$attendanceMembership):void{$service->checkInMember($gymContext,$attendanceMembership);},'Duplicate gym check-in must be rejected.');
+$checkOut=$service->checkOutMember($gymContext,$attendanceMembership);
+verticalAssert(($checkOut['status']??'')==='checked_out','Gym check-out must close an open visit.');
+verticalExpect(DomainException::class,static function()use($service,$gymContext,$attendanceMembership):void{$service->checkOutMember($gymContext,$attendanceMembership);},'Duplicate gym check-out must be rejected.');
+verticalExpect(DomainException::class,static function()use($service,$gymContext,$attendanceMembership):void{$service->checkInMember($gymContext,$attendanceMembership);},'Gym check-in must reject exhausted session allowances.');
+
 $inventoryBridge=new InventoryService();
 $bakeryContext=$contexts['bakery'];$bakeryRecordId=$recordIds['bakery'];
 $bakeryIngredient=$inventoryBridge->createItem($bakeryContext,['sku'=>'BAKERY-FLOUR','name'=>'Bakery flour','unit'=>'kg']);
