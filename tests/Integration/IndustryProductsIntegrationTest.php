@@ -885,7 +885,11 @@ $classId=$education->createClass($contexts['education'],[
     'course_id'=>$courseId,'title'=>'PHP Basics - Group A','instructor_name'=>'Instructor',
     'starts_at'=>$classStart->format('Y-m-d H:i:s'),'ends_at'=>$classEnd->format('Y-m-d H:i:s'),'capacity'=>1
 ]);
-$education->enroll($contexts['education'],$classId,$studentId);
+$classroomResourceId=$resourceEngine->createResource($contexts['education'],['resource_type'=>'classroom','code'=>'EDU-ROOM-01','name'=>'Classroom 01','capacity_units'=>10]);
+$instructorResourceId=$resourceEngine->createResource($contexts['education'],['resource_type'=>'staff','code'=>'EDU-INSTRUCTOR-01','name'=>'Instructor','capacity_units'=>1]);
+$classBooking=$education->linkClassBooking($contexts['education'],$classId,['classroom_resource_id'=>$classroomResourceId,'instructor_resource_id'=>$instructorResourceId]);
+phase4Assert((int)$classBooking['booking_id']>0,'Education class must reserve an actual classroom and instructor.');
+$enrollmentId=$education->enroll($contexts['education'],$classId,$studentId);
 $secondStudent=$education->createStudent($contexts['education'],['student_code'=>'STU-002','full_name'=>'Student Two']);
 phase4Expect(DomainException::class,static function()use($education,$contexts,$classId,$secondStudent):void{
     $education->enroll($contexts['education'],$classId,$secondStudent);
@@ -893,6 +897,13 @@ phase4Expect(DomainException::class,static function()use($education,$contexts,$c
 $education->markAttendance($contexts['education'],$classId,$studentId,$classStart->format('Y-m-d'),'present','First session');
 $attendance=$education->attendance($contexts['education'],$classId,$classStart->format('Y-m-d'));
 phase4Assert(count($attendance)===1&&$attendance[0]['status']==='present','Attendance must be recorded and readable within the class scope.');
+$classTwoStart=$classStart->modify('+30 days');$classTwoEnd=$classTwoStart->modify('+14 days');
+$classTwoId=$education->createClass($contexts['education'],['course_id'=>$courseId,'title'=>'PHP Basics - Group B','instructor_name'=>'Instructor','starts_at'=>$classTwoStart->format('Y-m-d H:i:s'),'ends_at'=>$classTwoEnd->format('Y-m-d H:i:s'),'capacity'=>2]);
+$classTwoBooking=$education->linkClassBooking($contexts['education'],$classTwoId,['classroom_resource_id'=>$classroomResourceId,'instructor_resource_id'=>$instructorResourceId]);
+$transferredEnrollmentId=$education->transferEnrollment($contexts['education'],$enrollmentId,$classTwoId);
+phase4Assert($transferredEnrollmentId>0&&(string)Database::scalar('SELECT status FROM education_enrollments WHERE id=?',[$enrollmentId])==='canceled'&&(int)Database::scalar("SELECT COUNT(*) FROM education_enrollments WHERE class_id=? AND student_id=? AND status='active'",[$classTwoId,$studentId])===1,'Education transfer must preserve the source enrollment and atomically create the target enrollment.');
+$education->transitionClass($contexts['education'],$classTwoId,'in_progress');
+$education->transitionClass($contexts['education'],$classTwoId,'completed','Class completed');
 
 
 $crmEngine=new CustomerCRMService();
