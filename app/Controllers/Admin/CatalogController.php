@@ -45,7 +45,7 @@ final class CatalogController extends BaseAdminController
     {
         $tenantId = (int) self::tenantId();
         $productId = self::productId();
-        $categories = (new Category())->forTenant($tenantId);
+        $categories = (new Category())->forTenantProduct($tenantId, $productId);
 
         if ($categories === []) {
             self::flashError('اول یک دسته‌بندی بساز، بعد محصول اضافه کن.');
@@ -69,7 +69,7 @@ final class CatalogController extends BaseAdminController
         if (!$payload['ok']) {
             self::render('products/form', [
                 'product'    => $payload['old'],
-                'categories' => (new Category())->forTenant($tenantId),
+                'categories' => (new Category())->forTenantProduct($tenantId, $productId),
                 'errors'     => $payload['errors'],
                 'formAction' => admin_url('products'),
             ], 'محصول جدید', 'products');
@@ -102,7 +102,7 @@ final class CatalogController extends BaseAdminController
 
         self::render('products/form', [
             'product'    => $product,
-            'categories' => (new Category())->forTenant($tenantId),
+            'categories' => (new Category())->forTenantProduct($tenantId, $productId),
             'errors'     => [],
             'formAction' => admin_url('products/' . (int) $product['id']),
         ], 'ویرایش محصول', 'products');
@@ -124,7 +124,7 @@ final class CatalogController extends BaseAdminController
         if (!$payload['ok']) {
             self::render('products/form', [
                 'product'    => array_merge($product, $payload['old']),
-                'categories' => (new Category())->forTenant($tenantId),
+                'categories' => (new Category())->forTenantProduct($tenantId, $productId),
                 'errors'     => $payload['errors'],
                 'formAction' => admin_url('products/' . (int) $product['id']),
             ], 'ویرایش محصول', 'products');
@@ -196,7 +196,7 @@ final class CatalogController extends BaseAdminController
         $productId = self::productId();
 
         self::render('categories/index', [
-            'categories' => (new Category())->forTenant($tenantId),
+            'categories' => (new Category())->forTenantProduct($tenantId, $productId),
             'menus'      => (new Menu())->forTenantProduct($tenantId, $productId),
         ], 'دسته‌بندی‌ها', 'categories');
     }
@@ -284,7 +284,7 @@ final class CatalogController extends BaseAdminController
     {
         $tenantId = (int) self::tenantId();
         $productId = self::productId();
-        $category = (new Category())->findForTenant((int) $params['id'], $tenantId);
+        $category = (new Category())->findForTenantProduct((int) $params['id'], $tenantId, $productId);
 
         if ($category === null) {
             self::flashError('دسته‌بندی پیدا نشد.');
@@ -304,7 +304,7 @@ final class CatalogController extends BaseAdminController
         $productId = self::productId();
 
         self::render('menus/index', [
-            'menus'  => (new Menu())->forTenant($tenantId),
+            'menus'  => (new Menu())->forTenantProduct($tenantId, $productId),
             'tables' => (new DiningTable())->forTenant($tenantId),
             'tenant' => self::tenant(),
         ], 'منوها و میزها', 'menus');
@@ -335,7 +335,7 @@ final class CatalogController extends BaseAdminController
         $productId = self::productId();
         $menus = new Menu();
 
-        if (!$menus->belongsToTenant((int) $params['id'], $tenantId)) {
+        if (!$menus->belongsToTenantProduct((int) $params['id'], $tenantId, $productId)) {
             self::flashError('منو پیدا نشد.');
             self::back(admin_url('menus'));
         }
