@@ -249,6 +249,7 @@ jobs:
           test "$(query "SELECT COUNT(*) FROM industry_capabilities")" -eq 63
           test "$(query "SELECT COUNT(*) FROM module_versions")" -eq 28
           test "$(query "SELECT COUNT(*) FROM features WHERE feature_key LIKE 'core.limits.%' AND value_type='integer'")" -eq 10
+          test "$(query "SELECT COUNT(*) FROM industry_capabilities ic JOIN industries i ON i.id=ic.industry_id WHERE i.slug<>'other' AND (ic.entitlement_key IS NULL OR NOT EXISTS (SELECT 1 FROM features f WHERE f.feature_key=ic.entitlement_key AND f.value_type='boolean'))")" -eq 0
           test "$(query "SELECT COUNT(*) FROM saas_products p JOIN industries i ON i.id=p.industry_id WHERE i.slug<>'other'")" -eq 21
           test "$(query "SELECT COUNT(*) FROM industry_capabilities ic WHERE ic.delivery_status='available' AND NOT EXISTS (SELECT 1 FROM module_capabilities mc JOIN modules m ON m.id=mc.module_id WHERE mc.capability_id=ic.id AND mc.capability_mode IN ('provides','extends') AND m.status='published')")" -eq 0
           test "$(query "SELECT COUNT(*) FROM inventory_items")" -eq 0
