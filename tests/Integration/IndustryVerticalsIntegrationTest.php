@@ -187,6 +187,11 @@ verticalAssert(($checkOut['status']??'')==='checked_out','Gym check-out must clo
 verticalExpect(DomainException::class,static function()use($service,$gymContext,$attendanceMembership):void{$service->checkOutMember($gymContext,$attendanceMembership);},'Duplicate gym check-out must be rejected.');
 verticalExpect(DomainException::class,static function()use($service,$gymContext,$attendanceMembership):void{$service->checkInMember($gymContext,$attendanceMembership);},'Gym check-in must reject exhausted session allowances.');
 
+$realEstateContext=$contexts['real-estate'];
+$repairContext=$contexts['auto-repair'];
+$washContext=$contexts['car-wash'];
+$cleaningContext=$contexts['cleaning'];
+$serviceCompanyContext=$contexts['service-company'];
 $phase45ResourceEngine=new ResourceBookingService();
 $gymRoom=$phase45ResourceEngine->createResource($gymContext,['resource_type'=>'gym-room','code'=>'GYM-ROOM-45','name'=>'Gym Room 45','capacity_units'=>20]);
 $gymStaffResource=$phase45ResourceEngine->createResource($gymContext,['resource_type'=>'staff','code'=>'GYM-STAFF-45','name'=>'Gym Instructor','capacity_units'=>1]);
