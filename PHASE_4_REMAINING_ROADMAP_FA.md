@@ -207,7 +207,9 @@
 - [x] مصرف برای هر رکورد یکتا است؛ retry و transition تکراری باعث کسر دوباره موجودی نمی‌شود. Recipe پس از مصرف immutable است.
 - [x] API مشاهده/ثبت Material Plan برای Florist و Laundry اضافه شد.
 - [x] API جزئیات و ویرایش محدود برای رکوردهای Apparel، Pet Shop، Bakery، Florist و Laundry اضافه شد؛ وضعیت Workflow قابل mass-assignment نیست، stock projection فقط از Ledger می‌آید و SKU پس از اتصال به Inventory قابل تغییر نیست.
-- [x] Migration افزایشی `023_industry_material_consumption.sql` و Schema canonical به‌روزرسانی شدند.
+- [x] فروش/مرجوعی Inventory-backed برای Apparel و Pet Shop اضافه شد: سفارش draft → تأیید همراه با رزرو موجودی → تحویل با مصرف رزرو → لغو با آزادسازی رزرو → مرجوعی جزئی/کامل با برگشت موجودی.
+- [x] رزرو و مصرف سفارش در برابر Retry idempotent است؛ کمبود موجودی در مرحله تأیید رد می‌شود، سفارش چندانباره باید به سفارش‌های جدا تقسیم شود و هیچ Payment/Tax/Settlement حدس زده نمی‌شود.
+- [x] Migrationهای افزایشی `023_industry_material_consumption.sql` و `024_industry_commerce_orders.sql` و Schema canonical به‌روزرسانی شدند.
 - [x] تست‌های Integration برای مصرف per-order گل‌فروشی، مصرف per-item خشکشویی، shortage rollback، عدم مصرف تکراری و audit اضافه شدند.
 
 **مرز این تغییر:** این پیاده‌سازی مقدار مصرف را حدس نمی‌زند؛ مقدار هر ماده باید به‌صورت صریح در Material Plan همان سفارش ثبت شود. هنوز چرخه کامل سفارش/اصلاح/لغو، کنترل کیفیت و تحویل هر دو محصول و پذیرش End-to-End همه هفت محصول تکمیل و تأیید نشده است. قواعد مالی و اتصال سفارش‌های legacy به Product نیز بدون تصمیم مالک تغییر نمی‌کنند.
@@ -217,6 +219,10 @@
 - `POST /tenant/products/{productId}/industry-workflow/{industry}/{recordId}/materials`
 - `GET /tenant/products/{productId}/industry-workflow/{recordId}`
 - `PUT /tenant/products/{productId}/industry-workflow/{recordId}`
+- `POST /tenant/products/{productId}/commerce/orders`
+- `GET /tenant/products/{productId}/commerce/orders/{orderId}`
+- `POST /tenant/products/{productId}/commerce/orders/{orderId}/transition`
+- `POST /tenant/products/{productId}/commerce/orders/{orderId}/returns`
 
 ## مرحله 4.4 — تکمیل محصولات رزرو، نوبت و ظرفیت
 
