@@ -46,7 +46,8 @@ final class InventoryService
         }
 
         $pdo=Database::pdo();
-        $pdo->beginTransaction();
+        $ownsTransaction=!$pdo->inTransaction();
+        if($ownsTransaction)$pdo->beginTransaction();
         try {
             (new QuotaService())->assertCanCreate($context,'inventory_items');
             $requestedWarehouseId=(int)($input['warehouse_id']??0);
