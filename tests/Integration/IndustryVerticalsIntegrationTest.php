@@ -38,7 +38,7 @@ $products=[
     'hotel'=>['slug'=>'hotel-management','status'=>'pending','next'=>'confirmed','input'=>['room_code'=>'101','guest_name'=>'Test Guest','starts_at'=>'2027-01-15 14:00:00','ends_at'=>'2027-01-17 12:00:00']],
     'auto-repair'=>['slug'=>'auto-repair-management','status'=>'received','next'=>'inspecting','input'=>['vehicle_plate'=>'IR-12-345','customer_name'=>'Test Customer','problem_summary'=>'Periodic service']],
     'car-wash'=>['slug'=>'car-wash-management','status'=>'queued','next'=>'washing','input'=>['vehicle_plate'=>'IR-12-346','service_name'=>'Full wash']],
-    'pet-shop'=>['slug'=>'pet-shop-management','status'=>'active','next'=>'inactive','input'=>['sku'=>'PET-FOOD-1','item_name'=>'Pet food','category'=>'food']],
+    'pet-shop'=>['slug'=>'pet-shop-management','status'=>'active','next'=>'inactive','input'=>['sku'=>'PET-FOOD-1','item_name'=>'Pet food','category'=>'food','stock_qty'=>'5.000']],
     'clinic'=>['slug'=>'clinic-management','status'=>'scheduled','next'=>'confirmed','input'=>['provider_name'=>'Provider A','starts_at'=>'2027-01-15 09:00:00']],
     'veterinary'=>['slug'=>'veterinary-management','status'=>'scheduled','next'=>'confirmed','input'=>['provider_name'=>'Provider B','starts_at'=>'2027-01-15 10:00:00']],
     'bakery'=>['slug'=>'bakery-management','status'=>'pending','next'=>'confirmed','input'=>['customer_name'=>'Test Customer','product_name'=>'Custom cake','quantity'=>'2.000','delivery_at'=>'2027-01-15 12:00:00']],
@@ -143,18 +143,14 @@ foreach(['apparel','pet-shop'] as $stockIndustry){
         verticalExpect(InvalidArgumentException::class,static function()use($service,$stockContext,$stockRecordId):void{
             $service->backfillLegacyInventory($stockContext,[$stockRecordId=>'unit'],100,0,false);
         },'Legacy stock import must require explicit confirmation.');
-        $backfill=$service->backfillLegacyInventory($stockContext,[$stockRecordId=>'unit'],100,0,true);
-        $link=$service->inventoryLink($stockContext,$stockRecordId);
-        $inventoryItemId=(int)$link['inventory_item_id'];
-        verticalAssert($backfill['linked']===1&&abs((float)$link['quantity_on_hand']-4.0)<0.001,'Confirmed legacy apparel stock backfill must import the supplied base unit and opening balance.');
-        $backfillReplay=$service->backfillLegacyInventory($stockContext,[$stockRecordId=>'unit'],100,0,true);
-        verticalAssert($backfillReplay['linked']===0&&$backfillReplay['already_linked']===1,'Legacy stock backfill must be idempotent for an already linked vertical record.');
-    }else{
-        $inventoryItemId=$inventoryBridge->createItem($stockContext,['sku'=>$sku,'name'=>$name,'unit'=>'unit']);
-        $inventoryBridge->moveStock($stockContext,$inventoryItemId,'purchase','5.000',null,'Opening stock for linked vertical record',null,null,'vertical-open-'.$stockIndustry.'-001');
-        $link=$service->linkInventoryItem($stockContext,$stockRecordId,$inventoryItemId);
-        verticalAssert((int)$link['inventory_item_id']===$inventoryItemId&&abs((float)$link['quantity_on_hand']-5.0)<0.001,'Vertical inventory link must expose the ledger balance.');
     }
+    $backfill=$service->backfillLegacyInventory($stockContext,[$stockRecordId=>'unit'],100,0,true);
+    $link=$service->inventoryLink($stockContext,$stockRecordId);
+    $inventoryItemId=(int)$link['inventory_item_id'];
+    $expectedOpening=$stockIndustry==='apparel'?4.0:5.0;
+    verticalAssert($backfill['linked']===1&&abs((float)$link['quantity_on_hand']-$expectedOpening)<0.001,'Confirmed legacy stock backfill must import the caller-supplied base unit and opening balance for '.$stockIndustry.'.');
+    $backfillReplay=$service->backfillLegacyInventory($stockContext,[$stockRecordId=>'unit'],100,0,true);
+    verticalAssert($backfillReplay['linked']===0&&$backfillReplay['already_linked']===1,'Legacy stock backfill must be idempotent for an already linked vertical record.');
     $inventoryBridge->moveStock($stockContext,$inventoryItemId,'consumption','2.000',null,'Linked vertical stock consumption',null,null,'vertical-use-'.$stockIndustry.'-001');
     $updatedRecord=$service->list($stockContext,10)[0];
     $expectedStock=$stockIndustry==='apparel'?2.0:3.0;

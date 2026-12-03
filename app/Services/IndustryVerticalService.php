@@ -235,7 +235,7 @@ final class IndustryVerticalService
             Database::run('INSERT INTO industry_record_links(tenant_id,product_id,branch_id,industry_slug,record_id,production_recipe_id,created_by) VALUES(?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE production_recipe_id=VALUES(production_recipe_id),updated_at=NOW()',[$context->tenantId,$context->productId,$context->branchId,'bakery',$recordId,$recipeId,$context->userId]);
             Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'industry.production.recipe.linked','bakery_custom_orders',$recordId,json_encode(['recipe_id'=>$recipeId],JSON_THROW_ON_ERROR)]);
             $pdo->commit();
-            return $this->productionLink($context,$recordId)??[];
+            return ['production_recipe_id'=>$recipeId];
         }catch(\Throwable $error){if($pdo->inTransaction())$pdo->rollBack();throw $error;}
     }
 
