@@ -56,6 +56,7 @@ use App\Services\RestaurantService;
 use App\Services\SalonService;
 use App\Services\EducationService;
 use App\Services\IndustryVerticalService;
+use App\Services\Phase45DomainService;
 use App\Services\BookingVerticalService;
 
 Security::headers(true);
@@ -1866,6 +1867,37 @@ $router->post('/tenant/products/{productId}/commerce/orders/{orderId}/returns', 
     } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
     catch (DomainException $e) { Response::error($e->getMessage(),409); }
     catch (PDOException $e) { Response::error('Commerce return conflicts with existing order or inventory data.',409); }
+});
+
+// Phase 4.5 typed sub-domain workflows. Kind schemas and transitions are server allow-listed.
+$router->get('/tenant/products/{productId}/industry-domain/{industry}/{kind}', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+        $parent=Request::query('parent_record_id',null);
+        Response::ok(['records'=>(new Phase45DomainService())->list($context,(string)$params['industry'],(string)$params['kind'],$parent===null?null:(int)$parent,Request::int('limit',100))]);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->post('/tenant/products/{productId}/industry-domain/{industry}/{kind}', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+        Response::ok(['record'=>(new Phase45DomainService())->create($context,(string)$params['industry'],(string)$params['kind'],Request::all())],201);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('ثبت رکورد دامنه‌ای با محدودیت داده مواجه شد.',409); }
+});
+$router->post('/tenant/products/{productId}/industry-domain/{industry}/{kind}/{recordId}/transition', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+        Response::ok(['record'=>(new Phase45DomainService())->transition($context,(string)$params['industry'],(string)$params['kind'],(int)$params['recordId'],Request::string('status'))]);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+    catch (PDOException $e) { Response::error('تغییر وضعیت رکورد با محدودیت داده مواجه شد.',409); }
 });
 
 // Phase 4.5: atomic gym member entry/exit backed by the append-only audit stream.
