@@ -720,6 +720,8 @@ $orderId=(int)$placedKitchenOrder['order']['id'];
 Database::run('INSERT INTO order_items(order_id,product_id,name,unit_price,quantity,total) VALUES(?,?,?,?,?,?)',[$orderId,$catalogProductId,'Espresso CI Product',90000,2,180000]);
 $hospitality=new HospitalityService();
 $ticketId=$hospitality->createTicket($contexts['restaurant'],$orderId);
+$queuedEdit=OrderService::updateItems($orderId,$tenantIds['restaurant'],$productIds['restaurant'],0,[['id'=>$catalogProductId,'qty'=>1]],$ownerId);
+phase4Assert(($queuedEdit['ok']??true)===false,'Order items must be frozen after a kitchen ticket is created.');
 $foreignProductOrderId=Database::insert(
     "INSERT INTO orders(tenant_id,saas_product_id,code,type,status,subtotal,total,note,placed_at)
      VALUES(?,?,'P4-KITCHEN-FOREIGN','takeaway','pending',1000,1000,'Cross-product isolation test',NOW())",
