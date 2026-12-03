@@ -63,6 +63,7 @@ Branch: `phase-4.4/booking-capacity-verticals`
 - `POST /tenant/products/{productId}/travel/bookings/{bookingId}/cancel`
 - `POST /tenant/products/{productId}/travel/departures/{departureId}/transition`
 - `POST /tenant/products/{productId}/travel/departures/{departureId}/reschedule`
+- `POST /tenant/products/{productId}/travel/departures/{departureId}/reschedule`
 - `GET /tenant/products/{productId}/travel/departures/{departureId}/manifest`
 - `GET|POST /tenant/products/{productId}/hotel/rooms/{resourceId}/housekeeping`
 - `POST /tenant/products/{productId}/education/students/{studentId}/customer`
@@ -72,6 +73,11 @@ Branch: `phase-4.4/booking-capacity-verticals`
 - `POST /tenant/products/{productId}/industry-workflow/{recordId}/reschedule`
 - `POST /tenant/products/{productId}/salon/appointments/{appointmentId}/reschedule`
 - `POST /tenant/products/{productId}/salon/staff/{staffId}/shifts`
+- `GET|POST /tenant/products/{productId}/clinic/services`
+- `GET|POST /tenant/products/{productId}/veterinary/services`
+- `GET|POST /tenant/products/{productId}/event-venue/packages`
+- `GET|POST /tenant/products/{productId}/photography/packages`
+- `GET|POST /tenant/products/{productId}/hotel/rooms/{resourceId}/profile`
 
 Mutating routes require authentication, CSRF validation, product/branch context and domain permissions.
 
@@ -101,7 +107,11 @@ These are intentionally not guessed or silently defaulted:
 - MariaDB 10.11 integration and migration replay: passed.
 - Canonical schema imported twice on both database engines: passed.
 - Migration count and additive schema assertions for migrations 028 and 029: passed.
-- Phase 4.4 integration tests cover catalog contracts, CRM/Staff links, overlap protection, idempotency, travel capacity/lifecycle, hotel housekeeping, education transfers, and atomic rescheduling.
-- CI run: `47134763612`.
+- Phase 4.4 integration tests cover catalog contracts, CRM/Staff links, skill and scheduled-availability enforcement, overlap protection, idempotency, hotel housekeeping/check-in/checkout, Education attendance/transfers, and atomic rescheduling.
+- No-show transitions for Salon, Clinic, Veterinary and Hotel synchronize the shared Booking and release capacity; terminal no-show records cannot be rescheduled.
+- Four independent connections compete for the final Travel Departure seat; exactly one passenger booking is accepted and the manifest reports zero remaining capacity.
+- Archiving an active Photography project cancels its shared Booking and releases Studio/Photographer Resources.
+- Latest verified HEAD: `764d2a5f806ac8cd2b072a69c6b9b04d46716b13`.
+- GitHub Actions run `47136394660`: PHP 8.1 syntax/policy, MySQL 8.0 integration + migration replay + canonical schema replay twice, and MariaDB 10.11 equivalents — all passed.
 
-The PR remains Draft and has not been merged. Owner decisions listed above remain acceptance blockers.
+The PR remains Draft and has not been merged. Owner decisions listed above remain acceptance blockers. No production migration or deployment was performed.
