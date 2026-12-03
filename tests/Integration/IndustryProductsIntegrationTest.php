@@ -548,6 +548,7 @@ putenv('SECURE_TEST_USER_ID='.$ownerId);
 putenv('SECURE_TEST_TENANT_ID='.$tenantIds['salon']);
 putenv('SECURE_TEST_PRODUCT_ID='.$productIds['salon']);
 putenv('SECURE_TEST_BRANCH_ID=0');
+putenv('SECURE_TEST_SUBJECT_ID='.$bookingId);
 $serverPipes=[];
 $server=proc_open([PHP_BINARY,'-S','127.0.0.1:'.$httpPort,'-t',$httpDocRoot,__DIR__.'/SecureDocumentHttpRouter.php'],[0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']],$serverPipes,__DIR__);
 if(!is_resource($server))throw new RuntimeException('Secure document HTTP test server could not start.');
@@ -573,8 +574,9 @@ if($downloadExit!==0)throw new RuntimeException('Real HTTP private document down
 phase4Assert(file_get_contents($httpDownloadPath)===$httpBytes,'HTTP download must return the exact uploaded bytes after private storage integrity verification.');
 $httpDocument=$secureDocumentService->resolveForDownload($contexts['salon'],$httpDocumentId);
 phase4Assert($httpDocument['mime']==='text/plain'&&$httpDocument['size']===strlen($httpBytes),'HTTP-uploaded document metadata must match the detected content.');
+$secureDocumentService->softDelete($contexts['salon'],$httpDocumentId);
 @unlink($httpDocument['path']);@unlink($httpUploadPath);@unlink($httpDownloadPath);@rmdir($httpDocRoot);
-putenv('SECURE_TEST_USER_ID');putenv('SECURE_TEST_TENANT_ID');putenv('SECURE_TEST_PRODUCT_ID');putenv('SECURE_TEST_BRANCH_ID');
+putenv('SECURE_TEST_USER_ID');putenv('SECURE_TEST_TENANT_ID');putenv('SECURE_TEST_PRODUCT_ID');putenv('SECURE_TEST_BRANCH_ID');putenv('SECURE_TEST_SUBJECT_ID');
 
 
 $signedLink=$secureDocumentService->createSignedDownload($contexts['salon'],$privateDocumentId,120);

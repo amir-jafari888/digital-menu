@@ -15,7 +15,8 @@ try {
     );
     $documents=new SecureDocumentService();
     if($_SERVER['REQUEST_METHOD']==='POST'){
-        $id=$documents->upload($context,'booking',(int)($_POST['subject_id']??getenv('SECURE_TEST_SUBJECT_ID')?:0),$_FILES['document']??[]);
+        $subjectId=isset($_POST['subject_id'])?(int)$_POST['subject_id']:(int)getenv('SECURE_TEST_SUBJECT_ID');
+        $id=$documents->upload($context,'booking',$subjectId,$_FILES['document']??[]);
         header('Content-Type: application/json');
         echo json_encode(['document_id'=>$id],JSON_THROW_ON_ERROR);
         return;
