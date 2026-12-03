@@ -12,6 +12,106 @@ use App\Core\TenantContext;
  */
 final class BookingVerticalService
 {
+    public function createClinicService(TenantContext $context,array $input): int
+    {
+        return $this->createAppointmentService($context,'clinic',$input);
+    }
+
+    public function createVeterinaryService(TenantContext $context,array $input): int
+    {
+        return $this->createAppointmentService($context,'veterinary',$input);
+    }
+
+    public function clinicServices(TenantContext $context): array
+    {
+        $this->authorizeIndustry($context,'clinic','industry.clinic.view');
+        return Database::all("SELECT id,code,name,duration_minutes,required_skill_key,status FROM clinic_services WHERE tenant_id=? AND product_id=? AND branch_id IN (0,?) ORDER BY name,id",[$context->tenantId,$context->productId,$context->branchId]);
+    }
+
+    public function veterinaryServices(TenantContext $context): array
+    {
+        $this->authorizeIndustry($context,'veterinary','industry.veterinary.view');
+        return Database::all("SELECT id,code,name,duration_minutes,required_skill_key,status FROM veterinary_services WHERE tenant_id=? AND product_id=? AND branch_id IN (0,?) ORDER BY name,id",[$context->tenantId,$context->productId,$context->branchId]);
+    }
+
+    public function createEventVenuePackage(TenantContext $context,array $input): int
+    {
+        $this->authorizeIndustry($context,'event-venue','industry.event-venue.manage');
+        $code=strtoupper(trim((string)($input['code']??'')));$name=trim((string)($input['name']??''));$description=trim((string)($input['description']??''));
+        $types=$this->resourceTypeList($input['required_resource_types']??['event-space']);
+        if(!preg_match('/^[A-Z0-9][A-Z0-9._-]{1,59}$/',$code)||$name===''||mb_strlen($name)>160||!in_array('event-space',$types,true)&&!in_array('venue',$types,true))throw new \InvalidArgumentException('Event package requires a valid code/name and event-space or venue Resource type.');
+        return Database::insert('INSERT INTO event_venue_packages(tenant_id,product_id,branch_id,code,name,description,required_resource_types_json,created_by) VALUES(?,?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,$code,$name,mb_substr($description,0,1000),json_encode($types,JSON_THROW_ON_ERROR),$context->userId]);
+    }
+
+    public function eventVenuePackages(TenantContext $context): array
+    {
+        $this->authorizeIndustry($context,'event-venue','industry.event-venue.view');
+        return Database::all("SELECT id,code,name,description,required_resource_types_json,status FROM event_venue_packages WHERE tenant_id=? AND product_id=? AND branch_id IN (0,?) ORDER BY name,id",[$context->tenantId,$context->productId,$context->branchId]);
+    }
+
+    public function createPhotographyPackage(TenantContext $context,array $input): int
+    {
+        $this->authorizeIndustry($context,'photography','industry.photography.manage');
+        $code=strtoupper(trim((string)($input['code']??'')));$name=trim((string)($input['name']??''));$description=trim((string)($input['description']??''));$duration=(int)($input['session_duration_minutes']??0);
+        $types=$this->resourceTypeList($input['required_resource_types']??['studio','staff']);
+        if(!preg_match('/^[A-Z0-9][A-Z0-9._-]{1,59}$/',$code)||$name===''||mb_strlen($name)>160||$duration<5||$duration>720||!in_array('studio',$types,true)||!in_array('staff',$types,true))throw new \InvalidArgumentException('Photography package requires valid identity, duration, studio and staff Resources.');
+        return Database::insert('INSERT INTO photography_packages(tenant_id,product_id,branch_id,code,name,description,session_duration_minutes,required_resource_types_json,created_by) VALUES(?,?,?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,$code,$name,mb_substr($description,0,1000),$duration,json_encode($types,JSON_THROW_ON_ERROR),$context->userId]);
+    }
+
+    public function photographyPackages(TenantContext $context): array
+    {
+        $this->authorizeIndustry($context,'photography','industry.photography.view');
+        return Database::all("SELECT id,code,name,description,session_duration_minutes,required_resource_types_json,status FROM photography_packages WHERE tenant_id=? AND product_id=? AND branch_id IN (0,?) ORDER BY name,id",[$context->tenantId,$context->productId,$context->branchId]);
+    }
+
+    public function registerHotelRoomProfile(TenantContext $context,int $resourceId,array $input): int
+    {
+        $this->authorizeIndustry($context,'hotel','industry.hotel.manage');
+        $resource=Database::one("SELECT id,branch_id,capacity_units FROM resources WHERE id=? AND tenant_id=? AND product_id=? AND branch_id IN (0,?) AND resource_type='hotel-room' AND status='active'",[$resourceId,$context->tenantId,$context->productId,$context->branchId]);
+        if(!$resource||(int)$resource['capacity_units']<1)throw new \DomainException('Register a valid active hotel-room Resource with positive occupancy capacity.');
+        $roomType=trim((string)($input['room_type']??''));$beds=trim((string)($input['bed_configuration']??''));$floor=trim((string)($input['floor_label']??''));$amenities=$input['amenities']??[];
+        if($roomType===''||mb_strlen($roomType)>80||mb_strlen($beds)>120||mb_strlen($floor)>40||!is_array($amenities)||count($amenities)>40)throw new \InvalidArgumentException('Room type and valid room profile metadata are required.');
+        $normalized=[];foreach($amenities as $amenity){if(!is_string($amenity)||trim($amenity)===''||mb_strlen($amenity)>80)throw new \InvalidArgumentException('Invalid hotel room amenity.');$normalized[]=trim($amenity);}
+        $existing=Database::one('SELECT id,room_type,bed_configuration,floor_label,amenities_json FROM hotel_room_profiles WHERE resource_id=? AND tenant_id=? AND product_id=?',[$resourceId,$context->tenantId,$context->productId]);
+        $json=json_encode(array_values(array_unique($normalized)),JSON_THROW_ON_ERROR);
+        if($existing){
+            if($existing['room_type']!==$roomType||$existing['bed_configuration']!==$beds||$existing['floor_label']!==$floor||$existing['amenities_json']!==$json)throw new \DomainException('Room profile already exists; profile edits require a separate audited operation.');
+            return (int)$existing['id'];
+        }
+        return Database::insert('INSERT INTO hotel_room_profiles(tenant_id,product_id,branch_id,resource_id,room_type,bed_configuration,floor_label,amenities_json,created_by) VALUES(?,?,?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,(int)$resource['branch_id'],$resourceId,$roomType,$beds,$floor,$json,$context->userId]);
+    }
+
+    public function hotelRoomProfile(TenantContext $context,int $resourceId): array
+    {
+        $this->authorizeIndustry($context,'hotel','industry.hotel.view');
+        $this->hotelRoomResource($context,$resourceId);
+        $profile=Database::one("SELECT id,resource_id,room_type,bed_configuration,floor_label,amenities_json,status FROM hotel_room_profiles WHERE resource_id=? AND tenant_id=? AND product_id=? AND branch_id IN (0,?) AND status='active'",[$resourceId,$context->tenantId,$context->productId,$context->branchId]);
+        if(!$profile)throw new \DomainException('Hotel room profile not found.');
+        return $profile;
+    }
+
+    private function createAppointmentService(TenantContext $context,string $industry,array $input): int
+    {
+        $this->authorizeIndustry($context,$industry,'industry.'.$industry.'.manage');
+        $table=$industry==='clinic'?'clinic_services':'veterinary_services';
+        $code=strtoupper(trim((string)($input['code']??'')));$name=trim((string)($input['name']??''));$duration=(int)($input['duration_minutes']??0);$skill=trim((string)($input['required_skill_key']??''));
+        if(!preg_match('/^[A-Z0-9][A-Z0-9._-]{1,59}$/',$code)||$name===''||mb_strlen($name)>160||$duration<5||$duration>480||mb_strlen($skill)>80||($skill!==''&&!preg_match('/^[a-z0-9._-]+$/',$skill)))throw new \InvalidArgumentException('Service code, name and a 5-480 minute duration are required.');
+        return Database::insert('INSERT INTO '.$table.'(tenant_id,product_id,branch_id,code,name,duration_minutes,required_skill_key,created_by) VALUES(?,?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,$code,$name,$duration,$skill,$context->userId]);
+    }
+
+    private function resourceTypeList(mixed $types): array
+    {
+        if(!is_array($types)||$types===[]||count($types)>12)throw new \InvalidArgumentException('A non-empty list of required Resource types is required.');
+        $normalized=[];foreach($types as $type){if(!is_string($type)||!preg_match('/^[a-z][a-z0-9-]{1,39}$/',$type))throw new \InvalidArgumentException('Invalid required Resource type.');$normalized[]=$type;}
+        return array_values(array_unique($normalized));
+    }
+
+    private function authorizeIndustry(TenantContext $context,string $industry,string $permission): void
+    {
+        $module=match($industry){'clinic'=>'clinic-operations','veterinary'=>'veterinary-operations','hotel'=>'hotel-operations','event-venue'=>'event-venue-operations','photography'=>'photography-operations','travel-agency'=>'travel-agency-operations',default=>'resource-booking-engine'};
+        (new ModuleAccessService())->requirePermission($context,$module,$permission);
+    }
+
     public function linkWorkflowBooking(TenantContext $context,int $recordId,array $input): array
     {
         $industry=(string)Database::scalar(
