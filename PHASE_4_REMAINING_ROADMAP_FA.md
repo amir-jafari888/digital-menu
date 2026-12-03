@@ -356,3 +356,60 @@ Backend Readiness Review for all 21 Products
 - PR #4 تا تأیید صریح مالک Merge نمی‌شود و هیچ Production migration/deploy انجام نمی‌شود.
 
 **قاعده ضدگسترش:** از این پس وضعیت مرحله 4.2 فقط با تغییر وضعیت همین ردیف‌ها به‌روزرسانی می‌شود. مورد تازه خارج از این محدوده، وارد فاز بعد می‌شود؛ مگر نقص بحرانی امنیت/یکپارچگی داده که مانع پذیرش است.
+
+---
+
+## وضعیت نهایی اجرای موارد بدون نیاز به تصمیم مالک — 2026-12-03
+
+این وضعیت به همان هشت حوزه ثابت بالا متصل است و scope را گسترش نمی‌دهد.
+
+1. **Inventory — Accepted for implemented flows**
+   - Bakery order به recipe صریح متصل است و transition به in_production، batch را در همان transaction اجرا می‌کند.
+   - Customer Return و Supplier Return دارای draft/post/cancel، idempotency، کنترل موجودی رزروشده و ledger reconciliation هستند.
+   - Backfill legacy stock برای Apparel و Pet-shop به‌صورت opt-in، unit-mapped و idempotent آماده و تست شده است.
+   - Multi-item transfer، multi-component production، multi-warehouse/branch reconciliation و race تست شده‌اند.
+   - Florist/Laundry production طبق ADR-4.2-004/005 متوقف است؛ اجرای backfill روی tenant واقعی هم نیازمند unit map و تأیید اپراتور است.
+
+2. **Resource/Booking — Accepted for implemented consumers**
+   - اتصال Resource/Booking برای Travel، Auto Repair، Car Wash، Clinic، Veterinary، Bakery، Florist، Laundry، Photography، Event Venue و Service Company تست شده؛ Salon و Hotel نیز تست‌های قبلی دارند.
+   - cancel/complete عمودی، Booking مشترک را هم‌زمان آزاد/تکمیل می‌کند.
+   - Education classroom resource mapping طبق ADR-4.2-003 متوقف است.
+
+3. **CRM — Accepted for supported operational aggregates**
+   - CRM link برای vertical records، Kitchen Ticket و Education Student با scope و consent check برقرار است.
+   - CRM order mapping و Support طبق ADR-4.2-001/002 مسدودند؛ داده legacy محصول را مشخص نمی‌کند و Support aggregate موجود نیست.
+
+4. **Staff — Accepted**
+   - Vertical work item به staff assignment و booking متصل می‌شود.
+   - تکمیل/cancel شدن کار، assignment و booking را همگام می‌کند.
+   - dispatch نیروی tenant-wide به branch فرزند و جلوگیری از double-booking بین دو branch تست شده است.
+
+5. **Notification — Accepted for routing/outbox**
+   - Consumerهای 17 vertical aggregate به‌علاوه Salon، Kitchen Ticket و Education Enrollment در مسیر event routing قرار دارند.
+   - CRM consent و idempotency قبل از enqueue کنترل می‌شود.
+   - ارسال واقعی/receipt فقط به endpoint و credential محیط وابسته است (ADR-4.2-011).
+
+6. **Secure Document — Accepted for HTTP storage flow**
+   - HTTP multipart upload و HTTP download واقعی در تست اجرا شد؛ private root خارج از document root، hash integrity و single-use signed link کنترل شدند.
+   - production storage/scanner و retention/purge طبق ADR-4.2-009/012 باقی می‌مانند.
+
+7. **Workflow/Reporting — Accepted for shared operational scope**
+   - Domain Event Outbox، workflow history cursor pagination و operational summary پیاده‌سازی/تست شده‌اند.
+   - Tenant/Product/Branch isolation و جلوگیری از نشت parent branch تست شده است.
+   - KPIهای اختصاصی و timezone طبق ADR-4.2-010 نیازمند تصمیم هستند.
+
+8. **Acceptance/QA — CI Accepted**
+   - PHP 8.1 syntax/policy و integration روی MySQL 8.0 و MariaDB 10.11 موفق‌اند.
+   - Migration replay/resumability و canonical schema دوباره‌اجرا شده‌اند.
+   - چهار-worker race برای inventory، booking، production، transfer و purchase receipt، به‌همراه multi-item/multi-component flows تست شده‌اند.
+
+### شواهد آخرین HEAD تست‌شده
+
+- Code HEAD: bef503ba6e3720c8006507582fb2e5b0692aa679
+- PHP syntax: Run #47001809264 — success
+- Phase 4 integration: Run #47001809198 — success
+- Migration count: 22
+- Migrations افزوده‌شده در این موج: 021_bakery_production_links.sql و 022_inventory_returns.sql
+- PR #4: Draft/Open، Merge نشده؛ production migration/deploy اجرا نشده است.
+
+**جمع‌بندی وضعیت:** هیچ مورد فنیِ بدون نیاز به تصمیم مالک در هشت حوزه ثابت، به‌عنوان تسک بازِ پنهان باقی نمانده است. مرحله 4.2 هنوز «بسته نهایی» نیست؛ در وضعیت **Ready for Owner/Environment Acceptance** قرار دارد، چون ADRهای بالا و اجرای backfill روی داده واقعی، خارج از اختیار امن این پیاده‌سازی هستند.
