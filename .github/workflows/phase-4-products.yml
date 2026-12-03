@@ -6,6 +6,8 @@ on:
       - "phase-3/**"
       - "phase-4/**"
       - "phase-4.3/**"
+      - "phase-4.4/**"
+      - "phase-4.5/**"
   push:
     branches:
       - "phase-4/**"
