@@ -42,44 +42,43 @@ final class HospitalityService
         if ($orderId < 1 || !preg_match('/^[a-z][a-z0-9_-]{1,59}$/', $station) || $priority < 0 || $priority > 9) {
             throw new \InvalidArgumentException('Invalid kitchen ticket details.');
         }
-        $order = Database::one(
-            'SELECT id,status,saas_product_id FROM orders WHERE id=? AND tenant_id=? AND branch_id=? LIMIT 1',
-            [$orderId,$context->tenantId,$context->branchId]
-        );
-        if (!$order) {
-            throw new \DomainException('Order not found in the selected tenant and branch.');
-        }
-        if ($order['saas_product_id'] === null || (int)$order['saas_product_id'] !== $context->productId) {
-            throw new \DomainException('Order is not explicitly owned by the selected SaaS product.');
-        }
-        if (in_array($order['status'],['completed','canceled'],true)) {
-            throw new \DomainException('Completed or canceled orders cannot enter the kitchen queue.');
-        }
-
-        $existing = Database::scalar(
-            'SELECT id FROM hospitality_kitchen_tickets WHERE tenant_id=? AND product_id=? AND order_id=?',
-            [$context->tenantId,$context->productId,$orderId]
-        );
-        if ($existing) {
-            return (int) $existing;
-        }
-
+        $pdo = Database::pdo();
+        $pdo->beginTransaction();
         try {
-            return Database::insert(
+            // Order row is the common lock for ticket creation and direct order transitions.
+            $order = Database::one(
+                'SELECT id,status,saas_product_id FROM orders WHERE id=? AND tenant_id=? AND branch_id=? FOR UPDATE',
+                [$orderId,$context->tenantId,$context->branchId]
+            );
+            if (!$order) {
+                throw new \DomainException('Order not found in the selected tenant and branch.');
+            }
+            if ($order['saas_product_id'] === null || (int)$order['saas_product_id'] !== $context->productId) {
+                throw new \DomainException('Order is not explicitly owned by the selected SaaS product.');
+            }
+            if (in_array($order['status'],['completed','canceled'],true)) {
+                throw new \DomainException('Completed or canceled orders cannot enter the kitchen queue.');
+            }
+
+            $existing = Database::one(
+                'SELECT id FROM hospitality_kitchen_tickets WHERE tenant_id=? AND product_id=? AND order_id=? FOR UPDATE',
+                [$context->tenantId,$context->productId,$orderId]
+            );
+            if ($existing) {
+                $pdo->commit();
+                return (int) $existing['id'];
+            }
+
+            $ticketId = Database::insert(
                 "INSERT INTO hospitality_kitchen_tickets
                     (tenant_id,product_id,branch_id,order_id,station,status,priority,created_by)
                  VALUES(?,?,?,?,?,'queued',?,?)",
                 [$context->tenantId,$context->productId,$context->branchId,$orderId,$station,$priority,$context->userId]
             );
-        } catch (\PDOException $error) {
-            // The unique tenant/product/order key makes concurrent retries idempotent.
-            $existing = Database::scalar(
-                'SELECT id FROM hospitality_kitchen_tickets WHERE tenant_id=? AND product_id=? AND order_id=?',
-                [$context->tenantId,$context->productId,$orderId]
-            );
-            if ($existing) {
-                return (int) $existing;
-            }
+            $pdo->commit();
+            return $ticketId;
+        } catch (\Throwable $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
             throw $error;
         }
     }
@@ -94,8 +93,23 @@ final class HospitalityService
         $pdo = Database::pdo();
         $pdo->beginTransaction();
         try {
+            $ticketPreview = Database::one(
+                'SELECT order_id FROM hospitality_kitchen_tickets
+                 WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? LIMIT 1',
+                [$ticketId,$context->tenantId,$context->productId,$context->branchId]
+            );
+            if (!$ticketPreview) {
+                throw new \DomainException('Kitchen ticket not found in the selected scope.');
+            }
+            $lockedOrder = Database::one(
+                'SELECT id FROM orders WHERE id=? AND tenant_id=? AND saas_product_id=? AND branch_id=? FOR UPDATE',
+                [(int)$ticketPreview['order_id'],$context->tenantId,$context->productId,$context->branchId]
+            );
+            if (!$lockedOrder) {
+                throw new \DomainException('Kitchen ticket order is not owned by the selected product and branch.');
+            }
             $ticket = Database::one(
-                'SELECT id,status FROM hospitality_kitchen_tickets
+                'SELECT id,status,order_id FROM hospitality_kitchen_tickets
                  WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? FOR UPDATE',
                 [$ticketId,$context->tenantId,$context->productId,$context->branchId]
             );
