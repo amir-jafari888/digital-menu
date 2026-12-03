@@ -144,7 +144,7 @@ final class Phase45DomainService
             }
             if($kind==='property-contract-record'&&isset($payload['document_id'])){
                 (new ModuleAccessService())->requirePermission($context,'secure-document-engine','documents.view');
-                if(!Database::scalar('SELECT id FROM secure_documents WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status=\'active\',[(int)$payload['document_id'],$context->tenantId,$context->productId,$context->branchId]))throw new \DomainException('Contract document is not available in the current tenant.');
+                if(!Database::scalar("SELECT id FROM secure_documents WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status='active'",[(int)$payload['document_id'],$context->tenantId,$context->productId,$context->branchId]))throw new \DomainException('Contract document is not available in the current tenant.');
             }
             if($kind==='repair-estimate'||$kind==='service-estimate'){
                 if($parentId===null)throw new \InvalidArgumentException('Estimate must be linked to its work order.');
