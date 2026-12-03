@@ -13,6 +13,8 @@ use App\Services\CustomerCRMService;
 use App\Services\StaffWorkforceService;
 use App\Services\ResourceBookingService;
 use App\Services\BookingVerticalService;
+use App\Services\IndustryMaterialConsumptionService;
+use App\Services\Phase45DomainService;
 use App\Services\PlanService;
 use App\Services\RegistryService;
 use App\Services\SubscriptionService;
@@ -31,6 +33,72 @@ function verticalExpect(string $exception,callable $callback,string $message):vo
 function verticalCreateStaffProfile(TenantContext $context,int $resourceId,string $name): int
 {
     return Database::insert('INSERT INTO staff_profiles(tenant_id,product_id,branch_id,resource_id,display_name,job_title,employment_type,created_by) VALUES(?,?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,$resourceId,$name,'Provider','contractor',$context->userId]);
+}
+
+function verticalConcurrentGymEnrollmentRace(TenantContext $context,int $sessionId,int $membershipId): array
+{
+    if(!function_exists('proc_open'))throw new RuntimeException('proc_open is required for gym enrollment concurrency tests.');
+    Database::pdo()->exec("CREATE TABLE IF NOT EXISTS test_inventory_concurrency_barriers (barrier_id VARCHAR(64) NOT NULL PRIMARY KEY,released TINYINT(1) NOT NULL DEFAULT 0) ENGINE=InnoDB");
+    Database::pdo()->exec("CREATE TABLE IF NOT EXISTS test_inventory_concurrency_workers (barrier_id VARCHAR(64) NOT NULL,worker_key VARCHAR(100) NOT NULL,PRIMARY KEY(barrier_id,worker_key)) ENGINE=InnoDB");
+    $barrier=bin2hex(random_bytes(12));
+    Database::run('INSERT INTO test_inventory_concurrency_barriers(barrier_id,released) VALUES(?,0)',[$barrier]);
+    $processes=[];
+    for($i=1;$i<=4;$i++){
+        $workerKey='gym-enroll-'.$barrier.'-'.$i;$pipes=[];
+        $command=[PHP_BINARY,__DIR__.'/InventoryConcurrencyWorker.php','gym-enrollment',(string)$context->tenantId,(string)$context->productId,(string)$context->userId,(string)$context->branchId,(string)$sessionId,$barrier,$workerKey,(string)$membershipId];
+        $process=proc_open($command,[0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']],$pipes,__DIR__);
+        if(!is_resource($process))throw new RuntimeException('Could not start gym enrollment concurrency worker.');
+        fclose($pipes[0]);$processes[]=['process'=>$process,'pipes'=>$pipes];
+    }
+    $deadline=microtime(true)+15;
+    do{
+        $started=(int)Database::scalar('SELECT COUNT(*) FROM test_inventory_concurrency_workers WHERE barrier_id=?',[$barrier]);
+        if($started===4)break;
+        usleep(10000);
+    }while(microtime(true)<$deadline);
+    Database::run('UPDATE test_inventory_concurrency_barriers SET released=1 WHERE barrier_id=?',[$barrier]);
+    $results=[];
+    foreach($processes as $entry){
+        $stdout=stream_get_contents($entry['pipes'][1]);$stderr=stream_get_contents($entry['pipes'][2]);
+        fclose($entry['pipes'][1]);fclose($entry['pipes'][2]);
+        $results[]=['exit'=>proc_close($entry['process']),'stdout'=>$stdout,'stderr'=>$stderr];
+    }
+    Database::run('DELETE FROM test_inventory_concurrency_workers WHERE barrier_id=?',[$barrier]);
+    Database::run('DELETE FROM test_inventory_concurrency_barriers WHERE barrier_id=?',[$barrier]);
+    return $results;
+}
+
+function verticalConcurrentWashBayRace(TenantContext $context,int $bayId,int $queueId,int $staffId,string $startsAt,string $endsAt): array
+{
+    if(!function_exists('proc_open'))throw new RuntimeException('proc_open is required for wash-bay concurrency tests.');
+    Database::pdo()->exec("CREATE TABLE IF NOT EXISTS test_inventory_concurrency_barriers (barrier_id VARCHAR(64) NOT NULL PRIMARY KEY,released TINYINT(1) NOT NULL DEFAULT 0) ENGINE=InnoDB");
+    Database::pdo()->exec("CREATE TABLE IF NOT EXISTS test_inventory_concurrency_workers (barrier_id VARCHAR(64) NOT NULL,worker_key VARCHAR(100) NOT NULL,PRIMARY KEY(barrier_id,worker_key)) ENGINE=InnoDB");
+    $barrier=bin2hex(random_bytes(12));
+    Database::run('INSERT INTO test_inventory_concurrency_barriers(barrier_id,released) VALUES(?,0)',[$barrier]);
+    $processes=[];
+    for($i=1;$i<=4;$i++){
+        $workerKey='wash-bay-'.$barrier.'-'.$i;$pipes=[];
+        $command=[PHP_BINARY,__DIR__.'/InventoryConcurrencyWorker.php','wash-bay-assignment',(string)$context->tenantId,(string)$context->productId,(string)$context->userId,(string)$context->branchId,(string)$bayId,$barrier,$workerKey,(string)$queueId,(string)$staffId,$startsAt,$endsAt];
+        $process=proc_open($command,[0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']],$pipes,__DIR__);
+        if(!is_resource($process))throw new RuntimeException('Could not start wash-bay concurrency worker.');
+        fclose($pipes[0]);$processes[]=['process'=>$process,'pipes'=>$pipes];
+    }
+    $deadline=microtime(true)+15;
+    do{
+        $started=(int)Database::scalar('SELECT COUNT(*) FROM test_inventory_concurrency_workers WHERE barrier_id=?',[$barrier]);
+        if($started===4)break;
+        usleep(10000);
+    }while(microtime(true)<$deadline);
+    Database::run('UPDATE test_inventory_concurrency_barriers SET released=1 WHERE barrier_id=?',[$barrier]);
+    $results=[];
+    foreach($processes as $entry){
+        $stdout=stream_get_contents($entry['pipes'][1]);$stderr=stream_get_contents($entry['pipes'][2]);
+        fclose($entry['pipes'][1]);fclose($entry['pipes'][2]);
+        $results[]=['exit'=>proc_close($entry['process']),'stdout'=>$stdout,'stderr'=>$stderr];
+    }
+    Database::run('DELETE FROM test_inventory_concurrency_workers WHERE barrier_id=?',[$barrier]);
+    Database::run('DELETE FROM test_inventory_concurrency_barriers WHERE barrier_id=?',[$barrier]);
+    return $results;
 }
 
 function verticalConcurrentTravelBookingRace(TenantContext $context,int $departureId,int $customerId): array
@@ -172,6 +240,147 @@ foreach($products as $industry=>$definition){
     $contexts[$industry]=$context;
     $recordIds[$industry]=$id;
     $planIds[$industry]=$planId;
+
+$gymContext=$contexts['gym'];
+$gymToday=(string)Database::scalar('SELECT CURRENT_DATE');
+$gymEnds=(new DateTimeImmutable($gymToday))->modify('+7 days')->format('Y-m-d');
+$attendanceMembership=$service->create($gymContext,['code'=>'GYM-ATTENDANCE-01','member_name'=>'Attendance Member','plan_name'=>'Seven day pass','starts_at'=>$gymToday,'ends_at'=>$gymEnds,'session_limit'=>1,'sessions_used'=>0]);
+$checkIn=$service->checkInMember($gymContext,$attendanceMembership);
+verticalAssert(($checkIn['status']??'')==='checked_in'&&(int)$checkIn['sessions_used']===1,'Gym check-in must atomically consume one available session.');
+verticalExpect(DomainException::class,static function()use($service,$gymContext,$attendanceMembership):void{$service->checkInMember($gymContext,$attendanceMembership);},'Duplicate gym check-in must be rejected.');
+$checkOut=$service->checkOutMember($gymContext,$attendanceMembership);
+verticalAssert(($checkOut['status']??'')==='checked_out','Gym check-out must close an open visit.');
+verticalExpect(DomainException::class,static function()use($service,$gymContext,$attendanceMembership):void{$service->checkOutMember($gymContext,$attendanceMembership);},'Duplicate gym check-out must be rejected.');
+verticalExpect(DomainException::class,static function()use($service,$gymContext,$attendanceMembership):void{$service->checkInMember($gymContext,$attendanceMembership);},'Gym check-in must reject exhausted session allowances.');
+
+$realEstateContext=$contexts['real-estate'];
+$repairContext=$contexts['auto-repair'];
+$washContext=$contexts['car-wash'];
+$cleaningContext=$contexts['cleaning'];
+$serviceCompanyContext=$contexts['service-company'];
+$phase45ResourceEngine=new ResourceBookingService();
+$gymRoom=$phase45ResourceEngine->createResource($gymContext,['resource_type'=>'gym-room','code'=>'GYM-ROOM-45','name'=>'Gym Room 45','capacity_units'=>20]);
+$gymStaffResource=$phase45ResourceEngine->createResource($gymContext,['resource_type'=>'staff','code'=>'GYM-STAFF-45','name'=>'Gym Instructor','capacity_units'=>1]);
+$gymInstructor=verticalCreateStaffProfile($gymContext,$gymStaffResource,'Gym Instructor');
+$realEstateStaffResource=$phase45ResourceEngine->createResource($realEstateContext,['resource_type'=>'staff','code'=>'RE-STAFF-45','name'=>'Property Agent','capacity_units'=>1]);
+$realEstateStaff=verticalCreateStaffProfile($realEstateContext,$realEstateStaffResource,'Property Agent');
+$repairStaffResource=$phase45ResourceEngine->createResource($repairContext,['resource_type'=>'staff','code'=>'REPAIR-STAFF-45','name'=>'Repair Technician','capacity_units'=>1]);
+$repairStaff=verticalCreateStaffProfile($repairContext,$repairStaffResource,'Repair Technician');
+$washBayResource=$phase45ResourceEngine->createResource($washContext,['resource_type'=>'wash-bay','code'=>'WASH-BAY-RESOURCE-45','name'=>'Wash Bay Resource','capacity_units'=>1]);
+$washStaffResource=$phase45ResourceEngine->createResource($washContext,['resource_type'=>'staff','code'=>'WASH-STAFF-45','name'=>'Wash Operator','capacity_units'=>1]);
+$washStaff=verticalCreateStaffProfile($washContext,$washStaffResource,'Wash Operator');
+$cleaningStaffResource=$phase45ResourceEngine->createResource($cleaningContext,['resource_type'=>'staff','code'=>'CLEAN-STAFF-45','name'=>'Cleaning Operator','capacity_units'=>1]);
+$phase45CleaningStaff=verticalCreateStaffProfile($cleaningContext,$cleaningStaffResource,'Cleaning Operator');
+$serviceStaffResource=$phase45ResourceEngine->createResource($serviceCompanyContext,['resource_type'=>'staff','code'=>'SERVICE-STAFF-45','name'=>'Service Technician','capacity_units'=>1]);
+$serviceCompanyStaff=verticalCreateStaffProfile($serviceCompanyContext,$serviceStaffResource,'Service Technician');
+$serviceStaffResource2=$phase45ResourceEngine->createResource($serviceCompanyContext,['resource_type'=>'staff','code'=>'SERVICE-STAFF-46','name'=>'Replacement Service Technician','capacity_units'=>1]);
+$serviceCompanyStaff2=verticalCreateStaffProfile($serviceCompanyContext,$serviceStaffResource2,'Replacement Service Technician');
+
+$gymPlan=$domainEngine->create($gymContext,'gym','gym-membership-plan',['code'=>'GYM-PLAN-30','name'=>'30 Day / 8 Sessions','duration_days'=>30,'session_limit'=>8,'description'=>'Explicit monthly access plan']);
+$plannedMembership=$service->create($gymContext,['code'=>'GYM-PLAN-MEMBER-01','member_name'=>'Plan Member','plan_name'=>'30 Day / 8 Sessions','plan_record_id'=>$gymPlan['id'],'starts_at'=>$gymToday,'ends_at'=>(new DateTimeImmutable($gymToday))->modify('+30 days')->format('Y-m-d'),'session_limit'=>8]);
+verticalAssert((int)Database::scalar('SELECT plan_record_id FROM gym_memberships WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$plannedMembership,$gymContext->tenantId,$gymContext->productId,$gymContext->branchId])===(int)$gymPlan['id'],'Gym memberships must reference a real scoped plan.');
+$renewalStart=(new DateTimeImmutable($gymToday))->modify('+31 days')->format('Y-m-d');
+$renewedMembership=$service->renewMembership($gymContext,$plannedMembership,(int)$gymPlan['id'],$renewalStart);
+verticalAssert(($renewedMembership['status']??'')==='active'&&(int)$renewedMembership['sessions_used']===0&&(string)$renewedMembership['starts_at']===$renewalStart,'Membership renewal must apply the selected plan, reset session usage and preserve explicit start dates.');
+verticalExpect(InvalidArgumentException::class,static function()use($service,$gymContext,$gymPlan,$gymToday):void{$service->create($gymContext,['code'=>'GYM-PLAN-MISMATCH','member_name'=>'Invalid Plan Member','plan_name'=>'30 Day / 8 Sessions','plan_record_id'=>$gymPlan['id'],'starts_at'=>$gymToday,'ends_at'=>(new DateTimeImmutable($gymToday))->modify('+7 days')->format('Y-m-d'),'session_limit'=>8]);},'Gym membership dates must match the selected plan duration.');
+
+$domainEngine=new Phase45DomainService();
+$gymClass=$domainEngine->create($gymContext,'gym','gym-class',['code'=>'GYM-CLASS-01','name'=>'Strength Basics','instructor_staff_id'=>$gymInstructor,'duration_minutes'=>45]);
+$gymSession=$domainEngine->create($gymContext,'gym','gym-class-session',['code'=>'GYM-SESSION-01','title'=>'Strength Basics / Session 1','starts_at'=>'2027-01-15 10:00:00','ends_at'=>'2027-01-15 10:45:00','instructor_staff_id'=>$gymInstructor,'room_resource_id'=>$gymRoom,'capacity'=>1,'parent_record_id'=>$gymClass['id']]);
+$secondMembership=$service->create($gymContext,['code'=>'GYM-ATTENDANCE-02','member_name'=>'Second Member','plan_name'=>'Monthly','starts_at'=>$gymToday,'ends_at'=>$gymEnds]);
+$enrollment=$domainEngine->create($gymContext,'gym','gym-class-enrollment',['code'=>'GYM-ENROLL-01','membership_id'=>$attendanceMembership,'parent_record_id'=>$gymSession['id']]);
+verticalAssert((int)$enrollment['parent_record_id']===(int)$gymSession['id'],'Gym class enrollment must reference a scoped session.');
+verticalExpect(DomainException::class,static function()use($domainEngine,$gymContext,$secondMembership,$gymSession):void{$domainEngine->create($gymContext,'gym','gym-class-enrollment',['code'=>'GYM-ENROLL-FULL','membership_id'=>$secondMembership,'parent_record_id'=>$gymSession['id']]);},'Gym class capacity must prevent overbooking.');
+$domainEngine->transition($gymContext,'gym','gym-class-enrollment',(int)$enrollment['id'],'canceled');
+$secondEnrollment=$domainEngine->create($gymContext,'gym','gym-class-enrollment',['code'=>'GYM-ENROLL-02','membership_id'=>$secondMembership,'parent_record_id'=>$gymSession['id']]);
+verticalAssert((int)$secondEnrollment['id']>0,'Canceling an enrollment must release class capacity.');
+verticalExpect(DomainException::class,static function()use($domainEngine,$gymContext,$gymSession):void{$domainEngine->transition($gymContext,'gym','gym-class-session',(int)$gymSession['id'],'completed');},'A class session cannot complete while members remain enrolled without attendance disposition.');
+$domainEngine->transition($gymContext,'gym','gym-class-session',(int)$gymSession['id'],'canceled');
+$sessionAfterCancel=$domainEngine->detail($gymContext,'gym','gym-class-session',(int)$gymSession['id']);
+$sessionBookingStatus=(string)Database::scalar('SELECT status FROM bookings WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[(int)$sessionAfterCancel['payload']['booking_id'],$gymContext->tenantId,$gymContext->productId,$gymContext->branchId]);
+verticalAssert((int)$sessionAfterCancel['reserved_count']===0&&$sessionBookingStatus==='canceled'&&($domainEngine->detail($gymContext,'gym','gym-class-enrollment',(int)$secondEnrollment['id'])['status']??'')==='canceled','Canceling a class session must release capacity, close enrollments and cancel its shared booking.');
+$raceSession=$domainEngine->create($gymContext,'gym','gym-class-session',['code'=>'GYM-SESSION-RACE','title'=>'Concurrency Session','starts_at'=>'2027-01-15 11:00:00','ends_at'=>'2027-01-15 11:45:00','instructor_staff_id'=>$gymInstructor,'room_resource_id'=>$gymRoom,'capacity'=>1,'parent_record_id'=>$gymClass['id']]);
+$raceResults=verticalConcurrentGymEnrollmentRace($gymContext,(int)$raceSession['id'],$secondMembership);
+$raceSuccess=count(array_filter($raceResults,static fn(array $result):bool=>$result['exit']===0));
+$raceConflicts=count(array_filter($raceResults,static fn(array $result):bool=>$result['exit']===10));
+verticalAssert($raceSuccess===1&&$raceConflicts===3&&(int)Database::scalar('SELECT reserved_count FROM industry_domain_records WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[(int)$raceSession['id'],$gymContext->tenantId,$gymContext->productId,$gymContext->branchId])===1,'Concurrent class enrollment must admit exactly one member into the last available seat.');
+
+$realEstateContext=$contexts['real-estate'];
+$propertyParty=$domainEngine->create($realEstateContext,'real-estate','property-party',['code'=>'PARTY-OWNER-01','name'=>'Property Owner','role'=>'owner','phone'=>'09120000001','parent_record_id'=>$recordIds['real-estate']]);
+verticalAssert(($propertyParty['payload']['role']??'')==='owner','Property ownership relationships must be represented as typed scoped records.');
+$lead=$domainEngine->create($realEstateContext,'real-estate','property-lead',['code'=>'LEAD-01','name'=>'Buyer Lead','phone'=>'09120000000','intent'=>'buy','budget_min'=>100000,'budget_max'=>500000,'source'=>'website']);
+$viewing=$domainEngine->create($realEstateContext,'real-estate','property-viewing',['code'=>'VIEW-01','scheduled_at'=>'2027-01-16 11:00:00','ends_at'=>'2027-01-16 12:00:00','lead_record_id'=>$lead['id'],'staff_profile_id'=>$realEstateStaff]);
+verticalAssert((int)$viewing['payload']['lead_record_id']===(int)$lead['id'],'Property viewing must bind to a real scoped lead.');
+$domainEngine->transition($realEstateContext,'real-estate','property-viewing',(int)$viewing['id'],'confirmed');
+$domainEngine->transition($realEstateContext,'real-estate','property-viewing',(int)$viewing['id'],'no_show');
+$viewingBookingStatus=(string)Database::scalar('SELECT status FROM bookings WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[(int)$viewing['payload']['booking_id'],$realEstateContext->tenantId,$realEstateContext->productId,$realEstateContext->branchId]);
+verticalAssert($viewingBookingStatus==='no_show','Property viewing no-show must synchronize its shared Resource Booking.');
+$contractRecord=$domainEngine->create($realEstateContext,'real-estate','property-contract-record',['code'=>'CONTRACT-REC-01','reference'=>'LEASE-REF-01','contract_type'=>'rent','starts_on'=>'2027-02-01','ends_on'=>'2028-01-31']);
+$domainEngine->transition($realEstateContext,'real-estate','property-contract-record',(int)$contractRecord['id'],'review_required');
+verticalExpect(DomainException::class,static function()use($domainEngine,$realEstateContext):void{$domainEngine->create($realEstateContext,'real-estate','property-viewing',['code'=>'VIEW-BAD','scheduled_at'=>'2027-01-16 11:00:00','ends_at'=>'2027-01-16 12:00:00','lead_record_id'=>999999,'staff_profile_id'=>1]);},'Property viewing must reject a lead outside the current scope.');
+
+$repairContext=$contexts['auto-repair'];
+$repairWorkOrder=$service->detail($repairContext,$recordIds['auto-repair']);
+$vehicle=$domainEngine->create($repairContext,'auto-repair','vehicle',['code'=>'VEHICLE-01','plate'=>$repairWorkOrder['vehicle_plate'],'make'=>'Test','model'=>'Model','model_year'=>2022,'parent_record_id'=>$recordIds['auto-repair']]);
+$diagnostic=$domainEngine->create($repairContext,'auto-repair','repair-diagnostic',['code'=>'DIAG-01','summary'=>'Brake inspection','severity'=>'high','technician_staff_id'=>$repairStaff,'vehicle_record_id'=>$vehicle['id'],'recommendation'=>'Replace pads','parent_record_id'=>$recordIds['auto-repair']]);
+$estimate=$domainEngine->create($repairContext,'auto-repair','repair-estimate',['code'=>'EST-01','reference'=>'EST-001','labor_minor'=>250000,'parts_minor'=>450000,'currency'=>'IRR','valid_until'=>'2027-01-20','diagnostic_record_id'=>$diagnostic['id'],'parent_record_id'=>$recordIds['auto-repair']]);
+$domainEngine->transition($repairContext,'auto-repair','repair-estimate',(int)$estimate['id'],'submitted');
+$domainEngine->transition($repairContext,'auto-repair','repair-estimate',(int)$estimate['id'],'approved');
+verticalAssert(($domainEngine->detail($repairContext,'auto-repair','repair-estimate',(int)$estimate['id'])['status']??'')==='approved','An explicitly submitted estimate must be independently approvable without silently posting a financial settlement.');
+$repairCostNote=$domainEngine->create($repairContext,'auto-repair','operation-cost-note',['code'=>'COST-01','reason'=>'Additional inspection','amount_minor'=>50000,'currency'=>'IRR','parent_record_id'=>$recordIds['auto-repair']]);
+$domainEngine->transition($repairContext,'auto-repair','operation-cost-note',(int)$repairCostNote['id'],'submitted');
+verticalAssert(($domainEngine->detail($repairContext,'auto-repair','vehicle',(int)$vehicle['id'])['payload']['plate']??'')==='IR-12-A-345'&&($domainEngine->detail($repairContext,'auto-repair','repair-diagnostic',(int)$diagnostic['id'])['status']??'')==='draft','Repair vehicle and diagnostic records must be independently addressable.');
+
+$washContext=$contexts['car-wash'];
+$washService=$domainEngine->create($washContext,'car-wash','wash-service',['code'=>'WASH-SVC-01','name'=>'Exterior wash','duration_minutes'=>25,'price_minor'=>120000,'currency'=>'IRR']);
+$bay=$domainEngine->create($washContext,'car-wash','wash-bay',['code'=>'WASH-BAY-01','name'=>'Bay 1','resource_id'=>$washBayResource]);
+$bayAssignment=$domainEngine->create($washContext,'car-wash','wash-bay-assignment',['code'=>'WASH-ASSIGN-01','reference'=>'QUEUE-01','queue_record_id'=>$recordIds['car-wash'],'bay_record_id'=>$bay['id'],'staff_profile_id'=>$washStaff,'starts_at'=>'2027-01-15 14:00:00','ends_at'=>'2027-01-15 14:30:00']);
+verticalAssert((int)$washService['id']>0&&(int)$bayAssignment['id']>0,'Car wash catalog and bay dispatch records must be created.');
+$domainEngine->transition($washContext,'car-wash','wash-bay-assignment',(int)$bayAssignment['id'],'washing');
+$domainEngine->transition($washContext,'car-wash','wash-bay-assignment',(int)$bayAssignment['id'],'quality_check');
+$domainEngine->transition($washContext,'car-wash','wash-bay-assignment',(int)$bayAssignment['id'],'completed');
+$washQueueStatus=(string)Database::scalar('SELECT status FROM car_wash_queue WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$recordIds['car-wash'],$washContext->tenantId,$washContext->productId,$washContext->branchId]);
+verticalAssert($washQueueStatus==='completed','Wash-bay lifecycle must synchronize the queue record to completion.');
+$raceWashQueue=$service->create($washContext,['code'=>'WASH-RACE-QUEUE','vehicle_plate'=>'RACE-PLATE','service_name'=>'Exterior wash']);
+$washRaceResults=verticalConcurrentWashBayRace($washContext,(int)$bay['id'],(int)$raceWashQueue,$washStaff,'2027-01-15 15:00:00','2027-01-15 15:30:00');
+$washRaceSuccess=count(array_filter($washRaceResults,static fn(array $result):bool=>$result['exit']===0));
+$washRaceConflicts=count(array_filter($washRaceResults,static fn(array $result):bool=>$result['exit']===10));
+$activeWashAssignments=(int)Database::scalar("SELECT COUNT(*) FROM industry_domain_records WHERE tenant_id=? AND product_id=? AND branch_id=? AND industry_slug='car-wash' AND record_kind='wash-bay-assignment' AND status IN ('assigned','washing','quality_check')",[$washContext->tenantId,$washContext->productId,$washContext->branchId]);
+verticalAssert($washRaceSuccess===1&&$washRaceConflicts===3&&$activeWashAssignments===1,'Concurrent wash dispatch must reserve one bay and one operator exactly once.');
+
+$cleaningTemplate=$domainEngine->create($cleaningContext,'cleaning','checklist-template',['code'=>'CLEAN-TPL-01','name'=>'Standard clean','version'=>1,'items'=>[['key'=>'floors','label'=>'Clean floors'],['key'=>'surfaces','label'=>'Wipe surfaces']]]);
+$cleaningRun=$domainEngine->create($cleaningContext,'cleaning','checklist-run',['code'=>'CLEAN-RUN-01','reference'=>'CLEAN-001','template_record_id'=>$cleaningTemplate['id'],'assigned_staff_id'=>$phase45CleaningStaff,'items'=>[['key'=>'floors','label'=>'Clean floors','completed'=>false],['key'=>'surfaces','label'=>'Wipe surfaces','completed'=>false]],'parent_record_id'=>$recordIds['cleaning']]);
+$domainEngine->transition($cleaningContext,'cleaning','checklist-run',(int)$cleaningRun['id'],'in_progress');
+verticalExpect(DomainException::class,static function()use($domainEngine,$cleaningContext,$cleaningRun):void{$domainEngine->transition($cleaningContext,'cleaning','checklist-run',(int)$cleaningRun['id'],'submitted');},'Checklist submission must reject incomplete items.');
+$domainEngine->update($cleaningContext,'cleaning','checklist-run',(int)$cleaningRun['id'],['items'=>[['key'=>'floors','label'=>'Clean floors','completed'=>true],['key'=>'surfaces','label'=>'Wipe surfaces','completed'=>true]]]);
+$domainEngine->transition($cleaningContext,'cleaning','checklist-run',(int)$cleaningRun['id'],'submitted');
+$domainEngine->transition($cleaningContext,'cleaning','checklist-run',(int)$cleaningRun['id'],'approved');
+verticalAssert(($domainEngine->detail($cleaningContext,'cleaning','checklist-run',(int)$cleaningRun['id'])['status']??'')==='in_progress','Cleaning checklist execution must support its own lifecycle.');
+
+$serviceCompanyContext=$contexts['service-company'];
+$catalog=$domainEngine->create($serviceCompanyContext,'service-company','service-catalog',['code'=>'SERVICE-CAT-01','name'=>'On-site inspection','duration_minutes'=>60,'price_minor'=>300000,'currency'=>'IRR']);
+$mission=$domainEngine->create($serviceCompanyContext,'service-company','service-mission',['code'=>'MISSION-01','reference'=>'MISSION-001','scheduled_at'=>'2027-01-17 09:00:00','ends_at'=>'2027-01-17 10:00:00','sla_due_at'=>'2027-01-17 12:00:00','team_staff_ids'=>[$serviceCompanyStaff],'service_catalog_id'=>$catalog['id'],'parent_record_id'=>$recordIds['service-company']]);
+$serviceEstimate=$domainEngine->create($serviceCompanyContext,'service-company','service-estimate',['code'=>'SERVICE-EST-01','reference'=>'SERVICE-EST-001','labor_minor'=>180000,'materials_minor'=>45000,'currency'=>'IRR','valid_until'=>'2027-01-25','parent_record_id'=>$recordIds['service-company']]);
+$domainEngine->transition($serviceCompanyContext,'service-company','service-estimate',(int)$serviceEstimate['id'],'submitted');
+$domainEngine->transition($serviceCompanyContext,'service-company','service-estimate',(int)$serviceEstimate['id'],'approved');
+verticalAssert((int)$mission['parent_record_id']===(int)$recordIds['service-company'],'Service mission must bind to a scoped service work order.');
+$domainEngine->transition($serviceCompanyContext,'service-company','service-mission',(int)$mission['id'],'scheduled');
+$domainEngine->transition($serviceCompanyContext,'service-company','service-mission',(int)$mission['id'],'assigned');
+$domainEngine->transition($serviceCompanyContext,'service-company','service-mission',(int)$mission['id'],'in_progress');
+$missionBookingId=(int)$mission['payload']['booking_id'];
+$domainEngine->update($serviceCompanyContext,'service-company','service-mission',(int)$mission['id'],['scheduled_at'=>'2027-01-18 09:00:00','ends_at'=>'2027-01-18 10:00:00']);
+$missionBookingStart=(string)Database::scalar('SELECT starts_at FROM bookings WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$missionBookingId,$serviceCompanyContext->tenantId,$serviceCompanyContext->productId,$serviceCompanyContext->branchId]);
+verticalAssert($missionBookingStart==='2027-01-18 09:00:00','Mission rescheduling must move the shared Resource Booking atomically.');
+$reassignedMission=$domainEngine->reassignMissionStaff($serviceCompanyContext,(int)$mission['id'],[$serviceCompanyStaff2]);
+$newMissionBookingId=(int)$reassignedMission['payload']['booking_id'];
+$oldMissionBookingStatus=(string)Database::scalar('SELECT status FROM bookings WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$missionBookingId,$serviceCompanyContext->tenantId,$serviceCompanyContext->productId,$serviceCompanyContext->branchId]);
+$newMissionBookingStatus=(string)Database::scalar('SELECT status FROM bookings WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$newMissionBookingId,$serviceCompanyContext->tenantId,$serviceCompanyContext->productId,$serviceCompanyContext->branchId]);
+verticalAssert($oldMissionBookingStatus==='canceled'&&$newMissionBookingStatus==='confirmed'&&($reassignedMission['payload']['team_staff_ids'][0]??0)===$serviceCompanyStaff2,'Mission staff reassignment must atomically replace its shared Booking allocation.');
+verticalExpect(DomainException::class,static function()use($domainEngine,$serviceCompanyContext,$mission):void{$domainEngine->transition($serviceCompanyContext,'service-company','service-mission',(int)$mission['id'],'completed');},'Service mission completion must require an explicit completion note.');
+$domainEngine->update($serviceCompanyContext,'service-company','service-mission',(int)$mission['id'],['completion_note'=>'Work completed and customer handover recorded.']);
+$domainEngine->transition($serviceCompanyContext,'service-company','service-mission',(int)$mission['id'],'completed');
+
+verticalExpect(DomainException::class,static function()use($domainEngine,$branchContext,$gymSession):void{$domainEngine->detail($branchContext,'gym','gym-class-session',(int)$gymSession['id']);},'Domain records must enforce branch isolation.');
 
 $inventoryBridge=new InventoryService();
 $bakeryContext=$contexts['bakery'];$bakeryRecordId=$recordIds['bakery'];
@@ -395,10 +604,17 @@ foreach($verticalBookingCases as $industry=>$case){
     verticalAssert((int)($link['booking_id']??0)>0&&($link['booking_status']??'')==='confirmed','Vertical '.$industry.' must link its operational record to a scoped Resource and confirmed shared Booking.');
     $verticalBookingLinks[$industry]=$link;
 }
+$repairContext=$contexts['auto-repair'];
+$repairPart=$inventoryBridge->createItem($repairContext,['sku'=>'REPAIR-BRAKE-PAD','name'=>'Brake pad','unit'=>'piece']);
+$inventoryBridge->moveStock($repairContext,$repairPart,'purchase','3.000',null,'Repair parts test opening stock',null,null,'repair-parts-open-0001');
+$repairMaterials=new IndustryMaterialConsumptionService();
+$repairMaterials->saveRecipe($repairContext,'auto-repair',$recordIds['auto-repair'],[['inventory_item_id'=>$repairPart,'quantity_per_basis'=>'1.000']]);
 $service->transition($contexts['auto-repair'],$recordIds['auto-repair'],'awaiting_approval');
 $service->transition($contexts['auto-repair'],$recordIds['auto-repair'],'approved');
 $service->transition($contexts['auto-repair'],$recordIds['auto-repair'],'in_progress');
 $service->transition($contexts['auto-repair'],$recordIds['auto-repair'],'ready');
+$repairPartBalance=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=0',[$repairPart,$repairContext->tenantId,$repairContext->productId]);
+verticalAssert(abs($repairPartBalance-2.0)<0.001,'Starting a repair with an explicit parts plan must atomically consume parts from the shared Inventory ledger.');
 $service->transition($contexts['auto-repair'],$recordIds['auto-repair'],'delivered');
 verticalAssert(($service->operationalLinks($contexts['auto-repair'],$recordIds['auto-repair'])['booking_status']??'')==='completed','Delivered repair work must complete its shared booking.');
 $service->transition($contexts['car-wash'],$recordIds['car-wash'],'quality_check');
@@ -621,6 +837,7 @@ verticalExpect(DomainException::class,static function()use($service,$hotelContex
 verticalExpect(DomainException::class,static function()use($service,$otherContext,$recordIds):void{
     $service->transition($otherContext,$recordIds['gym'],'active');
 },'A workflow record must not cross tenant boundaries.');
+verticalExpect(DomainException::class,static function()use($domainEngine,$otherContext,$gymSession):void{$domainEngine->detail($otherContext,'gym','gym-class-session',(int)$gymSession['id']);},'Domain sub-workflows must not cross tenant boundaries.');
 
 $branchId=(new BranchService())->create((int)$gymContext->tenantId,'Vertical branch','vertical-branch');
 $branchContext=TenantContext::resolve($ownerId,$gymContext->tenantId,$branchId,$gymContext->productId);

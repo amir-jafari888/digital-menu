@@ -19,6 +19,10 @@ final class IndustryMaterialConsumptionService
     private const INDUSTRIES = [
         'florist' => ['module'=>'florist-operations','table'=>'florist_orders','start_status'=>'preparing','basis'=>'per_order'],
         'laundry' => ['module'=>'laundry-operations','table'=>'laundry_orders','start_status'=>'washing','basis'=>'per_item'],
+        'auto-repair' => ['module'=>'auto-repair-operations','table'=>'auto_repair_work_orders','start_status'=>'in_progress','basis'=>'per_order'],
+        'car-wash' => ['module'=>'car-wash-operations','table'=>'car_wash_queue','start_status'=>'washing','basis'=>'per_order'],
+        'cleaning' => ['module'=>'cleaning-operations','table'=>'cleaning_requests','start_status'=>'in_progress','basis'=>'per_order'],
+        'service-company' => ['module'=>'service-company-operations','table'=>'service_work_orders','start_status'=>'in_progress','basis'=>'per_order'],
     ];
 
     public function saveRecipe(TenantContext $context,string $industry,int $recordId,mixed $lines): int
@@ -45,7 +49,15 @@ final class IndustryMaterialConsumptionService
         try {
             $record=Database::one('SELECT id,status'.($industry==='laundry'?',item_count':'').' FROM '.$definition['table'].' WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? FOR UPDATE',[$recordId,$context->tenantId,$context->productId,$context->branchId]);
             if(!$record)throw new DomainException('Operational record not found in the selected scope.');
-            $allowed=$industry==='florist'?['pending','confirmed']:['received','sorting'];
+            $allowed=match($industry){
+                'florist'=>['pending','confirmed'],
+                'laundry'=>['received','sorting'],
+                'auto-repair'=>['received','inspecting','awaiting_approval','approved'],
+                'car-wash'=>['queued'],
+                'cleaning'=>['requested','scheduled','assigned'],
+                'service-company'=>['requested','scheduled','assigned'],
+                default=>[],
+            };
             if(!in_array((string)$record['status'],$allowed,true))throw new DomainException('Material plan can only be changed before processing starts.');
             foreach($normalized as $itemId=>$quantity) {
                 if(!Database::scalar('SELECT id FROM inventory_items WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND is_active=1 FOR UPDATE',[$itemId,$context->tenantId,$context->productId,$context->branchId])) {
@@ -83,6 +95,19 @@ final class IndustryMaterialConsumptionService
         $recipe['lines']=Database::all('SELECT l.inventory_item_id,i.sku,i.name AS item_name,i.unit,l.quantity_per_basis FROM industry_material_recipe_lines l JOIN inventory_items i ON i.id=l.inventory_item_id AND i.tenant_id=l.tenant_id AND i.product_id=l.product_id AND i.branch_id=l.branch_id WHERE l.recipe_id=? AND l.tenant_id=? AND l.product_id=? AND l.branch_id=? ORDER BY l.inventory_item_id',[(int)$recipe['id'],$context->tenantId,$context->productId,$context->branchId]);
         $recipe['consumption']=Database::one('SELECT id,quantity_basis_count,created_at FROM industry_material_consumptions WHERE recipe_id=? AND tenant_id=? AND product_id=? AND branch_id=?',[(int)$recipe['id'],$context->tenantId,$context->productId,$context->branchId]);
         return $recipe;
+    }
+
+    /**
+     * Consume a configured parts/material plan when one exists. This keeps
+     * non-material jobs usable while making every explicitly configured plan
+     * atomic with the workflow transition and Inventory ledger.
+     */
+    public function consumeForRecordIfConfigured(TenantContext $context,string $industry,int $recordId): int
+    {
+        $definition=$this->definition($context,$industry);
+        $this->authorize($context,$definition,'manage');
+        if(!Database::scalar('SELECT id FROM industry_material_recipe_headers WHERE tenant_id=? AND product_id=? AND branch_id=? AND industry_slug=? AND record_id=?',[$context->tenantId,$context->productId,$context->branchId,$industry,$recordId]))return 0;
+        return $this->consumeForRecord($context,$industry,$recordId);
     }
 
     /** Called inside IndustryVerticalService's transition transaction. */
