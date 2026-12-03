@@ -302,7 +302,7 @@
 - [x] مدل typed مشترک با allow-list سمت سرور، Tenant/Product/Branch scoping و Audit.
 - [x] APIهای list/create/update/transition با Authentication، CSRF و Permission/ModuleAccess.
 - [x] migration 030 و canonical schema با کنترل replay.
-- [x] تست‌های متمرکز برای ظرفیت کلاس، رقابت چهار درخواست برای آخرین ظرفیت، membership plan/renewal، no-show، reschedule، تخصیص مجدد نیروی مأموریت، estimate، checklist، صف کارواش و ایزوله‌سازی.
+- [x] تست‌های متمرکز برای ظرفیت کلاس، رقابت چهار درخواست برای آخرین ظرفیت کلاس و جایگاه کارواش، membership plan/renewal، no-show، reschedule، تخصیص مجدد نیروی مأموریت، estimate، checklist، صف کارواش و ایزوله‌سازی.
 - [ ] تست stress/concurrency کامل برای همه شش محصول و همه مسیرهای reschedule/cancel/reassign.
 - [ ] CI نهایی PHP 8.1، MySQL 8.0 و MariaDB 10.11 روی HEAD نهایی.
 
