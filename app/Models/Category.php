@@ -29,6 +29,35 @@ final class Category extends Model
     }
 
     /** @return array<int, array<string, mixed>> */
+    public function forTenantProduct(int $tenantId,int $productId,bool $onlyActive=false): array
+    {
+        $sql='SELECT c.*,m.name AS menu_name,(SELECT COUNT(*) FROM products p WHERE p.category_id=c.id AND p.tenant_id=c.tenant_id) AS products_count
+              FROM categories c JOIN menus m ON m.id=c.menu_id AND m.tenant_id=c.tenant_id
+              WHERE c.tenant_id=? AND m.saas_product_id=?';
+        if($onlyActive)$sql.=' AND c.is_active=1';
+        return Database::all($sql.' ORDER BY c.sort_order ASC,c.id ASC',[$tenantId,$productId]);
+    }
+
+    public function belongsToTenantProduct(int $categoryId,int $tenantId,int $productId): bool
+    {
+        return (int)Database::scalar(
+            'SELECT COUNT(*) FROM categories c JOIN menus m ON m.id=c.menu_id AND m.tenant_id=c.tenant_id
+             WHERE c.id=? AND c.tenant_id=? AND m.saas_product_id=?',
+            [$categoryId,$tenantId,$productId]
+        )>0;
+    }
+
+    /** @return array<string,mixed>|null */
+    public function findForTenantProduct(int $categoryId,int $tenantId,int $productId): ?array
+    {
+        return Database::one(
+            'SELECT c.* FROM categories c JOIN menus m ON m.id=c.menu_id AND m.tenant_id=c.tenant_id
+             WHERE c.id=? AND c.tenant_id=? AND m.saas_product_id=? LIMIT 1',
+            [$categoryId,$tenantId,$productId]
+        );
+    }
+
+    /** @return array<int, array<string, mixed>> */
     public function forMenu(int $menuId, bool $onlyActive = true): array
     {
         $sql = 'SELECT * FROM categories WHERE menu_id = ?';
