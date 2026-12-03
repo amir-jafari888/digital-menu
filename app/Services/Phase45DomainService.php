@@ -197,7 +197,7 @@ final class Phase45DomainService
         try{
             $row=Database::one('SELECT * FROM industry_domain_records WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND industry_slug=? AND record_kind=? FOR UPDATE',[$id,$context->tenantId,$context->productId,$context->branchId,$industry,$kind]);
             if(!$row)throw new \DomainException('Domain record not found in current scope.');
-            $editableStatuses=['checklist-run'=>['open','in_progress','rejected'],'service-mission'=>['requested','scheduled','assigned','blocked'],'property-lead'=>['new','contacted','qualified','viewing','negotiating'],'repair-diagnostic'=>['open','reviewed']];
+            $editableStatuses=['checklist-run'=>['open','in_progress','rejected'],'service-mission'=>['requested','scheduled','assigned','in_progress','blocked'],'property-lead'=>['new','contacted','qualified','viewing','negotiating'],'repair-diagnostic'=>['open','reviewed']];
             if(!in_array((string)$row['status'],$editableStatuses[$kind]??[],true))throw new \DomainException('Domain record is no longer editable in its current state.');
             $current=json_decode((string)$row['payload_json'],true,512,JSON_THROW_ON_ERROR);
             if($kind==='checklist-run'&&isset($payload['items'])){
