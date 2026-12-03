@@ -125,6 +125,10 @@ final class Phase45DomainService
             if($kind==='checklist-run'){
                 $template=Database::one("SELECT id,payload_json,status FROM industry_domain_records WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND industry_slug='cleaning' AND record_kind='checklist-template'",[(int)($payload['template_record_id']??0),$context->tenantId,$context->productId,$context->branchId]);
                 if(!$template||(string)$template['status']!=='active')throw new \DomainException('An active checklist template in the current scope is required.');
+                $templatePayload=json_decode((string)$template['payload_json'],true,512,JSON_THROW_ON_ERROR);
+                $templateItems=$templatePayload['items']??[];$runItems=$payload['items']??[];
+                if(count($templateItems)!==count($runItems))throw new \DomainException('Checklist execution must use the exact template item set.');
+                foreach($templateItems as $index=>$templateItem)if(($runItems[$index]['key']??null)!==($templateItem['key']??null)||($runItems[$index]['label']??null)!==($templateItem['label']??null))throw new \DomainException('Checklist execution items must match the selected template.');
                 $this->assertScopedReference($context,'staff_profiles',(int)($payload['assigned_staff_id']??0));
             }
             if($kind==='service-mission'){
@@ -179,7 +183,7 @@ final class Phase45DomainService
         $config=$this->authorize($context,$industry,$kind,'manage');
         $editable=match($kind){
             'checklist-run'=>['items'],
-            'service-mission'=>['scheduled_at','sla_due_at','team_staff_ids','completion_note'],
+            'service-mission'=>['scheduled_at','ends_at','sla_due_at','completion_note'],
             'property-lead'=>['phone','budget_min','budget_max','source','notes'],
             'repair-diagnostic'=>['summary','diagnostic_code','severity','technician_staff_id','recommendation'],
             default=>[],
@@ -207,6 +211,7 @@ final class Phase45DomainService
                 foreach($newItems as $item)if(!isset($item['completed'])||!is_bool($item['completed']))throw new \InvalidArgumentException('Each checklist item requires a boolean completed value.');
             }
             $merged=array_merge($current,$payload);
+            if($kind==='repair-diagnostic'&&isset($payload['technician_staff_id']))$this->assertScopedReference($context,'staff_profiles',(int)$payload['technician_staff_id']);
             if($kind==='service-mission'&&(array_key_exists('scheduled_at',$payload)||array_key_exists('ends_at',$payload))){
                 if(empty($merged['scheduled_at'])||empty($merged['ends_at'])||$merged['ends_at']<=$merged['scheduled_at'])throw new \InvalidArgumentException('Mission rescheduling requires a valid start and end time.');
                 $bookingId=(int)($merged['booking_id']??0);
@@ -247,8 +252,6 @@ final class Phase45DomainService
                 $payload=json_decode((string)$row['payload_json'],true,512,JSON_THROW_ON_ERROR);
                 $otherApproved=Database::scalar("SELECT id FROM industry_domain_records WHERE tenant_id=? AND product_id=? AND branch_id=? AND industry_slug='auto-repair' AND record_kind='repair-estimate' AND parent_record_id=? AND status='approved' AND id<>? LIMIT 1 FOR UPDATE",[$context->tenantId,$context->productId,$context->branchId,$parentId,$id]);
                 if($otherApproved)throw new \DomainException('Another estimate is already approved for this repair order.');
-                $approvedCost=(int)($payload['labor_minor']??0)+(int)($payload['parts_minor']??0);
-                Database::run('UPDATE auto_repair_work_orders SET approved_cost=? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$approvedCost,$parentId,$context->tenantId,$context->productId,$context->branchId]);
             }
             if($kind==='wash-bay-assignment'){
                 $payload=json_decode((string)$row['payload_json'],true,512,JSON_THROW_ON_ERROR);
