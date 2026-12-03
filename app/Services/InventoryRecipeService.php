@@ -86,7 +86,12 @@ final class InventoryRecipeService
         $pdo=Database::pdo();
         if(!$pdo->inTransaction())throw new LogicException('Recipe consumption must share the kitchen transition transaction.');
 
-        $ticket=Database::one('SELECT id,order_id,status FROM hospitality_kitchen_tickets WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$ticketId,$context->tenantId,$context->productId,$context->branchId]);
+        $ticket=Database::one(
+            'SELECT k.id,k.order_id,k.status FROM hospitality_kitchen_tickets k
+             JOIN orders o ON o.id=k.order_id AND o.tenant_id=k.tenant_id AND o.branch_id=k.branch_id AND o.saas_product_id=k.product_id
+             WHERE k.id=? AND k.tenant_id=? AND k.product_id=? AND k.branch_id=?',
+            [$ticketId,$context->tenantId,$context->productId,$context->branchId]
+        );
         if(!$ticket)throw new DomainException('Kitchen ticket not found for recipe consumption.');
         $existing=Database::one('SELECT id FROM inventory_recipe_consumptions WHERE tenant_id=? AND product_id=? AND branch_id=? AND kitchen_ticket_id=? FOR UPDATE',[$context->tenantId,$context->productId,$context->branchId,$ticketId]);
         if($existing)return (int)$existing['id'];
