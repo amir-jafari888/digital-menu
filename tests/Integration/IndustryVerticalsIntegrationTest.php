@@ -230,6 +230,11 @@ $vehicle=$domainEngine->create($repairContext,'auto-repair','vehicle',['code'=>'
 $diagnostic=$domainEngine->create($repairContext,'auto-repair','repair-diagnostic',['code'=>'DIAG-01','summary'=>'Brake inspection','severity'=>'high','technician_staff_id'=>$repairStaff,'recommendation'=>'Replace pads','parent_record_id'=>$recordIds['auto-repair']]);
 $estimate=$domainEngine->create($repairContext,'auto-repair','repair-estimate',['code'=>'EST-01','reference'=>'EST-001','labor_minor'=>250000,'parts_minor'=>450000,'currency'=>'IRR','valid_until'=>'2027-01-20','parent_record_id'=>$recordIds['auto-repair']]);
 $domainEngine->transition($repairContext,'auto-repair','repair-estimate',(int)$estimate['id'],'submitted');
+$domainEngine->transition($repairContext,'auto-repair','repair-estimate',(int)$estimate['id'],'approved');
+$approvedRepairCost=(int)Database::scalar('SELECT approved_cost FROM auto_repair_work_orders WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$recordIds['auto-repair'],$repairContext->tenantId,$repairContext->productId,$repairContext->branchId]);
+verticalAssert($approvedRepairCost===700000,'Approving a single repair estimate must snapshot the explicitly quoted labor and parts total to the work order.');
+$repairCostNote=$domainEngine->create($repairContext,'auto-repair','operation-cost-note',['code'=>'COST-01','reason'=>'Additional inspection','amount_minor'=>50000,'currency'=>'IRR','parent_record_id'=>$recordIds['auto-repair']]);
+$domainEngine->transition($repairContext,'auto-repair','operation-cost-note',(int)$repairCostNote['id'],'submitted');
 verticalAssert(($domainEngine->detail($repairContext,'auto-repair','vehicle',(int)$vehicle['id'])['payload']['plate']??'')==='IR-12-A-345'&&($domainEngine->detail($repairContext,'auto-repair','repair-diagnostic',(int)$diagnostic['id'])['status']??'')==='draft','Repair vehicle and diagnostic records must be independently addressable.');
 
 $washContext=$contexts['car-wash'];
@@ -237,16 +242,31 @@ $washService=$domainEngine->create($washContext,'car-wash','wash-service',['code
 $bay=$domainEngine->create($washContext,'car-wash','wash-bay',['code'=>'WASH-BAY-01','name'=>'Bay 1','resource_id'=>$washBayResource]);
 $bayAssignment=$domainEngine->create($washContext,'car-wash','wash-bay-assignment',['code'=>'WASH-ASSIGN-01','reference'=>'QUEUE-01','queue_record_id'=>$recordIds['car-wash'],'bay_record_id'=>$bay['id'],'staff_profile_id'=>$washStaff]);
 verticalAssert((int)$washService['id']>0&&(int)$bayAssignment['id']>0,'Car wash catalog and bay dispatch records must be created.');
+$domainEngine->transition($washContext,'car-wash','wash-bay-assignment',(int)$bayAssignment['id'],'washing');
+$domainEngine->transition($washContext,'car-wash','wash-bay-assignment',(int)$bayAssignment['id'],'quality_check');
+$domainEngine->transition($washContext,'car-wash','wash-bay-assignment',(int)$bayAssignment['id'],'completed');
+$washQueueStatus=(string)Database::scalar('SELECT status FROM car_wash_queue WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$recordIds['car-wash'],$washContext->tenantId,$washContext->productId,$washContext->branchId]);
+verticalAssert($washQueueStatus==='completed','Wash-bay lifecycle must synchronize the queue record to completion.');
 
 $cleaningTemplate=$domainEngine->create($cleaningContext,'cleaning','checklist-template',['code'=>'CLEAN-TPL-01','name'=>'Standard clean','version'=>1,'items'=>[['key'=>'floors','label'=>'Clean floors'],['key'=>'surfaces','label'=>'Wipe surfaces']]]);
 $cleaningRun=$domainEngine->create($cleaningContext,'cleaning','checklist-run',['code'=>'CLEAN-RUN-01','reference'=>'CLEAN-001','template_record_id'=>$cleaningTemplate['id'],'assigned_staff_id'=>$phase45CleaningStaff,'items'=>[['key'=>'floors','label'=>'Clean floors','completed'=>false],['key'=>'surfaces','label'=>'Wipe surfaces','completed'=>false]],'parent_record_id'=>$recordIds['cleaning']]);
 $domainEngine->transition($cleaningContext,'cleaning','checklist-run',(int)$cleaningRun['id'],'in_progress');
+verticalExpect(DomainException::class,static function()use($domainEngine,$cleaningContext,$cleaningRun):void{$domainEngine->transition($cleaningContext,'cleaning','checklist-run',(int)$cleaningRun['id'],'submitted');},'Checklist submission must reject incomplete items.');
+$domainEngine->update($cleaningContext,'cleaning','checklist-run',(int)$cleaningRun['id'],['items'=>[['key'=>'floors','label'=>'Clean floors','completed'=>true],['key'=>'surfaces','label'=>'Wipe surfaces','completed'=>true]]]);
+$domainEngine->transition($cleaningContext,'cleaning','checklist-run',(int)$cleaningRun['id'],'submitted');
+$domainEngine->transition($cleaningContext,'cleaning','checklist-run',(int)$cleaningRun['id'],'approved');
 verticalAssert(($domainEngine->detail($cleaningContext,'cleaning','checklist-run',(int)$cleaningRun['id'])['status']??'')==='in_progress','Cleaning checklist execution must support its own lifecycle.');
 
 $serviceCompanyContext=$contexts['service-company'];
 $catalog=$domainEngine->create($serviceCompanyContext,'service-company','service-catalog',['code'=>'SERVICE-CAT-01','name'=>'On-site inspection','duration_minutes'=>60,'price_minor'=>300000,'currency'=>'IRR']);
 $mission=$domainEngine->create($serviceCompanyContext,'service-company','service-mission',['code'=>'MISSION-01','reference'=>'MISSION-001','scheduled_at'=>'2027-01-17 09:00:00','sla_due_at'=>'2027-01-17 12:00:00','team_staff_ids'=>[$serviceCompanyStaff],'service_catalog_id'=>$catalog['id'],'parent_record_id'=>$recordIds['service-company']]);
 verticalAssert((int)$mission['parent_record_id']===(int)$recordIds['service-company'],'Service mission must bind to a scoped service work order.');
+$domainEngine->transition($serviceCompanyContext,'service-company','service-mission',(int)$mission['id'],'scheduled');
+$domainEngine->transition($serviceCompanyContext,'service-company','service-mission',(int)$mission['id'],'assigned');
+$domainEngine->transition($serviceCompanyContext,'service-company','service-mission',(int)$mission['id'],'in_progress');
+verticalExpect(DomainException::class,static function()use($domainEngine,$serviceCompanyContext,$mission):void{$domainEngine->transition($serviceCompanyContext,'service-company','service-mission',(int)$mission['id'],'completed');},'Service mission completion must require an explicit completion note.');
+$domainEngine->update($serviceCompanyContext,'service-company','service-mission',(int)$mission['id'],['completion_note'=>'Work completed and customer handover recorded.']);
+$domainEngine->transition($serviceCompanyContext,'service-company','service-mission',(int)$mission['id'],'completed');
 
 verticalExpect(DomainException::class,static function()use($domainEngine,$branchContext,$gymSession):void{$domainEngine->detail($branchContext,'gym','gym-class-session',(int)$gymSession['id']);},'Domain records must enforce branch isolation.');
 
