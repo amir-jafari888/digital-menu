@@ -5,6 +5,8 @@ require dirname(__DIR__,2).'/app/bootstrap.php';
 
 use App\Core\Database;
 use App\Core\TenantContext;
+use App\Models\Tenant;
+use App\Models\Menu;
 use App\Services\BranchService;
 use App\Services\EducationService;
 use App\Services\HospitalityService;
