@@ -4,6 +4,12 @@ Branch: `phase-4.4/booking-capacity-verticals`
 
 ## Implemented in this engineering slice
 
+### Beauty Salon and shared Staff
+- New salon staff records are linked to a reusable shared `staff_profiles` record and a scheduled Staff Resource.
+- Weekly shifts are written to the shared Staff Shift and Resource Availability tables; booking outside configured shifts is rejected by the shared Resource engine.
+- Existing workforce profiles can be reused when tenant membership and branch scope allow it.
+- Salon appointment rescheduling updates the appointment and shared Booking atomically.
+
 ### Shared booking adapter
 - Workflow reservations for Clinic, Veterinary, Hotel, Event Venue and Photography now validate real Resource records before creating a shared Booking.
 - Clinic/Veterinary appointments must allocate the exact provider Staff Resource and preserve the configured appointment duration.
@@ -51,12 +57,13 @@ Branch: `phase-4.4/booking-capacity-verticals`
 - `POST /tenant/products/{productId}/education/enrollments/{enrollmentId}/transfer`
 - `POST /tenant/products/{productId}/industry-workflow/{recordId}/reschedule`
 - `POST /tenant/products/{productId}/salon/appointments/{appointmentId}/reschedule`
+- `POST /tenant/products/{productId}/salon/staff/{staffId}/shifts`
 
 Mutating routes require authentication, CSRF validation, product/branch context and domain permissions.
 
 ## Migration
 - `028_booking_capacity_verticals.sql`
-- Adds Trip/Departure identity, travel booking references/idempotency, hotel housekeeping, event end time, photography session duration and Education class Resource/Booking references.
+- Adds Trip/Departure identity, travel booking references/idempotency, hotel housekeeping, event end time, photography session duration, Education class Resource/Booking references and the Salon-to-Staff profile link.
 - Migration is additive and replay-safe; historical travel bookings are not auto-mapped.
 
 ## Owner / operator gates still open
