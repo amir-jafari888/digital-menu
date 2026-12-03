@@ -89,7 +89,6 @@ final class BookingVerticalService
         $end=$this->dateTime((string)($input['ends_at']??''));
         if($end<=$start)throw new \InvalidArgumentException('Booking end must be after its start.');
         if(in_array($industry,['clinic','veterinary'],true)){
-            $expected=(new \DateTimeImmutable((string)$record['starts_at']))->modify('+'.(int)$record['duration_minutes'].' minutes')->getTimestamp();
             if($end->getTimestamp()-$start->getTimestamp()!==(int)$record['duration_minutes']*60)throw new \DomainException('Appointment duration cannot change during rescheduling.');
         }elseif($industry==='photography'){
             if($end->getTimestamp()-$start->getTimestamp()!==(int)$record['session_duration_minutes']*60)throw new \DomainException('Photography session duration cannot change during rescheduling.');
@@ -101,6 +100,11 @@ final class BookingVerticalService
             $link=Database::one('SELECT booking_id FROM industry_record_links WHERE tenant_id=? AND product_id=? AND branch_id=? AND industry_slug=? AND record_id=? FOR UPDATE',[$context->tenantId,$context->productId,$context->branchId,$industry,$recordId]);
             $bookingId=(int)($link['booking_id']??0);
             if(!$locked||$bookingId<1)throw new \DomainException('A scoped shared Booking is required before rescheduling.');
+            if($industry==='hotel'){
+                $room=Database::one("SELECT r.id FROM booking_resources br JOIN resources r ON r.id=br.resource_id WHERE br.booking_id=? AND r.resource_type='hotel-room' AND br.tenant_id=? AND br.product_id=?",[$bookingId,$context->tenantId,$context->productId]);
+                $housekeeping=$room?Database::one('SELECT status FROM hotel_room_housekeeping WHERE resource_id=? AND tenant_id=? AND product_id=?',[(int)$room['id'],$context->tenantId,$context->productId]):null;
+                if(!$housekeeping||!in_array($housekeeping['status'],['clean','inspected'],true))throw new \DomainException('Hotel room must be clean or inspected before rescheduling a stay.');
+            }
             (new ResourceBookingService())->rescheduleBooking($context,$bookingId,$start->format('Y-m-d H:i:s'),$end->format('Y-m-d H:i:s'));
             if($industry==='hotel')Database::run('UPDATE hotel_reservations SET starts_at=?,ends_at=? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$start->format('Y-m-d H:i:s'),$end->format('Y-m-d H:i:s'),$recordId,$context->tenantId,$context->productId,$context->branchId]);
             elseif($industry==='event-venue')Database::run('UPDATE event_bookings SET event_at=?,ends_at=? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$start->format('Y-m-d H:i:s'),$end->format('Y-m-d H:i:s'),$recordId,$context->tenantId,$context->productId,$context->branchId]);
