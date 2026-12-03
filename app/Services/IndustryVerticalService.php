@@ -31,14 +31,14 @@ final class IndustryVerticalService
         'auto-repair' => ['module'=>'auto-repair-operations','table'=>'auto_repair_work_orders','fields'=>['vehicle_plate'=>'string','customer_name'=>'string','contact_phone'=>'string','problem_summary'=>'string','estimated_cost'=>'int','approved_cost'=>'int'],'required'=>['vehicle_plate','customer_name','problem_summary'],'statuses'=>['received','inspecting','awaiting_approval','approved','in_progress','ready','delivered','canceled'],'transitions'=>['received'=>['inspecting','canceled'],'inspecting'=>['awaiting_approval','approved','canceled'],'awaiting_approval'=>['approved','canceled'],'approved'=>['in_progress','canceled'],'in_progress'=>['ready','canceled'],'ready'=>['delivered'],'delivered'=>[],'canceled'=>[]]],
         'car-wash' => ['module'=>'car-wash-operations','table'=>'car_wash_queue','fields'=>['vehicle_plate'=>'string','customer_name'=>'string','service_name'=>'string','package_name'=>'string','queued_at'=>'datetime','price'=>'int'],'required'=>['vehicle_plate','service_name'],'statuses'=>['queued','washing','quality_check','ready','completed','canceled'],'transitions'=>['queued'=>['washing','canceled'],'washing'=>['quality_check','canceled'],'quality_check'=>['washing','ready'],'ready'=>['completed'],'completed'=>[],'canceled'=>[]]],
         'pet-shop' => ['module'=>'pet-shop-operations','table'=>'petshop_catalog_items','fields'=>['sku'=>'string','item_name'=>'string','category'=>'string','species'=>'string','stock_qty'=>'decimal','unit_price'=>'int'],'required'=>['sku','item_name','category'],'statuses'=>['active','inactive','discontinued'],'transitions'=>['active'=>['inactive','discontinued'],'inactive'=>['active','discontinued'],'discontinued'=>[]]],
-        'clinic' => ['module'=>'clinic-operations','table'=>'clinic_appointments','fields'=>['provider_name'=>'string','starts_at'=>'datetime','duration_minutes'=>'int','visit_type'=>'string'],'required'=>['provider_name','starts_at'],'statuses'=>['scheduled','confirmed','checked_in','completed','canceled','no_show'],'transitions'=>['scheduled'=>['confirmed','canceled'],'confirmed'=>['checked_in','canceled','no_show'],'checked_in'=>['completed'],'completed'=>[],'canceled'=>[],'no_show'=>[]]],
-        'veterinary' => ['module'=>'veterinary-operations','table'=>'veterinary_appointments','fields'=>['provider_name'=>'string','starts_at'=>'datetime','duration_minutes'=>'int','appointment_kind'=>'string'],'required'=>['provider_name','starts_at'],'statuses'=>['scheduled','confirmed','checked_in','completed','canceled','no_show'],'transitions'=>['scheduled'=>['confirmed','canceled'],'confirmed'=>['checked_in','canceled','no_show'],'checked_in'=>['completed'],'completed'=>[],'canceled'=>[],'no_show'=>[]]],
+        'clinic' => ['module'=>'clinic-operations','table'=>'clinic_appointments','fields'=>['service_id'=>'int','provider_name'=>'string','starts_at'=>'datetime','duration_minutes'=>'int','visit_type'=>'string'],'required'=>['service_id','provider_name','starts_at'],'statuses'=>['scheduled','confirmed','checked_in','completed','canceled','no_show'],'transitions'=>['scheduled'=>['confirmed','canceled'],'confirmed'=>['checked_in','canceled','no_show'],'checked_in'=>['completed'],'completed'=>[],'canceled'=>[],'no_show'=>[]]],
+        'veterinary' => ['module'=>'veterinary-operations','table'=>'veterinary_appointments','fields'=>['service_id'=>'int','provider_name'=>'string','starts_at'=>'datetime','duration_minutes'=>'int','appointment_kind'=>'string'],'required'=>['service_id','provider_name','starts_at'],'statuses'=>['scheduled','confirmed','checked_in','completed','canceled','no_show'],'transitions'=>['scheduled'=>['confirmed','canceled'],'confirmed'=>['checked_in','canceled','no_show'],'checked_in'=>['completed'],'completed'=>[],'canceled'=>[],'no_show'=>[]]],
         'bakery' => ['module'=>'bakery-operations','table'=>'bakery_custom_orders','fields'=>['customer_name'=>'string','contact_phone'=>'string','product_name'=>'string','quantity'=>'decimal','delivery_at'=>'datetime','price'=>'int','design_notes'=>'string'],'required'=>['customer_name','product_name','delivery_at'],'statuses'=>['pending','confirmed','in_production','ready','delivered','canceled'],'transitions'=>['pending'=>['confirmed','canceled'],'confirmed'=>['in_production','canceled'],'in_production'=>['ready','canceled'],'ready'=>['delivered'],'delivered'=>[],'canceled'=>[]]],
         'florist' => ['module'=>'florist-operations','table'=>'florist_orders','fields'=>['customer_name'=>'string','contact_phone'=>'string','occasion'=>'string','delivery_at'=>'datetime','message'=>'string','price'=>'int'],'required'=>['customer_name','occasion','delivery_at'],'statuses'=>['pending','confirmed','preparing','ready','out_for_delivery','delivered','canceled'],'transitions'=>['pending'=>['confirmed','canceled'],'confirmed'=>['preparing','canceled'],'preparing'=>['ready','canceled'],'ready'=>['out_for_delivery','delivered'],'out_for_delivery'=>['delivered'],'delivered'=>[],'canceled'=>[]]],
         'laundry' => ['module'=>'laundry-operations','table'=>'laundry_orders','fields'=>['customer_name'=>'string','contact_phone'=>'string','item_count'=>'int','service_type'=>'string','due_at'=>'datetime','total_price'=>'int'],'required'=>['customer_name','item_count','service_type','due_at'],'statuses'=>['received','sorting','washing','drying','ironing','ready','delivered','canceled'],'transitions'=>['received'=>['sorting','canceled'],'sorting'=>['washing','canceled'],'washing'=>['drying','canceled'],'drying'=>['ironing','ready'],'ironing'=>['ready'],'ready'=>['delivered'],'delivered'=>[],'canceled'=>[]]],
         'cleaning' => ['module'=>'cleaning-operations','table'=>'cleaning_requests','fields'=>['customer_name'=>'string','contact_phone'=>'string','service_address'=>'string','service_type'=>'string','scheduled_at'=>'datetime','assigned_staff'=>'string'],'required'=>['customer_name','service_address','service_type','scheduled_at'],'statuses'=>['requested','scheduled','assigned','in_progress','completed','canceled'],'transitions'=>['requested'=>['scheduled','canceled'],'scheduled'=>['assigned','canceled'],'assigned'=>['in_progress','canceled'],'in_progress'=>['completed','canceled'],'completed'=>[],'canceled'=>[]]],
-        'photography' => ['module'=>'photography-operations','table'=>'photography_projects','fields'=>['customer_name'=>'string','contact_phone'=>'string','package_name'=>'string','session_at'=>'datetime','delivery_due_at'=>'datetime','price'=>'int'],'required'=>['customer_name','package_name','session_at'],'statuses'=>['inquiry','booked','shooting','editing','review','delivered','archived'],'transitions'=>['inquiry'=>['booked','archived'],'booked'=>['shooting','archived'],'shooting'=>['editing'],'editing'=>['review'],'review'=>['editing','delivered'],'delivered'=>['archived'],'archived'=>[]]],
-        'event-venue' => ['module'=>'event-venue-operations','table'=>'event_bookings','fields'=>['customer_name'=>'string','contact_phone'=>'string','event_type'=>'string','space_name'=>'string','event_at'=>'datetime','guest_count'=>'int','quoted_price'=>'int'],'required'=>['customer_name','event_type','space_name','event_at','guest_count'],'statuses'=>['inquiry','quoted','reserved','confirmed','completed','canceled'],'transitions'=>['inquiry'=>['quoted','canceled'],'quoted'=>['reserved','canceled'],'reserved'=>['confirmed','canceled'],'confirmed'=>['completed','canceled'],'completed'=>[],'canceled'=>[]]],
+        'photography' => ['module'=>'photography-operations','table'=>'photography_projects','fields'=>['package_id'=>'int','customer_name'=>'string','contact_phone'=>'string','package_name'=>'string','session_at'=>'datetime','session_duration_minutes'=>'int','delivery_due_at'=>'datetime','price'=>'int'],'required'=>['package_id','customer_name','package_name','session_at'],'statuses'=>['inquiry','booked','shooting','editing','review','delivered','archived'],'transitions'=>['inquiry'=>['booked','archived'],'booked'=>['shooting','archived'],'shooting'=>['editing'],'editing'=>['review'],'review'=>['editing','delivered'],'delivered'=>['archived'],'archived'=>[]]],
+        'event-venue' => ['module'=>'event-venue-operations','table'=>'event_bookings','fields'=>['package_id'=>'int','customer_name'=>'string','contact_phone'=>'string','event_type'=>'string','space_name'=>'string','event_at'=>'datetime','ends_at'=>'datetime','guest_count'=>'int','quoted_price'=>'int'],'required'=>['package_id','customer_name','event_type','space_name','event_at','ends_at','guest_count'],'statuses'=>['inquiry','quoted','reserved','confirmed','completed','canceled'],'transitions'=>['inquiry'=>['quoted','canceled'],'quoted'=>['reserved','canceled'],'reserved'=>['confirmed','canceled'],'confirmed'=>['completed','canceled'],'completed'=>[],'canceled'=>[]]],
         'service-company' => ['module'=>'service-company-operations','table'=>'service_work_orders','fields'=>['customer_name'=>'string','contact_phone'=>'string','service_type'=>'string','service_location'=>'string','scheduled_at'=>'datetime','assigned_technician'=>'string','sla_due_at'=>'datetime'],'required'=>['customer_name','service_type','service_location'],'statuses'=>['requested','scheduled','assigned','in_progress','blocked','completed','canceled'],'transitions'=>['requested'=>['scheduled','canceled'],'scheduled'=>['assigned','canceled'],'assigned'=>['in_progress','canceled'],'in_progress'=>['blocked','completed'],'blocked'=>['in_progress','canceled'],'completed'=>[],'canceled'=>[]]],
     ];
 
@@ -104,15 +104,15 @@ final class IndustryVerticalService
             }
             $values[$field] = $value;
         }
+        $this->applyCatalogDefaults($context,$definition,$values);
         $this->validateDomainRules($definition, $values);
         $columns = array_keys($values);
         $placeholders = implode(',', array_fill(0, count($columns), '?'));
         $pdo = Database::pdo();
         $pdo->beginTransaction();
         try {
-            if (in_array($definition['industry'], ['travel-agency','hotel','clinic','veterinary'], true)) {
-                $this->lockReservationTenant($context);
-                $this->validateReservationCapacity($context, $definition, $values);
+            if ($definition['industry'] === 'travel-agency') {
+                throw new \DomainException('Create a Trip and Departure first, then book against its capacity Resource.');
             }
             $id = Database::insert('INSERT INTO '.$definition['table'].' ('.implode(',', $columns).') VALUES('.$placeholders.')', array_values($values));
             Database::run(
@@ -190,6 +190,7 @@ final class IndustryVerticalService
                 $values[$field]=$value;
             }
             $candidate=array_merge($record,$values);
+            $this->applyCatalogDefaults($context,$definition,$candidate);
             $this->validateDomainRules($definition,$candidate);
             $sets=[];$params=[];
             foreach($values as $field=>$value){$sets[]=$field.'=?';$params[]=$value;}
@@ -208,6 +209,7 @@ final class IndustryVerticalService
     {
         $definition = $this->definition($context);
         $this->authorize($context, $definition, 'manage');
+        if($definition['industry']==='travel-agency')throw new \DomainException('Travel bookings are transitioned through their persisted Departure lifecycle.');
         if ($recordId < 1 || !in_array($nextStatus, $definition['statuses'], true)) {
             throw new \InvalidArgumentException('Invalid workflow record or status.');
         }
@@ -227,12 +229,26 @@ final class IndustryVerticalService
             if (!in_array($nextStatus, $definition['transitions'][$current] ?? [], true)) {
                 throw new \DomainException('Workflow state transition is not allowed.');
             }
-            if ($definition['industry'] === 'event-venue' && in_array($nextStatus, ['reserved','confirmed'], true)) {
-                $this->validateReservationCapacity($context, $definition, $record, $recordId);
+            if (in_array($definition['industry'], ['hotel','clinic','veterinary','photography','event-venue'], true)) {
+                $requiresBooking = match ($definition['industry']) {
+                    'hotel' => $nextStatus === 'confirmed',
+                    'clinic','veterinary' => $nextStatus === 'confirmed',
+                    'photography' => $nextStatus === 'booked',
+                    'event-venue' => in_array($nextStatus, ['reserved','confirmed'], true),
+                    default => false,
+                };
+                if ($requiresBooking) {
+                    $linked = Database::one('SELECT booking_id FROM industry_record_links WHERE tenant_id=? AND product_id=? AND branch_id=? AND industry_slug=? AND record_id=? FOR UPDATE', [$context->tenantId,$context->productId,$context->branchId,$definition['industry'],$recordId]);
+                    if ((int)($linked['booking_id'] ?? 0) < 1) throw new \DomainException('Create and link a shared Resource booking before confirming this record.');
+                }
+            }
+            if($definition['industry']==='hotel'&&$nextStatus==='checked_in'){
+                (new BookingVerticalService())->assertRoomReadyForCheckIn($context,$recordId);
             }
             $bookingTarget=null;
             if($nextStatus==='canceled')$bookingTarget='canceled';
             elseif($nextStatus==='no_show')$bookingTarget='no_show';
+            elseif($definition['industry']==='photography'&&$nextStatus==='archived'&&$current!=='delivered')$bookingTarget='canceled';
             elseif(in_array($definition['industry'],['travel-agency','hotel','auto-repair','car-wash','clinic','veterinary','bakery','florist','laundry','cleaning','photography','event-venue','service-company'],true)){
                 $terminal=[
                     'travel-agency'=>['completed'],
@@ -285,6 +301,9 @@ final class IndustryVerticalService
                 'UPDATE '.$definition['table'].' SET status=? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',
                 [$nextStatus,$recordId,$context->tenantId,$context->productId,$context->branchId]
             );
+            if($definition['industry']==='hotel'&&$nextStatus==='checked_out'){
+                (new BookingVerticalService())->markRoomDirtyAfterCheckout($context,$recordId);
+            }
             Database::run(
                 'INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',
                 [$context->tenantId,$context->userId,'industry.workflow.transition',$definition['table'],$recordId,json_encode(['product_id'=>$context->productId,'branch_id'=>$context->branchId,'from'=>$current,'to'=>$nextStatus],JSON_THROW_ON_ERROR)]
@@ -663,6 +682,27 @@ final class IndustryVerticalService
         }
     }
 
+    private function applyCatalogDefaults(TenantContext $context,array $definition,array &$values): void
+    {
+        $industry=$definition['industry'];
+        if(in_array($industry,['clinic','veterinary'],true)){
+            $table=$industry==='clinic'?'clinic_services':'veterinary_services';
+            $service=Database::one("SELECT id,duration_minutes FROM ".$table." WHERE id=? AND tenant_id=? AND product_id=? AND branch_id IN (0,?) AND status='active'",[(int)($values['service_id']??0),$context->tenantId,$context->productId,$context->branchId]);
+            if(!$service)throw new \DomainException('Select an active service from the current product and branch catalog.');
+            if(isset($values['duration_minutes'])&&(int)$values['duration_minutes']!==(int)$service['duration_minutes'])throw new \InvalidArgumentException('Appointment duration is controlled by the selected service catalog item.');
+            $values['duration_minutes']=(int)$service['duration_minutes'];
+        }elseif($industry==='photography'){
+            $package=Database::one("SELECT id,name,session_duration_minutes FROM photography_packages WHERE id=? AND tenant_id=? AND product_id=? AND branch_id IN (0,?) AND status='active'",[(int)($values['package_id']??0),$context->tenantId,$context->productId,$context->branchId]);
+            if(!$package)throw new \DomainException('Select an active photography package from the current product and branch catalog.');
+            if(isset($values['package_name'])&&mb_strtolower(trim((string)$values['package_name']))!==mb_strtolower(trim((string)$package['name'])))throw new \InvalidArgumentException('Package name must match the selected photography package.');
+            if(isset($values['session_duration_minutes'])&&(int)$values['session_duration_minutes']!==(int)$package['session_duration_minutes'])throw new \InvalidArgumentException('Session duration is controlled by the selected photography package.');
+            $values['package_name']=(string)$package['name'];$values['session_duration_minutes']=(int)$package['session_duration_minutes'];
+        }elseif($industry==='event-venue'){
+            $package=Database::one("SELECT id FROM event_venue_packages WHERE id=? AND tenant_id=? AND product_id=? AND branch_id IN (0,?) AND status='active'",[(int)($values['package_id']??0),$context->tenantId,$context->productId,$context->branchId]);
+            if(!$package)throw new \DomainException('Select an active event venue package from the current product and branch catalog.');
+        }
+    }
+
     private function validateDomainRules(array $definition, array $values): void
     {
         $industry = $definition['industry'];
@@ -691,7 +731,7 @@ final class IndustryVerticalService
                 throw new \InvalidArgumentException('Laundry intake must contain at least one item.');
             }
         } elseif ($industry === 'event-venue') {
-            if ((int)($values['guest_count'] ?? 0) < 1) {
+            if ((int)($values['guest_count'] ?? 0) < 1 || (string)($values['ends_at'] ?? '') <= (string)($values['event_at'] ?? '')) {
                 throw new \InvalidArgumentException('Event guest count must be positive.');
             }
         } elseif ($industry === 'clinic' || $industry === 'veterinary') {
@@ -700,6 +740,8 @@ final class IndustryVerticalService
                 throw new \InvalidArgumentException('Appointment duration must be between 5 and 480 minutes.');
             }
         } elseif ($industry === 'photography') {
+            $duration=(int)($values['session_duration_minutes']??60);
+            if($duration<5||$duration>720)throw new \InvalidArgumentException('Photography session duration must be between 5 and 720 minutes.');
             if (isset($values['delivery_due_at']) && $values['delivery_due_at'] < $values['session_at']) {
                 throw new \InvalidArgumentException('Delivery due time cannot precede the photography session.');
             }

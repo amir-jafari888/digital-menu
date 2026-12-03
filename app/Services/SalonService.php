@@ -54,6 +54,7 @@ final class SalonService
         $this->authorize($context,'salon.staff.manage');
         $name=trim((string)($input['display_name']??''));
         $userId=isset($input['user_id'])?(int)$input['user_id']:0;
+        $membershipId=null;$membershipScopeMode='all';
         $commission=$this->percentage($input['commission_percent']??0);
         if($name===''||mb_strlen($name)>120)throw new \InvalidArgumentException('Staff display name is required.');
         if($userId>0){
@@ -63,6 +64,8 @@ final class SalonService
                 [$context->tenantId,$userId]
             );
             if(!$membership)throw new \DomainException('Staff login must belong to an active tenant member.');
+            $membershipId=(int)$membership['id'];$membershipScopeMode=(string)$membership['branch_scope_mode'];
+            if($context->branchId===0&&$membership['branch_scope_mode']==='selected')throw new \DomainException('A branch-restricted member cannot be registered as tenant-wide salon staff.');
             if($context->branchId>0&&$membership['branch_scope_mode']==='selected'&&!Database::scalar(
                 'SELECT id FROM membership_branch_scopes WHERE membership_id=? AND branch_id=?',
                 [(int)$membership['id'],$context->branchId]
@@ -70,19 +73,61 @@ final class SalonService
         }
         $pdo=Database::pdo();$pdo->beginTransaction();
         try {
+            $existingProfile=$userId>0?Database::one("SELECT id,resource_id,branch_id,membership_id FROM staff_profiles WHERE tenant_id=? AND product_id=? AND user_id=? AND status='active' FOR UPDATE",[$context->tenantId,$context->productId,$userId]):null;
+            if($existingProfile){
+                if(!in_array((int)$existingProfile['branch_id'],[0,$context->branchId],true)||(int)($existingProfile['resource_id']??0)<1||($membershipId!==null&&(int)($existingProfile['membership_id']??0)!==$membershipId))throw new \DomainException('Existing workforce profile is not available in this salon branch.');
+                $staffProfileId=(int)$existingProfile['id'];$resourceId=(int)$existingProfile['resource_id'];
+                $staffBranchId=((int)$existingProfile['branch_id']===0&&$membershipScopeMode!=='selected')?0:$context->branchId;
+                $sharedResource=Database::one("SELECT id FROM resources WHERE id=? AND tenant_id=? AND product_id=? AND branch_id IN (0,?) AND resource_type='staff' AND status='active' FOR UPDATE",[$resourceId,$context->tenantId,$context->productId,$context->branchId]);
+                if(!$sharedResource)throw new \DomainException('Existing workforce profile has no active Staff Resource in this product and branch.');
+            }else{
+                $staffBranchId=$context->branchId;
+                $staffProfileId=Database::insert(
+                    'INSERT INTO staff_profiles(tenant_id,product_id,branch_id,membership_id,user_id,display_name,job_title,employment_type,created_by)
+                     VALUES(?,?,?,?,?,?,?,?,?)',
+                    [$context->tenantId,$context->productId,$context->branchId,$membershipId,$userId>0?$userId:null,$name,'Salon specialist',$userId>0?'employee':'contractor',$context->userId]
+                );
+                $resourceId=Database::insert("INSERT INTO resources(tenant_id,product_id,branch_id,resource_type,code,name,capacity_units,availability_mode,status,created_by) VALUES(?,?,?,'staff',?,?,1,'scheduled','active',?)",[$context->tenantId,$context->productId,$context->branchId,'SALON-STAFF-'.$staffProfileId,$name,$context->userId]);
+                Database::run('UPDATE staff_profiles SET resource_id=? WHERE id=? AND tenant_id=? AND product_id=?',[$resourceId,$staffProfileId,$context->tenantId,$context->productId]);
+            }
+            $existingSalonLink=Database::one('SELECT id FROM salon_staff WHERE staff_profile_id=? AND tenant_id=? AND product_id=? AND branch_id IN (0,?) FOR UPDATE',[$staffProfileId,$context->tenantId,$context->productId,$staffBranchId]);
+            if($existingSalonLink)throw new \DomainException('This Staff Workforce profile is already registered with the salon in this branch scope.');
             $staffId=Database::insert(
-                'INSERT INTO salon_staff(tenant_id,product_id,branch_id,user_id,display_name,commission_percent)
-                 VALUES(?,?,?,?,?,?)',
-                [$context->tenantId,$context->productId,$context->branchId,$userId>0?$userId:null,$name,$commission]
+                'INSERT INTO salon_staff(tenant_id,product_id,branch_id,user_id,display_name,commission_percent,resource_id,staff_profile_id)
+                 VALUES(?,?,?,?,?,?,?,?)',
+                [$context->tenantId,$context->productId,$staffBranchId,$userId>0?$userId:null,$name,$commission,$resourceId,$staffProfileId]
             );
-            $resourceId=Database::insert("INSERT INTO resources(tenant_id,product_id,branch_id,resource_type,code,name,capacity_units,availability_mode,status,created_by) VALUES(?,?,?,'staff',?,?,1,'always','active',?)",[$context->tenantId,$context->productId,$context->branchId,'SALON-STAFF-'.$staffId,$name,$context->userId]);
-            Database::run('UPDATE salon_staff SET resource_id=? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$resourceId,$staffId,$context->tenantId,$context->productId,$context->branchId]);
-            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'salon.staff.resource_linked','salon_staff',$staffId,json_encode(['resource_id'=>$resourceId,'branch_id'=>$context->branchId],JSON_THROW_ON_ERROR)]);
+            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'salon.staff.resource_linked','salon_staff',$staffId,json_encode(['resource_id'=>$resourceId,'branch_id'=>$staffBranchId],JSON_THROW_ON_ERROR)]);
             $pdo->commit();return $staffId;
         } catch (\Throwable $error) {
             if($pdo->inTransaction())$pdo->rollBack();
             throw $error;
         }
+    }
+
+    public function addStaffShift(TenantContext $context,int $staffId,int $weekday,string $opens,string $closes): int
+    {
+        $this->authorize($context,'salon.staff.manage');
+        if($weekday<1||$weekday>7||!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/',$opens)||!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/',$closes)||$opens>=$closes)throw new \InvalidArgumentException('Salon staff shifts require a valid weekday and same-day opening/closing times.');
+        $openTime=$opens.':00';$closeTime=$closes.':00';
+        $pdo=Database::pdo();$pdo->beginTransaction();
+        try{
+            $staff=Database::one('SELECT id,staff_profile_id,resource_id FROM salon_staff WHERE id=? AND tenant_id=? AND product_id=? AND branch_id IN (0,?) AND is_active=1 FOR UPDATE',[$staffId,$context->tenantId,$context->productId,$context->branchId]);
+            if(!$staff||(int)($staff['staff_profile_id']??0)<1||(int)($staff['resource_id']??0)<1)throw new \DomainException('Salon staff must be linked to a shared Staff profile and Resource.');
+            $existing=Database::one('SELECT id FROM staff_shifts WHERE tenant_id=? AND product_id=? AND staff_id=? AND weekday=? AND opens_at=? AND closes_at=? AND is_active=1 FOR UPDATE',[$context->tenantId,$context->productId,(int)$staff['staff_profile_id'],$weekday,$openTime,$closeTime]);
+            if($existing){
+                Database::run('INSERT IGNORE INTO resource_availability_rules(tenant_id,product_id,resource_id,weekday,opens_at,closes_at) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->productId,(int)$staff['resource_id'],$weekday,$openTime,$closeTime]);
+                Database::run("UPDATE resources SET availability_mode='scheduled' WHERE id=? AND tenant_id=? AND product_id=?",[(int)$staff['resource_id'],$context->tenantId,$context->productId]);
+                $pdo->commit();return (int)$existing['id'];
+            }
+            $overlap=(int)Database::scalar('SELECT COUNT(*) FROM staff_shifts WHERE tenant_id=? AND product_id=? AND staff_id=? AND weekday=? AND is_active=1 AND opens_at<? AND closes_at>? ',[$context->tenantId,$context->productId,(int)$staff['staff_profile_id'],$weekday,$closeTime,$openTime]);
+            if($overlap>0)throw new \DomainException('Salon staff shifts cannot overlap across branches.');
+            $id=Database::insert('INSERT INTO staff_shifts(tenant_id,product_id,branch_id,staff_id,weekday,opens_at,closes_at) VALUES(?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,(int)$staff['staff_profile_id'],$weekday,$openTime,$closeTime]);
+            Database::run('INSERT INTO resource_availability_rules(tenant_id,product_id,resource_id,weekday,opens_at,closes_at) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->productId,(int)$staff['resource_id'],$weekday,$openTime,$closeTime]);
+            Database::run("UPDATE resources SET availability_mode='scheduled' WHERE id=? AND tenant_id=? AND product_id=?",[(int)$staff['resource_id'],$context->tenantId,$context->productId]);
+            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'salon.staff.shift.created','salon_staff',$staffId,json_encode(['staff_profile_id'=>(int)$staff['staff_profile_id'],'weekday'=>$weekday,'opens_at'=>$openTime,'closes_at'=>$closeTime],JSON_THROW_ON_ERROR)]);
+            $pdo->commit();return $id;
+        }catch(\Throwable $error){if($pdo->inTransaction())$pdo->rollBack();throw $error;}
     }
 
     public function appointments(TenantContext $context,string $from,string $to): array
@@ -181,6 +226,27 @@ final class SalonService
             if($pdo->inTransaction())$pdo->rollBack();
             throw $error;
         }
+    }
+
+    public function rescheduleAppointment(TenantContext $context,int $appointmentId,string $startsAt): void
+    {
+        $this->authorize($context,'salon.appointments.manage');
+        $starts=$this->dateTime($startsAt);
+        if($starts<new \DateTimeImmutable())throw new \InvalidArgumentException('Salon appointments can only be moved to a future time.');
+        $pdo=Database::pdo();$pdo->beginTransaction();
+        try{
+            $appointment=Database::one('SELECT a.id,a.status,a.booking_id,a.starts_at,a.ends_at,s.duration_minutes FROM salon_appointments a JOIN salon_services s ON s.id=a.service_id AND s.tenant_id=a.tenant_id AND s.product_id=a.product_id WHERE a.id=? AND a.tenant_id=? AND a.product_id=? AND a.branch_id=? FOR UPDATE',[$appointmentId,$context->tenantId,$context->productId,$context->branchId]);
+            if(!$appointment)throw new \DomainException('Appointment not found in selected scope.');
+            if(!in_array($appointment['status'],['pending','confirmed'],true)||(int)($appointment['booking_id']??0)<1)throw new \DomainException('Only active appointments with a shared Booking can be rescheduled.');
+            $ends=$starts->modify('+'.(int)$appointment['duration_minutes'].' minutes');
+            $startValue=$starts->format('Y-m-d H:i:s');$endValue=$ends->format('Y-m-d H:i:s');
+            if($appointment['starts_at']===$startValue&&$appointment['ends_at']===$endValue){$pdo->commit();return;}
+            (new ResourceBookingService())->rescheduleBooking($context,(int)$appointment['booking_id'],$startValue,$endValue);
+            Database::run('UPDATE salon_appointments SET starts_at=?,ends_at=? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$startValue,$endValue,$appointmentId,$context->tenantId,$context->productId,$context->branchId]);
+            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'salon.appointment.rescheduled','salon_appointment',$appointmentId,json_encode(['from'=>$appointment['starts_at'],'to'=>$startValue],JSON_THROW_ON_ERROR)]);
+            (new WorkflowReportingService())->recordTransition($context,'salon_appointment',$appointmentId,'rescheduled',(string)$appointment['starts_at'],$startValue,'');
+            $pdo->commit();
+        }catch(\Throwable $error){if($pdo->inTransaction())$pdo->rollBack();throw $error;}
     }
 
     public function transitionAppointment(TenantContext $context,int $appointmentId,string $nextStatus): void

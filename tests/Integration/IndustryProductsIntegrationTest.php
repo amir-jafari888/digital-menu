@@ -812,6 +812,13 @@ $hospitality->transition($contexts['cafe'],$cafeTicketId,'ready');
 $salon=new SalonService();
 $serviceId=$salon->createService($contexts['salon'],['code'=>'haircut','name'=>'Haircut','duration_minutes'=>45,'price'=>500000]);
 $staffId=$salon->createStaff($contexts['salon'],['display_name'=>'Stylist One','commission_percent'=>'30.00']);
+for($weekday=1;$weekday<=7;$weekday++)$salon->addStaffShift($contexts['salon'],$staffId,$weekday,'08:00','20:00');
+$salonShiftId=(int)Database::scalar('SELECT id FROM staff_shifts WHERE tenant_id=? AND product_id=? AND staff_id=(SELECT staff_profile_id FROM salon_staff WHERE id=?) AND weekday=1',[$tenantIds['salon'],$productIds['salon'],$staffId]);
+phase4Assert($salon->addStaffShift($contexts['salon'],$staffId,1,'08:00','20:00')===$salonShiftId,'Salon shift creation must be idempotent.');
+phase4Expect(DomainException::class,static function()use($salon,$contexts,$staffId):void{$salon->addStaffShift($contexts['salon'],$staffId,1,'09:00','10:00');},'Overlapping salon staff shifts must be rejected.');
+
+$salonStaffProfileId=(int)Database::scalar('SELECT staff_profile_id FROM salon_staff WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=0',[$staffId,$tenantIds['salon'],$productIds['salon']]);
+phase4Assert($salonStaffProfileId>0,'Salon staff must have a shared Staff Workforce profile.');
 $starts=(new DateTimeImmutable('+2 days'))->setTime(10,0,0);
 $appointmentInput=[
     'service_id'=>$serviceId,'staff_id'=>$staffId,'customer_name'=>'Test Customer',
@@ -828,6 +835,14 @@ $conflictingSalonInput=$appointmentInput;$conflictingSalonInput['idempotency_key
 phase4Expect(DomainException::class,static function()use($salon,$contexts,$conflictingSalonInput):void{
     $salon->bookAppointment($contexts['salon'],$conflictingSalonInput);
 },'A distinct salon appointment must not overlap an already booked shared staff resource.');
+$salonRescheduledStart=$starts->modify('+2 hours');
+$salon->rescheduleAppointment($contexts['salon'],$appointmentId,$salonRescheduledStart->format('Y-m-d H:i:s'));
+$rescheduledRow=Database::one('SELECT starts_at,ends_at FROM salon_appointments WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=0',[$appointmentId,$tenantIds['salon'],$productIds['salon']]);
+phase4Assert($rescheduledRow['starts_at']===$salonRescheduledStart->format('Y-m-d H:i:s'),'Salon rescheduling must update the domain appointment.');
+phase4Assert((string)Database::scalar('SELECT starts_at FROM bookings WHERE id=?',[(int)$salonLinks['booking_id']])===$rescheduledRow['starts_at'],'Salon rescheduling must atomically update the shared Booking.');
+$conflictAfterReschedule=$appointmentInput;$conflictAfterReschedule['idempotency_key']='salon-appt-key-0003';$conflictAfterReschedule['starts_at']=$salonRescheduledStart->format('Y-m-d H:i:s');
+phase4Expect(DomainException::class,static function()use($salon,$contexts,$conflictAfterReschedule):void{$salon->bookAppointment($contexts['salon'],$conflictAfterReschedule);},'The rescheduled slot must remain protected by the shared Resource engine.');
+
 $salon->transitionAppointment($contexts['salon'],$appointmentId,'completed');
 $eventRouting->saveRoute($contexts['salon'],['event_key'=>'workflow.transitioned','aggregate_type'=>'salon_appointment','action_key'=>'status.changed','template_key'=>'appointment.reminder']);
 $salonEventDispatch=$eventRouting->process($contexts['salon'],100);
@@ -840,6 +855,14 @@ $commissions=$salon->commissions($contexts['salon']);
 phase4Assert(count($commissions)===1&&(int)$commissions[0]['commission_amount']===150000,'Completed salon appointments must create the expected commission.');
 $salon->transitionAppointment($contexts['salon'],$appointmentId,'completed');
 phase4Assert(count($salon->commissions($contexts['salon']))===1,'Completing an appointment twice must not duplicate commission.');
+$noShowAppointmentInput=$appointmentInput;
+$noShowAppointmentInput['idempotency_key']='salon-no-show-0001';
+$noShowAppointmentInput['starts_at']=$starts->modify('+4 hours')->format('Y-m-d H:i:s');
+$noShowAppointmentId=$salon->bookAppointment($contexts['salon'],$noShowAppointmentInput);
+$salon->transitionAppointment($contexts['salon'],$noShowAppointmentId,'no_show');
+$noShowBookingId=(int)Database::scalar('SELECT booking_id FROM salon_appointments WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=0',[$noShowAppointmentId,$tenantIds['salon'],$productIds['salon']]);
+phase4Assert($noShowBookingId>0&&(string)Database::scalar('SELECT status FROM bookings WHERE id=? AND tenant_id=? AND product_id=?',[$noShowBookingId,$tenantIds['salon'],$productIds['salon']])==='no_show','Salon no-show must synchronize the shared Booking and release staff capacity.');
+phase4Expect(DomainException::class,static function()use($salon,$contexts,$noShowAppointmentId,$starts):void{$salon->rescheduleAppointment($contexts['salon'],$noShowAppointmentId,$starts->modify('+5 hours')->format('Y-m-d H:i:s'));},'A salon appointment marked no-show must not be rescheduled as active.');
 $salonBranchId=(new BranchService())->create($tenantIds['salon'],'Salon Branch','salon-branch');
 $salonBranchContext=TenantContext::resolve($ownerId,$tenantIds['salon'],$salonBranchId,$productIds['salon']);
 phase4Expect(DomainException::class,static function()use($customerEngine,$salonBranchContext,$customerId):void{
@@ -847,11 +870,12 @@ phase4Expect(DomainException::class,static function()use($customerEngine,$salonB
 },'Branch-scoped customer profiles must not leak into another branch.');
 $branchServiceId=$salon->createService($salonBranchContext,['code'=>'branch-service','name'=>'Branch Service','duration_minutes'=>30,'price'=>100000]);
 $branchStaffId=$salon->createStaff($salonBranchContext,['display_name'=>'Branch Stylist','commission_percent'=>'10.00']);
+for($weekday=1;$weekday<=7;$weekday++)$salon->addStaffShift($salonBranchContext,$branchStaffId,$weekday,'08:00','20:00');
 $crossBranchStart=$staffStart->modify('+7 days');
 $crossBranchEnd=$crossBranchStart->modify('+60 minutes');
-$crossBranchAssignment=$staffEngine->assign($salonBranchContext,$staffId,'salon_appointment',99001,'P4-MULTIBRANCH-001','staff-branch-key-0001','Tenant-wide stylist in child branch',$crossBranchStart->format('Y-m-d H:i:s'),$crossBranchEnd->format('Y-m-d H:i:s'));
+$crossBranchAssignment=$staffEngine->assign($salonBranchContext,$salonStaffProfileId,'salon_appointment',99001,'P4-MULTIBRANCH-001','staff-branch-key-0001','Tenant-wide stylist in child branch',$crossBranchStart->format('Y-m-d H:i:s'),$crossBranchEnd->format('Y-m-d H:i:s'));
 $crossBranchBooking=(int)Database::scalar('SELECT booking_id FROM staff_assignments WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$crossBranchAssignment,$tenantIds['salon'],$productIds['salon'],$salonBranchId]);
-phase4Assert($crossBranchBooking>0&&(int)Database::scalar('SELECT COUNT(*) FROM booking_resources WHERE booking_id=? AND resource_id=(SELECT resource_id FROM staff_profiles WHERE id=?)',[$crossBranchBooking,$staffId])===1,'Tenant-wide workforce profiles must be schedulable from authorized child branches through shared Resource booking.');
+phase4Assert($crossBranchBooking>0&&(int)Database::scalar('SELECT COUNT(*) FROM booking_resources WHERE booking_id=? AND resource_id=(SELECT resource_id FROM staff_profiles WHERE id=?)',[$crossBranchBooking,$salonStaffProfileId])===1,'Tenant-wide workforce profiles must be schedulable from authorized child branches through shared Resource booking.');
 $branchStart=(new DateTimeImmutable('+4 days'))->setTime(11,0,0);
 $branchAppointmentId=$salon->bookAppointment($salonBranchContext,[
     'service_id'=>$branchServiceId,'staff_id'=>$branchStaffId,'customer_name'=>'Branch Customer',
@@ -877,6 +901,8 @@ phase4Expect(DomainException::class,static function()use($salon,$salonBranchCont
 
 $education=new EducationService();
 $studentId=$education->createStudent($contexts['education'],['student_code'=>'STU-001','full_name'=>'Student One','phone'=>'09121111111']);
+$educationCustomerId=$customerEngine->create($contexts['education'],['display_name'=>'Student One','phone'=>'09121111111']);
+$education->linkStudentCustomer($contexts['education'],$studentId,$educationCustomerId);
 $courseId=$education->createCourse($contexts['education'],['code'=>'php-basics','title'=>'PHP Basics','duration_weeks'=>4,'price'=>2000000]);
 $education->setCourseStatus($contexts['education'],$courseId,'published');
 $classStart=(new DateTimeImmutable('+3 days'))->setTime(9,0,0);
@@ -885,7 +911,16 @@ $classId=$education->createClass($contexts['education'],[
     'course_id'=>$courseId,'title'=>'PHP Basics - Group A','instructor_name'=>'Instructor',
     'starts_at'=>$classStart->format('Y-m-d H:i:s'),'ends_at'=>$classEnd->format('Y-m-d H:i:s'),'capacity'=>1
 ]);
-$education->enroll($contexts['education'],$classId,$studentId);
+$classroomResourceId=$resourceEngine->createResource($contexts['education'],['resource_type'=>'classroom','code'=>'EDU-ROOM-01','name'=>'Classroom 01','capacity_units'=>10,'availability_mode'=>'scheduled']);
+$instructorResourceId=$resourceEngine->createResource($contexts['education'],['resource_type'=>'staff','code'=>'EDU-INSTRUCTOR-01','name'=>'Instructor','capacity_units'=>1,'availability_mode'=>'scheduled']);
+Database::insert('INSERT INTO staff_profiles(tenant_id,product_id,branch_id,resource_id,display_name,job_title,employment_type,created_by) VALUES(?,?,?,?,?,?,?,?)',[$tenantIds['education'],$productIds['education'],0,$instructorResourceId,'Instructor','Teacher','contractor',$ownerId]);
+for($weekday=1;$weekday<=7;$weekday++){
+    Database::insert('INSERT INTO resource_availability_rules(tenant_id,product_id,resource_id,weekday,opens_at,closes_at) VALUES(?,?,?,?,?,?)',[$tenantIds['education'],$productIds['education'],$classroomResourceId,$weekday,'08:00:00','20:00:00']);
+    Database::insert('INSERT INTO resource_availability_rules(tenant_id,product_id,resource_id,weekday,opens_at,closes_at) VALUES(?,?,?,?,?,?)',[$tenantIds['education'],$productIds['education'],$instructorResourceId,$weekday,'08:00:00','20:00:00']);
+}
+$classBooking=$education->linkClassBooking($contexts['education'],$classId,['classroom_resource_id'=>$classroomResourceId,'instructor_resource_id'=>$instructorResourceId]);
+phase4Assert((int)$classBooking['booking_id']>0,'Education class must reserve an actual classroom and instructor.');
+$enrollmentId=$education->enroll($contexts['education'],$classId,$studentId);
 $secondStudent=$education->createStudent($contexts['education'],['student_code'=>'STU-002','full_name'=>'Student Two']);
 phase4Expect(DomainException::class,static function()use($education,$contexts,$classId,$secondStudent):void{
     $education->enroll($contexts['education'],$classId,$secondStudent);
@@ -893,6 +928,13 @@ phase4Expect(DomainException::class,static function()use($education,$contexts,$c
 $education->markAttendance($contexts['education'],$classId,$studentId,$classStart->format('Y-m-d'),'present','First session');
 $attendance=$education->attendance($contexts['education'],$classId,$classStart->format('Y-m-d'));
 phase4Assert(count($attendance)===1&&$attendance[0]['status']==='present','Attendance must be recorded and readable within the class scope.');
+$classTwoStart=$classStart->modify('+30 days');$classTwoEnd=$classTwoStart->modify('+14 days');
+$classTwoId=$education->createClass($contexts['education'],['course_id'=>$courseId,'title'=>'PHP Basics - Group B','instructor_name'=>'Instructor','starts_at'=>$classTwoStart->format('Y-m-d H:i:s'),'ends_at'=>$classTwoEnd->format('Y-m-d H:i:s'),'capacity'=>2]);
+$classTwoBooking=$education->linkClassBooking($contexts['education'],$classTwoId,['classroom_resource_id'=>$classroomResourceId,'instructor_resource_id'=>$instructorResourceId]);
+$transferredEnrollmentId=$education->transferEnrollment($contexts['education'],$enrollmentId,$classTwoId);
+phase4Assert($transferredEnrollmentId>0&&(string)Database::scalar('SELECT status FROM education_enrollments WHERE id=?',[$enrollmentId])==='canceled'&&(int)Database::scalar("SELECT COUNT(*) FROM education_enrollments WHERE class_id=? AND student_id=? AND status='active'",[$classTwoId,$studentId])===1,'Education transfer must preserve the source enrollment and atomically create the target enrollment.');
+$education->transitionClass($contexts['education'],$classTwoId,'in_progress');
+$education->transitionClass($contexts['education'],$classTwoId,'completed','Class completed');
 
 
 $crmEngine=new CustomerCRMService();

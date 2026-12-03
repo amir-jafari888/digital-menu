@@ -4,10 +4,13 @@ on:
   pull_request:
     branches:
       - "phase-3/**"
+      - "phase-4/**"
+      - "phase-4.3/**"
   push:
     branches:
       - "phase-4/**"
       - "phase-4.3/**"
+      - "phase-4.4/**"
 
 jobs:
   php-lint:
@@ -82,12 +85,28 @@ jobs:
         run: |
           DB_CONTAINER="$(docker ps --filter "ancestor=${{ matrix.database }}" -q | head -n1)"
           query() { docker exec "$DB_CONTAINER" mysql -uroot -proot -N -e "$1" digital_menu; }
-          test "$(query "SELECT COUNT(*) FROM schema_migrations")" -eq 27
+          test "$(query "SELECT COUNT(*) FROM schema_migrations")" -eq 29
+          test "$(query "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='travel_bookings' AND column_name IN ('departure_id','booking_id','idempotency_key','request_hash')")" -eq 4
+          test "$(query "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='education_classes' AND column_name IN ('classroom_resource_id','instructor_resource_id','booking_id')")" -eq 3
+          test "$(query "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='salon_staff' AND column_name='staff_profile_id'")" -eq 1
+          test "$(query "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='hotel_room_housekeeping'")" -eq 1
+          test "$(query "SELECT COUNT(*) FROM clinic_services")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM veterinary_services")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM event_venue_packages")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM photography_packages")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM hotel_room_profiles")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='clinic_appointments' AND column_name='service_id'")" -eq 1
+          test "$(query "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='veterinary_appointments' AND column_name='service_id'")" -eq 1
+          test "$(query "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='event_bookings' AND column_name='package_id'")" -eq 1
+          test "$(query "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='photography_projects' AND column_name='package_id'")" -eq 1
           test "$(query "SELECT COUNT(*) FROM inventory_items")" -eq 0
           test "$(query "SELECT COUNT(*) FROM inventory_warehouses")" -eq 0
           test "$(query "SELECT COUNT(*) FROM inventory_reservations")" -eq 0
           test "$(query "SELECT COUNT(*) FROM inventory_transfers")" -eq 0
           test "$(query "SELECT COUNT(*) FROM resources")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM travel_trips")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM travel_departures")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM hotel_room_housekeeping")" -eq 0
           test "$(query "SELECT COUNT(*) FROM bookings")" -eq 0
           test "$(query "SELECT COUNT(*) FROM booking_resources")" -eq 0
           test "$(query "SELECT COUNT(*) FROM inventory_purchase_receipts")" -eq 0
@@ -151,8 +170,19 @@ jobs:
           MIGRATIONS_BACKUP_CONFIRMED: "1"
         run: |
           DB_CONTAINER="$(docker ps --filter "ancestor=${{ matrix.database }}" -q | head -n1)"
-          docker exec "$DB_CONTAINER" mysql -uroot -proot -e "DELETE FROM schema_migrations WHERE migration IN ('003_industry_products.sql','004_industry_verticals.sql','012_inventory_recipe_consumption.sql','013_salon_shared_engine_bridge.sql','014_industry_record_links.sql','015_customer_crm_tags_timeline.sql','016_industry_inventory_links.sql','017_resource_booking_buffers_recurring.sql','018_inventory_production_engine.sql','019_secure_document_signed_links.sql','020_notification_event_routes.sql','021_bakery_production_links.sql','022_inventory_returns.sql','023_industry_material_consumption.sql','024_industry_commerce_orders.sql','025_laundry_item_workflow.sql','026_product_owned_menus_orders.sql','027_order_idempotency.sql')" digital_menu
+          docker exec "$DB_CONTAINER" mysql -uroot -proot -e "DELETE FROM schema_migrations WHERE migration IN ('003_industry_products.sql','004_industry_verticals.sql','012_inventory_recipe_consumption.sql','013_salon_shared_engine_bridge.sql','014_industry_record_links.sql','015_customer_crm_tags_timeline.sql','016_industry_inventory_links.sql','017_resource_booking_buffers_recurring.sql','018_inventory_production_engine.sql','019_secure_document_signed_links.sql','020_notification_event_routes.sql','021_bakery_production_links.sql','022_inventory_returns.sql','023_industry_material_consumption.sql','024_industry_commerce_orders.sql','025_laundry_item_workflow.sql','026_product_owned_menus_orders.sql','027_order_idempotency.sql','028_booking_capacity_verticals.sql','029_booking_vertical_catalogs.sql')" digital_menu
           docker exec "$DB_CONTAINER" mysql -uroot -proot -e "ALTER TABLE industry_record_links DROP FOREIGN KEY fk_industry_record_production_recipe, DROP FOREIGN KEY fk_industry_record_production_batch, DROP INDEX idx_industry_record_production_recipe, DROP INDEX uq_industry_record_production_batch, DROP COLUMN production_batch_id, DROP COLUMN production_recipe_id" digital_menu
+          docker exec "$DB_CONTAINER" mysql -uroot -proot -e "ALTER TABLE travel_bookings DROP FOREIGN KEY fk_travel_booking_departure, DROP FOREIGN KEY fk_travel_booking_booking, DROP INDEX uq_travel_booking_idempotency, DROP COLUMN departure_id, DROP COLUMN booking_id, DROP COLUMN idempotency_key, DROP COLUMN request_hash" digital_menu
+          docker exec "$DB_CONTAINER" mysql -uroot -proot -e "ALTER TABLE education_classes DROP FOREIGN KEY fk_education_classroom_resource, DROP FOREIGN KEY fk_education_instructor_resource, DROP FOREIGN KEY fk_education_class_booking, DROP INDEX uq_education_class_booking, DROP COLUMN classroom_resource_id, DROP COLUMN instructor_resource_id, DROP COLUMN booking_id" digital_menu
+          docker exec "$DB_CONTAINER" mysql -uroot -proot -e "ALTER TABLE salon_staff DROP FOREIGN KEY fk_salon_staff_profile, DROP INDEX uq_salon_staff_profile, DROP COLUMN staff_profile_id" digital_menu
+          docker exec "$DB_CONTAINER" mysql -uroot -proot -e "ALTER TABLE clinic_appointments DROP FOREIGN KEY fk_clinic_appointment_service, DROP INDEX idx_clinic_appointment_service, DROP COLUMN service_id" digital_menu
+          docker exec "$DB_CONTAINER" mysql -uroot -proot -e "ALTER TABLE veterinary_appointments DROP FOREIGN KEY fk_veterinary_appointment_service, DROP INDEX idx_veterinary_appointment_service, DROP COLUMN service_id" digital_menu
+          docker exec "$DB_CONTAINER" mysql -uroot -proot -e "ALTER TABLE event_bookings DROP FOREIGN KEY fk_event_booking_package, DROP INDEX idx_event_booking_package, DROP COLUMN package_id" digital_menu
+          docker exec "$DB_CONTAINER" mysql -uroot -proot -e "ALTER TABLE photography_projects DROP FOREIGN KEY fk_photography_project_package, DROP INDEX idx_photography_project_package, DROP COLUMN package_id" digital_menu
+          docker exec "$DB_CONTAINER" mysql -uroot -proot -e "DROP TABLE IF EXISTS hotel_room_profiles, photography_packages, event_venue_packages, veterinary_services, clinic_services" digital_menu
+          docker exec "$DB_CONTAINER" mysql -uroot -proot -e "DROP TABLE IF EXISTS hotel_room_housekeeping; DROP TABLE IF EXISTS travel_departures; DROP TABLE IF EXISTS travel_trips" digital_menu
+          docker exec "$DB_CONTAINER" mysql -uroot -proot -e "ALTER TABLE event_bookings DROP COLUMN ends_at" digital_menu
+          docker exec "$DB_CONTAINER" mysql -uroot -proot -e "ALTER TABLE photography_projects DROP COLUMN session_duration_minutes" digital_menu
           docker exec "$DB_CONTAINER" mysql -uroot -proot -e "ALTER TABLE menus DROP FOREIGN KEY fk_menus_saas_product" digital_menu
           docker exec "$DB_CONTAINER" mysql -uroot -proot -e "ALTER TABLE menus DROP INDEX idx_menus_saas_product" digital_menu
           docker exec "$DB_CONTAINER" mysql -uroot -proot -e "ALTER TABLE menus DROP COLUMN saas_product_id" digital_menu
@@ -164,7 +194,7 @@ jobs:
           docker exec "$DB_CONTAINER" mysql -uroot -proot -e "ALTER TABLE orders DROP COLUMN saas_product_id" digital_menu
           docker exec "$DB_CONTAINER" mysql -uroot -proot -e "DROP TABLE IF EXISTS laundry_order_items; DROP TABLE IF EXISTS industry_commerce_return_lines; DROP TABLE IF EXISTS industry_commerce_returns; DROP TABLE IF EXISTS industry_commerce_order_lines; DROP TABLE IF EXISTS industry_commerce_orders; DROP TABLE IF EXISTS industry_material_consumption_lines; DROP TABLE IF EXISTS industry_material_consumptions; DROP TABLE IF EXISTS industry_material_recipe_lines; DROP TABLE IF EXISTS industry_material_recipe_headers; DROP TABLE IF EXISTS inventory_return_lines; DROP TABLE IF EXISTS inventory_returns" digital_menu
           php bin/migrate.php --apply
-          test "$(docker exec "$DB_CONTAINER" mysql -uroot -proot -N -e "SELECT COUNT(*) FROM schema_migrations" digital_menu)" -eq 27
+          test "$(docker exec "$DB_CONTAINER" mysql -uroot -proot -N -e "SELECT COUNT(*) FROM schema_migrations" digital_menu)" -eq 29
       - name: Run SaaS Core integration
         env:
           DB_HOST: 127.0.0.1
