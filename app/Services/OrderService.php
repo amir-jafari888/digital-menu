@@ -98,12 +98,6 @@ final class OrderService
                 return ['ok' => false, 'error' => 'میز انتخابی معتبر نیست.'];
             }
 
-            $maxOpen = max(1, (int) Database::scalar(
-                'SELECT `value` FROM settings WHERE `key` = \'max_open_orders_per_table\' LIMIT 1'
-            ) ?: 5);
-            if ((new Order())->openCountForTable($tableId) >= $maxOpen) {
-                return ['ok' => false, 'error' => 'برای این میز چند سفارش باز ثبت شده است. کمی بعد دوباره تلاش کن.'];
-            }
         }
 
         $products = (new Product())->findManyForTenant(array_keys($wanted), $tenantId);
@@ -174,6 +168,23 @@ final class OrderService
         $pdo->beginTransaction();
 
         try {
+            if ($tableId !== null) {
+                $lockedTable = Database::one(
+                    'SELECT id FROM dining_tables WHERE id=? AND tenant_id=? AND is_active=1 FOR UPDATE',
+                    [$tableId, $tenantId]
+                );
+                if ($lockedTable === null) {
+                    $pdo->rollBack();
+                    return ['ok' => false, 'error' => 'میز انتخابی دیگر فعال یا معتبر نیست.'];
+                }
+                $maxOpen = max(1, (int) Database::scalar(
+                    'SELECT `value` FROM settings WHERE `key` = \'max_open_orders_per_table\' LIMIT 1'
+                ) ?: 5);
+                if ((new Order())->openCountForTable($tableId) >= $maxOpen) {
+                    $pdo->rollBack();
+                    return ['ok' => false, 'error' => 'برای این میز چند سفارش باز ثبت شده است. کمی بعد دوباره تلاش کن.'];
+                }
+            }
             $code = self::uniqueOrderCode();
             $orderId = Database::insert(
                 'INSERT INTO orders
