@@ -24,6 +24,7 @@ final class Phase45DomainService
 
     private const KINDS = [
         'gym'=>[
+            'gym-membership-plan'=>['title'=>'name','fields'=>['name'=>'string','duration_days'=>'positive_int','session_limit'=>'positive_int','description'=>'string'],'statuses'=>['active','inactive'],'transitions'=>['active'=>['inactive'],'inactive'=>['active']]],
             'gym-class'=>['title'=>'name','fields'=>['name'=>'string','instructor_staff_id'=>'int','room_resource_id'=>'int','duration_minutes'=>'positive_int'],'statuses'=>['draft','scheduled','in_progress','completed','canceled'],'transitions'=>['draft'=>['scheduled','canceled'],'scheduled'=>['in_progress','canceled'],'in_progress'=>['completed','canceled'],'completed'=>[],'canceled'=>[]]],
             'gym-class-session'=>['title'=>'title','fields'=>['title'=>'string','starts_at'=>'datetime','ends_at'=>'datetime','instructor_staff_id'=>'int','room_resource_id'=>'int'],'statuses'=>['scheduled','in_progress','completed','canceled'],'transitions'=>['scheduled'=>['in_progress','canceled'],'in_progress'=>['completed','canceled'],'completed'=>[],'canceled'=>[]]],
             'gym-class-enrollment'=>['title'=>'membership_id','fields'=>['membership_id'=>'positive_int'],'statuses'=>['enrolled','attended','canceled'],'transitions'=>['enrolled'=>['attended','canceled'],'attended'=>[],'canceled'=>[]]],
