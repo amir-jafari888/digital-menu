@@ -190,6 +190,7 @@ final class IndustryVerticalService
                 $values[$field]=$value;
             }
             $candidate=array_merge($record,$values);
+            $this->applyCatalogDefaults($context,$definition,$candidate);
             $this->validateDomainRules($definition,$candidate);
             $sets=[];$params=[];
             foreach($values as $field=>$value){$sets[]=$field.'=?';$params[]=$value;}
