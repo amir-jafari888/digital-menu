@@ -65,6 +65,7 @@ final class SalonService
             );
             if(!$membership)throw new \DomainException('Staff login must belong to an active tenant member.');
             $membershipId=(int)$membership['id'];
+            if($context->branchId===0&&$membership['branch_scope_mode']==='selected')throw new \DomainException('A branch-restricted member cannot be registered as tenant-wide salon staff.');
             if($context->branchId>0&&$membership['branch_scope_mode']==='selected'&&!Database::scalar(
                 'SELECT id FROM membership_branch_scopes WHERE membership_id=? AND branch_id=?',
                 [(int)$membership['id'],$context->branchId]
@@ -72,13 +73,19 @@ final class SalonService
         }
         $pdo=Database::pdo();$pdo->beginTransaction();
         try {
-            $staffProfileId=Database::insert(
-                'INSERT INTO staff_profiles(tenant_id,product_id,branch_id,membership_id,user_id,display_name,job_title,employment_type,created_by)
-                 VALUES(?,?,?,?,?,?,?,?,?)',
-                [$context->tenantId,$context->productId,$context->branchId,$membershipId,$userId>0?$userId:null,$name,'Salon specialist',$userId>0?'employee':'contractor',$context->userId]
-            );
-            $resourceId=Database::insert("INSERT INTO resources(tenant_id,product_id,branch_id,resource_type,code,name,capacity_units,availability_mode,status,created_by) VALUES(?,?,?,'staff',?,?,1,'scheduled','active',?)",[$context->tenantId,$context->productId,$context->branchId,'SALON-STAFF-'.$staffProfileId,$name,$context->userId]);
-            Database::run('UPDATE staff_profiles SET resource_id=? WHERE id=? AND tenant_id=? AND product_id=?',[$resourceId,$staffProfileId,$context->tenantId,$context->productId]);
+            $existingProfile=$userId>0?Database::one("SELECT id,resource_id,branch_id FROM staff_profiles WHERE tenant_id=? AND product_id=? AND user_id=? AND status='active' FOR UPDATE",[$context->tenantId,$context->productId,$userId]):null;
+            if($existingProfile){
+                if(!in_array((int)$existingProfile['branch_id'],[0,$context->branchId],true)||(int)($existingProfile['resource_id']??0)<1)throw new \DomainException('Existing workforce profile is not available in this salon branch.');
+                $staffProfileId=(int)$existingProfile['id'];$resourceId=(int)$existingProfile['resource_id'];
+            }else{
+                $staffProfileId=Database::insert(
+                    'INSERT INTO staff_profiles(tenant_id,product_id,branch_id,membership_id,user_id,display_name,job_title,employment_type,created_by)
+                     VALUES(?,?,?,?,?,?,?,?,?)',
+                    [$context->tenantId,$context->productId,$context->branchId,$membershipId,$userId>0?$userId:null,$name,'Salon specialist',$userId>0?'employee':'contractor',$context->userId]
+                );
+                $resourceId=Database::insert("INSERT INTO resources(tenant_id,product_id,branch_id,resource_type,code,name,capacity_units,availability_mode,status,created_by) VALUES(?,?,?,'staff',?,?,1,'scheduled','active',?)",[$context->tenantId,$context->productId,$context->branchId,'SALON-STAFF-'.$staffProfileId,$name,$context->userId]);
+                Database::run('UPDATE staff_profiles SET resource_id=? WHERE id=? AND tenant_id=? AND product_id=?',[$resourceId,$staffProfileId,$context->tenantId,$context->productId]);
+            }
             $staffId=Database::insert(
                 'INSERT INTO salon_staff(tenant_id,product_id,branch_id,user_id,display_name,commission_percent,resource_id,staff_profile_id)
                  VALUES(?,?,?,?,?,?,?,?)',
