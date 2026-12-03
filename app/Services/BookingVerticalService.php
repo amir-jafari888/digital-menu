@@ -151,7 +151,11 @@ final class BookingVerticalService
             $provider=trim((string)$record['provider_name']);
             $matches=array_filter($resolved,static fn(array $r):bool=>$r['resource_type']==='staff'&&mb_strtolower(trim((string)$r['name']))===mb_strtolower($provider));
             if(count($matches)!==1)throw new \DomainException('Clinic and veterinary appointments require the explicitly matching provider Staff Resource.');
-            $this->requireStaffProfile($context,(int)array_values($matches)[0]['id']);
+            $profileId=$this->requireStaffProfile($context,(int)array_values($matches)[0]['id']);
+            $serviceTable=$industry==='clinic'?'clinic_services':'veterinary_services';
+            $service=Database::one("SELECT duration_minutes,required_skill_key FROM ".$serviceTable." WHERE id=? AND tenant_id=? AND product_id=? AND branch_id IN (0,?) AND status='active'",[(int)($record['service_id']??0),$context->tenantId,$context->productId,$context->branchId]);
+            if(!$service||(int)$service['duration_minutes']!==$duration)throw new \DomainException('Appointment must reference an active catalog service with the same configured duration.');
+            if((string)$service['required_skill_key']!==''&&(int)Database::scalar('SELECT COUNT(*) FROM staff_skills WHERE tenant_id=? AND product_id=? AND staff_id=? AND skill_key=?',[$context->tenantId,$context->productId,$profileId,(string)$service['required_skill_key']])<1)throw new \DomainException('Assigned provider does not hold the service-required Staff skill.');
         }elseif($industry==='hotel'){
             if($start->format('Y-m-d H:i:s')!==(string)$record['starts_at']||$end->format('Y-m-d H:i:s')!==(string)$record['ends_at'])throw new \DomainException('Hotel booking interval must exactly match the stay interval.');
             $roomCode=strtoupper(trim((string)$record['room_code']));
@@ -168,6 +172,11 @@ final class BookingVerticalService
             $matches=array_filter($resolved,static fn(array $r):bool=>in_array($r['resource_type'],['event-space','venue'],true)&&(strtolower((string)$r['name'])===$space||strtolower((string)$r['code'])===$space));
             if(count($matches)!==1)throw new \DomainException('Event booking requires the matching event-space Resource.');
             $spaceResource=array_values($matches)[0];
+            $package=Database::one("SELECT required_resource_types_json FROM event_venue_packages WHERE id=? AND tenant_id=? AND product_id=? AND branch_id IN (0,?) AND status='active'",[(int)($record['package_id']??0),$context->tenantId,$context->productId,$context->branchId]);
+            if(!$package)throw new \DomainException('Event booking must reference an active venue package.');
+            $requiredTypes=json_decode((string)$package['required_resource_types_json'],true,512,JSON_THROW_ON_ERROR);
+            $resolvedTypes=array_values(array_unique(array_column($resolved,'resource_type')));
+            foreach($requiredTypes as $requiredType){if(!in_array($requiredType,$resolvedTypes,true))throw new \DomainException('Event package required Resource type is missing: '.$requiredType);}
             if((int)$record['guest_count']>(int)$spaceResource['capacity_units'])throw new \DomainException('Guest count exceeds the event-space Resource capacity.');
             $spaceAllocation=array_values(array_filter($resources,static fn(array $allocation):bool=>(int)($allocation['resource_id']??0)===(int)$spaceResource['id']));
             if(count($spaceAllocation)!==1||(int)($spaceAllocation[0]['capacity_units']??0)!==(int)$record['guest_count'])throw new \DomainException('Event booking must reserve exactly the declared guest capacity.');
@@ -176,9 +185,11 @@ final class BookingVerticalService
             $expectedStart=(string)$record['session_at'];
             $expectedEnd=(new \DateTimeImmutable($expectedStart))->modify('+'.$duration.' minutes')->format('Y-m-d H:i:s');
             if($start->format('Y-m-d H:i:s')!==$expectedStart||$end->format('Y-m-d H:i:s')!==$expectedEnd)throw new \DomainException('Photography booking interval must match the configured session duration.');
-            $hasStudio=count(array_filter($resolved,static fn(array $r):bool=>$r['resource_type']==='studio'))>0;
-            $hasPhotographer=count(array_filter($resolved,static fn(array $r):bool=>$r['resource_type']==='staff'))>0;
-            if(!$hasStudio||!$hasPhotographer)throw new \DomainException('Photography booking requires both a studio Resource and a photographer Staff Resource.');
+            $package=Database::one("SELECT session_duration_minutes,required_resource_types_json FROM photography_packages WHERE id=? AND tenant_id=? AND product_id=? AND branch_id IN (0,?) AND status='active'",[(int)($record['package_id']??0),$context->tenantId,$context->productId,$context->branchId]);
+            if(!$package||(int)$package['session_duration_minutes']!==$duration)throw new \DomainException('Photography project must reference an active package with the same session duration.');
+            $requiredTypes=json_decode((string)$package['required_resource_types_json'],true,512,JSON_THROW_ON_ERROR);
+            $resolvedTypes=array_values(array_unique(array_column($resolved,'resource_type')));
+            foreach($requiredTypes as $requiredType){if(!in_array($requiredType,$resolvedTypes,true))throw new \DomainException('Photography package required Resource type is missing: '.$requiredType);}
             foreach($resolved as $resource){if($resource['resource_type']==='staff')$this->requireStaffProfile($context,(int)$resource['id']);}
         }else{
             return (new IndustryVerticalService())->linkBooking($context,$recordId,$input);
@@ -405,17 +416,20 @@ final class BookingVerticalService
         Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'hotel.housekeeping.checkout_dirty','hotel_reservation',$reservationId,json_encode(['resource_id'=>(int)$room['id']],JSON_THROW_ON_ERROR)]);
     }
 
-    private function requireStaffProfile(TenantContext $context,int $resourceId): void
+    private function requireStaffProfile(TenantContext $context,int $resourceId): int
     {
         $profile=Database::one("SELECT p.id FROM staff_profiles p JOIN resources r ON r.id=p.resource_id WHERE p.resource_id=? AND p.tenant_id=? AND p.product_id=? AND p.branch_id IN (0,?) AND p.status='active' AND r.status='active' AND r.resource_type='staff' AND r.availability_mode='scheduled'",[$resourceId,$context->tenantId,$context->productId,$context->branchId]);
         if(!$profile)throw new \DomainException('Provider/photographer must use an active shared Staff profile with scheduled Resource availability.');
+        return (int)$profile['id'];
     }
 
     private function hotelRoomResource(TenantContext $context,int $resourceId): array
     {
         $resource=Database::one("SELECT id,code,name,branch_id FROM resources WHERE id=? AND tenant_id=? AND product_id=? AND branch_id IN (0,?) AND resource_type='hotel-room' AND status='active'",[$resourceId,$context->tenantId,$context->productId,$context->branchId]);
         if(!$resource)throw new \DomainException('Active hotel-room Resource not found in current scope.');
-        return $resource;
+        $profile=Database::one("SELECT id,room_type,bed_configuration,floor_label,amenities_json FROM hotel_room_profiles WHERE resource_id=? AND tenant_id=? AND product_id=? AND branch_id IN (0,?) AND status='active'",[$resourceId,$context->tenantId,$context->productId,$context->branchId]);
+        if(!$profile)throw new \DomainException('Hotel room Resource must have an active room type/profile before booking or housekeeping.');
+        return array_merge($resource,$profile);
     }
 
     private function authorize(TenantContext $context,string $permission): void
