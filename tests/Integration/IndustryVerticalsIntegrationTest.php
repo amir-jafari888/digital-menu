@@ -33,6 +33,44 @@ function verticalCreateStaffProfile(TenantContext $context,int $resourceId,strin
     return Database::insert('INSERT INTO staff_profiles(tenant_id,product_id,branch_id,resource_id,display_name,job_title,employment_type,created_by) VALUES(?,?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,$resourceId,$name,'Provider','contractor',$context->userId]);
 }
 
+function verticalConcurrentTravelBookingRace(TenantContext $context,int $departureId,int $customerId): array
+{
+    if(!function_exists('proc_open'))throw new RuntimeException('proc_open is required for travel capacity concurrency tests.');
+    Database::pdo()->exec("CREATE TABLE IF NOT EXISTS test_inventory_concurrency_barriers (barrier_id VARCHAR(64) NOT NULL PRIMARY KEY,released TINYINT(1) NOT NULL DEFAULT 0) ENGINE=InnoDB");
+    Database::pdo()->exec("CREATE TABLE IF NOT EXISTS test_inventory_concurrency_workers (barrier_id VARCHAR(64) NOT NULL,worker_key VARCHAR(100) NOT NULL,PRIMARY KEY(barrier_id,worker_key)) ENGINE=InnoDB");
+    $barrier=bin2hex(random_bytes(12));
+    Database::run('INSERT INTO test_inventory_concurrency_barriers(barrier_id,released) VALUES(?,0)',[$barrier]);
+    $processes=[];
+    for($i=1;$i<=4;$i++){
+        $workerKey='travel-race-'.$barrier.'-'.$i;
+        $command=[PHP_BINARY,__DIR__.'/InventoryConcurrencyWorker.php','travel-booking',(string)$context->tenantId,(string)$context->productId,(string)$context->userId,(string)$context->branchId,(string)$departureId,$barrier,$workerKey,(string)$customerId];
+        $pipes=[];
+        $process=proc_open($command,[0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']],$pipes,__DIR__);
+        if(!is_resource($process))throw new RuntimeException('Could not start travel booking concurrency worker.');
+        fclose($pipes[0]);
+        $processes[]=['process'=>$process,'pipes'=>$pipes];
+    }
+    $deadline=microtime(true)+15;
+    do{
+        $started=(int)Database::scalar('SELECT COUNT(*) FROM test_inventory_concurrency_workers WHERE barrier_id=?',[$barrier]);
+        if($started===4)break;
+        usleep(10000);
+    }while(microtime(true)<$deadline);
+    Database::run('UPDATE test_inventory_concurrency_barriers SET released=1 WHERE barrier_id=?',[$barrier]);
+    $results=[];
+    foreach($processes as $entry){
+        $stdout=stream_get_contents($entry['pipes'][1]);$stderr=stream_get_contents($entry['pipes'][2]);
+        fclose($entry['pipes'][1]);fclose($entry['pipes'][2]);
+        $results[]=['exit'=>proc_close($entry['process']),'stdout'=>$stdout,'stderr'=>$stderr];
+    }
+    Database::run('DELETE FROM test_inventory_concurrency_workers WHERE barrier_id=?',[$barrier]);
+    Database::run('DELETE FROM test_inventory_concurrency_barriers WHERE barrier_id=?',[$barrier]);
+    if($started!==4)throw new RuntimeException('All four travel booking workers did not reach the synchronized start barrier.');
+    $exits=array_column($results,'exit');sort($exits);
+    if($exits!==[0,10,10,10])throw new RuntimeException('Last-seat travel booking race produced an unexpected result: '.json_encode($results));
+    return $results;
+}
+
 $ownerId=(int)Database::scalar("SELECT id FROM users WHERE email='owner@monochi.ir' LIMIT 1");
 verticalAssert($ownerId>0,'Canonical owner fixture is missing.');
 
@@ -270,6 +308,14 @@ $bookingVerticalEngine->transitionDeparture($travelContext,$travelDepartureId,'s
 $bookingVerticalEngine->transitionDeparture($travelContext,$travelDepartureId,'departed','Departure left.');
 $bookingVerticalEngine->transitionDeparture($travelContext,$travelDepartureId,'completed','Trip completed.');
 verticalAssert((string)Database::scalar('SELECT status FROM travel_bookings WHERE id=?',[(int)$travelSecond['booking_id']])==='completed'&&(string)Database::scalar('SELECT status FROM bookings WHERE id=?',[(int)$travelSecond['shared_booking_id']])==='completed','Departure completion must close all confirmed passenger bookings in the shared engine.');
+
+// Four independent connections compete for the final seat on one departure.
+$travelRaceResourceId=$resourceBookingEngine->createResource($travelContext,['resource_type'=>'travel-departure','code'=>'NORTH-DEP-RACE-RESOURCE','name'=>'North tour final seat','capacity_units'=>1]);
+$travelRaceDepartureId=$bookingVerticalEngine->createDeparture($travelContext,$travelTripId,['code'=>'NORTH-DEP-RACE','resource_id'=>$travelRaceResourceId,'departure_at'=>'2027-01-16 08:00:00','arrival_at'=>'2027-01-16 12:00:00','capacity'=>1]);
+$travelRaceResults=verticalConcurrentTravelBookingRace($travelContext,$travelRaceDepartureId,$travelCustomerId);
+$travelRaceStats=Database::one("SELECT COUNT(*) AS booking_count,COALESCE(SUM(passenger_count),0) AS passenger_count FROM travel_bookings WHERE departure_id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status='confirmed'",[$travelRaceDepartureId,$travelContext->tenantId,$travelContext->productId,$travelContext->branchId]);
+$travelRaceManifest=$bookingVerticalEngine->manifest($travelContext,$travelRaceDepartureId);
+verticalAssert((int)$travelRaceStats['booking_count']===1&&(int)$travelRaceStats['passenger_count']===1&&(int)$travelRaceManifest['allocated_capacity']===1&&(int)$travelRaceManifest['remaining_capacity']===0,'Concurrent travel booking requests must allocate the final departure seat exactly once without overselling.');
 
 
 // The same physical hotel room cannot have overlapping active reservations.
