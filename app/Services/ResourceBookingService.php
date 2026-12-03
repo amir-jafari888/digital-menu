@@ -34,6 +34,7 @@ final class ResourceBookingService
         }
         $pdo=Database::pdo();$pdo->beginTransaction();
         try {
+            (new QuotaService())->assertCanCreate($context,'resources');
             $id=Database::insert(
                 'INSERT INTO resources(tenant_id,product_id,branch_id,resource_type,code,name,capacity_units,availability_mode,created_by)
                  VALUES(?,?,?,?,?,?,?,?,?)',
@@ -114,6 +115,7 @@ if($weekday<1||$weekday>7||!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?
         if(!in_array($status,['pending','confirmed'],true))throw new \InvalidArgumentException('New booking status must be pending or confirmed.');
         $pdo=Database::pdo();$ownsTransaction=!$pdo->inTransaction();if($ownsTransaction)$pdo->beginTransaction();
         try{
+            (new QuotaService())->assertCanCreate($context,'bookings');
             $customerId=isset($input['customer_id'])?(int)$input['customer_id']:0;
             if($customerId>0&&!Database::scalar("SELECT id FROM customer_profiles WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status='active' FOR UPDATE",[$customerId,$context->tenantId,$context->productId,$context->branchId]))throw new \DomainException('Customer not found in current product and branch.');
             $existing=Database::one('SELECT id,branch_id,code,title,starts_at,ends_at,status,note,customer_id FROM bookings WHERE tenant_id=? AND product_id=? AND idempotency_key=? FOR UPDATE',[$context->tenantId,$context->productId,$key]);
