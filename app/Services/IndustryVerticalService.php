@@ -574,6 +574,47 @@ final class IndustryVerticalService
         }
     }
 
+    /** Record a member entry using an append-only audit event and atomic session usage. */
+    public function checkInMember(TenantContext $context,int $membershipId): array
+    {
+        $definition=$this->definition($context);
+        if($definition['industry']!=='gym')throw new \\DomainException('Member check-in is available only for gym products.');
+        $this->authorize($context,$definition,'manage');
+        $pdo=Database::pdo();$pdo->beginTransaction();
+        try{
+            $member=Database::one('SELECT id,member_name,status,starts_at,ends_at,session_limit,sessions_used FROM gym_memberships WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? FOR UPDATE',[$membershipId,$context->tenantId,$context->productId,$context->branchId]);
+            if(!$member)throw new \\DomainException('Gym membership not found in the current scope.');
+            if((string)$member['status']!=='active'||(string)$member['starts_at']>date('Y-m-d')||(string)$member['ends_at']<date('Y-m-d'))throw new \\DomainException('Membership is not active for today.');
+            $last=Database::one("SELECT event_key FROM audit_events WHERE tenant_id=? AND subject_type='gym_memberships' AND subject_id=? AND event_key IN ('gym.member.checked_in','gym.member.checked_out') ORDER BY id DESC LIMIT 1",[$context->tenantId,$membershipId]);
+            if(($last['event_key']??'')==='gym.member.checked_in')throw new \\DomainException('Member already has an open gym visit.');
+            if($member['session_limit']!==null){
+                if((int)$member['sessions_used']>=(int)$member['session_limit'])throw new \\DomainException('Membership session allowance has been exhausted.');
+                Database::run('UPDATE gym_memberships SET sessions_used=sessions_used+1 WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND sessions_used<session_limit',[$membershipId,$context->tenantId,$context->productId,$context->branchId]);
+            }
+            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'gym.member.checked_in','gym_memberships',$membershipId,json_encode(['product_id'=>$context->productId,'branch_id'=>$context->branchId],JSON_THROW_ON_ERROR)]);
+            $pdo->commit();
+            return ['membership_id'=>$membershipId,'status'=>'checked_in','sessions_used'=>(int)$member['sessions_used']+($member['session_limit']!==null?1:0)];
+        }catch(\\Throwable $error){if($pdo->inTransaction())$pdo->rollBack();throw $error;}
+    }
+
+    /** Close the latest open gym visit; duplicate check-outs are rejected. */
+    public function checkOutMember(TenantContext $context,int $membershipId): array
+    {
+        $definition=$this->definition($context);
+        if($definition['industry']!=='gym')throw new \\DomainException('Member check-out is available only for gym products.');
+        $this->authorize($context,$definition,'manage');
+        $pdo=Database::pdo();$pdo->beginTransaction();
+        try{
+            $member=Database::one('SELECT id FROM gym_memberships WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? FOR UPDATE',[$membershipId,$context->tenantId,$context->productId,$context->branchId]);
+            if(!$member)throw new \\DomainException('Gym membership not found in the current scope.');
+            $last=Database::one("SELECT event_key FROM audit_events WHERE tenant_id=? AND subject_type='gym_memberships' AND subject_id=? AND event_key IN ('gym.member.checked_in','gym.member.checked_out') ORDER BY id DESC LIMIT 1",[$context->tenantId,$membershipId]);
+            if(($last['event_key']??'')!=='gym.member.checked_in')throw new \\DomainException('Member has no open gym visit to check out.');
+            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'gym.member.checked_out','gym_memberships',$membershipId,json_encode(['product_id'=>$context->productId,'branch_id'=>$context->branchId],JSON_THROW_ON_ERROR)]);
+            $pdo->commit();
+            return ['membership_id'=>$membershipId,'status'=>'checked_out'];
+        }catch(\\Throwable $error){if($pdo->inTransaction())$pdo->rollBack();throw $error;}
+    }
+
     private function assertScopedRecord(TenantContext $context,array $definition,int $recordId): void
     {
         if($recordId<1||!Database::scalar('SELECT id FROM '.$definition['table'].' WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$recordId,$context->tenantId,$context->productId,$context->branchId])) {
