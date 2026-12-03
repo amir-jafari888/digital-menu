@@ -3503,3 +3503,9 @@ SET @ddl=IF((SELECT COUNT(*) FROM information_schema.statistics WHERE table_sche
 PREPARE phase43_canonical_stmt FROM @ddl; EXECUTE phase43_canonical_stmt; DEALLOCATE PREPARE phase43_canonical_stmt;
 SET @ddl=IF((SELECT COUNT(*) FROM information_schema.table_constraints WHERE constraint_schema=DATABASE() AND table_name='orders' AND constraint_name='fk_orders_saas_product')=0,'ALTER TABLE orders ADD CONSTRAINT fk_orders_saas_product FOREIGN KEY(saas_product_id) REFERENCES saas_products(id) ON DELETE RESTRICT','SELECT 1');
 PREPARE phase43_canonical_stmt FROM @ddl; EXECUTE phase43_canonical_stmt; DEALLOCATE PREPARE phase43_canonical_stmt;
+SET @ddl=IF((SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='orders' AND column_name='idempotency_key')=0,'ALTER TABLE orders ADD COLUMN idempotency_key VARCHAR(128) NULL AFTER saas_product_id','SELECT 1');
+PREPARE phase43_canonical_stmt FROM @ddl; EXECUTE phase43_canonical_stmt; DEALLOCATE PREPARE phase43_canonical_stmt;
+SET @ddl=IF((SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='orders' AND column_name='request_hash')=0,'ALTER TABLE orders ADD COLUMN request_hash CHAR(64) NULL AFTER idempotency_key','SELECT 1');
+PREPARE phase43_canonical_stmt FROM @ddl; EXECUTE phase43_canonical_stmt; DEALLOCATE PREPARE phase43_canonical_stmt;
+SET @ddl=IF((SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name='orders' AND index_name='uq_orders_product_idempotency')=0,'CREATE UNIQUE INDEX uq_orders_product_idempotency ON orders(tenant_id,saas_product_id,idempotency_key)','SELECT 1');
+PREPARE phase43_canonical_stmt FROM @ddl; EXECUTE phase43_canonical_stmt; DEALLOCATE PREPARE phase43_canonical_stmt;
