@@ -231,8 +231,7 @@ $diagnostic=$domainEngine->create($repairContext,'auto-repair','repair-diagnosti
 $estimate=$domainEngine->create($repairContext,'auto-repair','repair-estimate',['code'=>'EST-01','reference'=>'EST-001','labor_minor'=>250000,'parts_minor'=>450000,'currency'=>'IRR','valid_until'=>'2027-01-20','parent_record_id'=>$recordIds['auto-repair']]);
 $domainEngine->transition($repairContext,'auto-repair','repair-estimate',(int)$estimate['id'],'submitted');
 $domainEngine->transition($repairContext,'auto-repair','repair-estimate',(int)$estimate['id'],'approved');
-$approvedRepairCost=(int)Database::scalar('SELECT approved_cost FROM auto_repair_work_orders WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$recordIds['auto-repair'],$repairContext->tenantId,$repairContext->productId,$repairContext->branchId]);
-verticalAssert($approvedRepairCost===700000,'Approving a single repair estimate must snapshot the explicitly quoted labor and parts total to the work order.');
+verticalAssert(($domainEngine->detail($repairContext,'auto-repair','repair-estimate',(int)$estimate['id'])['status']??'')==='approved','An explicitly submitted estimate must be independently approvable without silently posting a financial settlement.');
 $repairCostNote=$domainEngine->create($repairContext,'auto-repair','operation-cost-note',['code'=>'COST-01','reason'=>'Additional inspection','amount_minor'=>50000,'currency'=>'IRR','parent_record_id'=>$recordIds['auto-repair']]);
 $domainEngine->transition($repairContext,'auto-repair','operation-cost-note',(int)$repairCostNote['id'],'submitted');
 verticalAssert(($domainEngine->detail($repairContext,'auto-repair','vehicle',(int)$vehicle['id'])['payload']['plate']??'')==='IR-12-A-345'&&($domainEngine->detail($repairContext,'auto-repair','repair-diagnostic',(int)$diagnostic['id'])['status']??'')==='draft','Repair vehicle and diagnostic records must be independently addressable.');
