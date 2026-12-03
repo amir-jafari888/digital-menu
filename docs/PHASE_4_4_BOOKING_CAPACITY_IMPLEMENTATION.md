@@ -10,6 +10,13 @@ Branch: `phase-4.4/booking-capacity-verticals`
 - Existing workforce profiles can be reused when tenant membership and branch scope allow it.
 - Salon appointment rescheduling updates the appointment and shared Booking atomically.
 
+### Vertical catalogs and room profiles
+- Clinic and Veterinary appointments require an active service catalog item; the catalog controls appointment duration and may require a Staff skill.
+- Event Venue reservations require an active package whose required Resource types must be allocated.
+- Photography projects require an active package; package duration and required studio/Staff Resource types are authoritative.
+- Hotel room Resources require an explicit room profile (room type, bed configuration, floor and amenities) before housekeeping or booking.
+- Legacy records remain unassigned to catalogs; no inferred package/service mapping was applied.
+
 ### Shared booking adapter
 - Workflow reservations for Clinic, Veterinary, Hotel, Event Venue and Photography now validate real Resource records before creating a shared Booking.
 - Clinic/Veterinary appointments must allocate the exact provider Staff Resource, require an active shared Staff Workforce profile with scheduled availability, link an active CRM customer and preserve the configured appointment duration.
@@ -69,7 +76,7 @@ Mutating routes require authentication, CSRF validation, product/branch context 
 
 ## Migration
 - `028_booking_capacity_verticals.sql`
-- Adds Trip/Departure identity, travel booking references/idempotency, hotel housekeeping, event end time, photography session duration, Education class Resource/Booking references and the Salon-to-Staff profile link.
+- Adds Trip/Departure identity, travel booking references/idempotency, hotel housekeeping and room profiles, clinic/veterinary service catalogs, event/photography packages, Education class Resource/Booking references and the Salon-to-Staff profile link.
 - Migration is additive and replay-safe; historical travel bookings are not auto-mapped.
 
 ## Owner / operator gates still open
