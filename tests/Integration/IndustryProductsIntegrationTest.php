@@ -330,6 +330,40 @@ phase4Expect(DomainException::class,static function()use($inventoryEngine,$conte
 $inventoryEngine->receivePurchaseReceipt($contexts['restaurant'],$purchaseId);
 $stockAfterPurchase=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$itemId]);
 phase4Assert(abs($stockAfterPurchase-9.0)<0.001,'Receiving a purchase receipt must increase stock from its line quantities.');
+
+$returnItemId=$inventory->createItem($contexts['restaurant'],['sku'=>'RETURN-FLOW-ITEM','name'=>'Return flow test item','unit'=>'unit']);
+$inventory->moveStock($contexts['restaurant'],$returnItemId,'purchase','10.000',null,'Opening stock for return workflow',null,null,'return-flow-open-0001');
+$customerReturnId=$inventoryEngine->createReturn($contexts['restaurant'],(int)$mainWarehouses[0]['id'],'customer_return','P4-CUSTOMER-RETURN','customer-return-key-0001',[
+    ['item_id'=>$returnItemId,'quantity'=>'2.000'],
+],'Customer returned goods');
+phase4Assert($customerReturnId===$inventoryEngine->createReturn($contexts['restaurant'],(int)$mainWarehouses[0]['id'],'customer_return','P4-CUSTOMER-RETURN','customer-return-key-0001',[
+    ['item_id'=>$returnItemId,'quantity'=>'2.000'],
+],'Customer returned goods'),'Customer return creation must be idempotent.');
+phase4Expect(DomainException::class,static function()use($inventoryEngine,$contexts,$mainWarehouses,$returnItemId):void{
+    $inventoryEngine->createReturn($contexts['restaurant'],(int)$mainWarehouses[0]['id'],'customer_return','P4-CUSTOMER-RETURN','customer-return-key-0001',[
+        ['item_id'=>$returnItemId,'quantity'=>'3.000'],
+    ]);
+},'Return idempotency must reject changed line quantities.');
+$inventoryEngine->postReturn($contexts['restaurant'],$customerReturnId);
+phase4Assert(abs((float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$returnItemId])-12.0)<0.001,'Posting a customer return must increase available stock.');
+phase4Expect(DomainException::class,static function()use($inventoryEngine,$contexts,$customerReturnId):void{
+    $inventoryEngine->postReturn($contexts['restaurant'],$customerReturnId);
+},'A posted customer return must not be posted twice.');
+$supplierReturnId=$inventoryEngine->createReturn($contexts['restaurant'],(int)$mainWarehouses[0]['id'],'supplier_return','P4-SUPPLIER-RETURN','supplier-return-key-0001',[
+    ['item_id'=>$returnItemId,'quantity'=>'2.000'],
+],'Return damaged goods to supplier');
+$inventoryEngine->postReturn($contexts['restaurant'],$supplierReturnId);
+phase4Assert(abs((float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$returnItemId])-10.0)<0.001,'Posting a supplier return must debit physical stock.');
+$excessReturnId=$inventoryEngine->createReturn($contexts['restaurant'],(int)$mainWarehouses[0]['id'],'supplier_return','P4-EXCESS-RETURN','excess-return-key-0001',[
+    ['item_id'=>$returnItemId,'quantity'=>'99.000'],
+]);
+phase4Expect(DomainException::class,static function()use($inventoryEngine,$contexts,$excessReturnId):void{
+    $inventoryEngine->postReturn($contexts['restaurant'],$excessReturnId);
+},'Supplier returns must not consume more than unreserved stock.');
+phase4Assert((string)Database::scalar('SELECT status FROM inventory_returns WHERE id=?',[$excessReturnId])==='draft','A failed supplier return must remain an unposted draft.');
+$inventoryEngine->cancelReturn($contexts['restaurant'],$excessReturnId);
+phase4Assert($inventory->reconcileItem($contexts['restaurant'],$returnItemId)['balanced']===true,'Customer and supplier returns must reconcile to the inventory movement ledger.');
+
 phase4Expect(DomainException::class,static function()use($inventoryEngine,$contexts,$purchaseId):void{
     $inventoryEngine->receivePurchaseReceipt($contexts['restaurant'],$purchaseId);
 },'A purchase receipt cannot be received twice.');
