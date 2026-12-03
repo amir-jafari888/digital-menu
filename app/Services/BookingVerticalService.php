@@ -50,6 +50,8 @@ final class BookingVerticalService
             $matches=array_values(array_filter($resolved,static fn(array $r):bool=>$r['resource_type']==='hotel-room'&&strtoupper((string)$r['code'])===$roomCode));
             if(count($matches)!==1)throw new \DomainException('Hotel reservations require the matching hotel-room Resource, not a free-text room label.');
             if((int)$record['guest_count']>(int)$matches[0]['capacity_units'])throw new \DomainException('Guest count exceeds the selected room Resource capacity.');
+            $roomAllocation=array_values(array_filter($resources,static fn(array $allocation):bool=>(int)($allocation['resource_id']??0)===(int)$matches[0]['id']));
+            if(count($roomAllocation)!==1||(int)($roomAllocation[0]['capacity_units']??0)!==(int)$record['guest_count'])throw new \DomainException('Hotel booking must reserve exactly the guest capacity units.');
             $housekeeping=Database::one('SELECT status FROM hotel_room_housekeeping WHERE resource_id=? AND tenant_id=? AND product_id=? AND branch_id IN (0,?)',[(int)$matches[0]['id'],$context->tenantId,$context->productId,$context->branchId]);
             if(!$housekeeping||!in_array($housekeeping['status'],['clean','inspected'],true))throw new \DomainException('Room must have an explicit clean or inspected housekeeping state before reservation.');
         }elseif($industry==='event-venue'){
@@ -59,6 +61,8 @@ final class BookingVerticalService
             if(count($matches)!==1)throw new \DomainException('Event booking requires the matching event-space Resource.');
             $spaceResource=array_values($matches)[0];
             if((int)$record['guest_count']>(int)$spaceResource['capacity_units'])throw new \DomainException('Guest count exceeds the event-space Resource capacity.');
+            $spaceAllocation=array_values(array_filter($resources,static fn(array $allocation):bool=>(int)($allocation['resource_id']??0)===(int)$spaceResource['id']));
+            if(count($spaceAllocation)!==1||(int)($spaceAllocation[0]['capacity_units']??0)!==(int)$record['guest_count'])throw new \DomainException('Event booking must reserve exactly the declared guest capacity.');
         }elseif($industry==='photography'){
             $duration=(int)($record['session_duration_minutes']??60);
             $expectedStart=(string)$record['session_at'];
