@@ -178,6 +178,7 @@ final class BookingVerticalService
             $requiredTypes=json_decode((string)$package['required_resource_types_json'],true,512,JSON_THROW_ON_ERROR);
             $resolvedTypes=array_values(array_unique(array_column($resolved,'resource_type')));
             foreach($requiredTypes as $requiredType){if(!in_array($requiredType,$resolvedTypes,true))throw new \DomainException('Event package required Resource type is missing: '.$requiredType);}
+            foreach($resolved as $resource){if($resource['resource_type']==='staff')$this->requireStaffProfile($context,(int)$resource['id']);}
             if((int)$record['guest_count']>(int)$spaceResource['capacity_units'])throw new \DomainException('Guest count exceeds the event-space Resource capacity.');
             $spaceAllocation=array_values(array_filter($resources,static fn(array $allocation):bool=>(int)($allocation['resource_id']??0)===(int)$spaceResource['id']));
             if(count($spaceAllocation)!==1||(int)($spaceAllocation[0]['capacity_units']??0)!==(int)$record['guest_count'])throw new \DomainException('Event booking must reserve exactly the declared guest capacity.');
