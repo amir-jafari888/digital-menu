@@ -273,23 +273,23 @@ $subscriptionService->cancel($tenantId, $subscriptionId, $ownerId);
 phase3Expect(DomainException::class, static function () use ($access, $context): void {
     $access->assertEnabled($context, 'salon-basic-tools');
 }, 'A module without explicit feature gates must still require an active product subscription.');
-(new PlanService())->setEntitlements($planId, [
+(new PlanService())->setEntitlements($planId, array_merge($capabilityEntitlements, [
     'salon.appointments.enabled' => true,
     'calendar.enabled' => true,
     'salon.appointments.capability' => false,
     'salon.reports.enabled' => false,
-]);
+]));
 $subscriptionId = $subscriptionService->start($tenantId, $planId, 'monthly', $ownerId);
 phase3Expect(DomainException::class, static function () use ($access, $context): void {
     $access->assertEnabled($context, 'salon-appointments');
 }, 'A capability-level entitlement must be enforced independently from module entitlements.');
 $subscriptionService->cancel($tenantId, $subscriptionId, $ownerId);
-(new PlanService())->setEntitlements($planId, [
+(new PlanService())->setEntitlements($planId, array_merge($capabilityEntitlements, [
     'salon.appointments.enabled' => true,
     'calendar.enabled' => true,
     'salon.appointments.capability' => true,
     'salon.reports.enabled' => false,
-]);
+]));
 $subscriptionId = $subscriptionService->start($tenantId, $planId, 'monthly', $ownerId);
 $access->assertEnabled($context, 'salon-appointments');
 phase3Expect(DomainException::class, static function () use ($access, $context): void {
