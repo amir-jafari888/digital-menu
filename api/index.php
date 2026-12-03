@@ -2131,6 +2131,14 @@ $router->post('/tenant/products/{productId}/travel/departures/{departureId}/tran
     catch (DomainException $e) { Response::error($e->getMessage(),409); }
 });
 
+$router->get('/tenant/products/{productId}/travel/departures/{departureId}/manifest', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+        Response::ok((new BookingVerticalService())->manifest($context,(int)$params['departureId']));
+    } catch (DomainException $e) { Response::error($e->getMessage(),404); }
+});
+
 $router->fallback(static function (): void {
     Response::error('مسیر API پیدا نشد.', 404);
 });
