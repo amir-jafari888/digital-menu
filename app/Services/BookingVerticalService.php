@@ -83,6 +83,8 @@ final class BookingVerticalService
         $tables=['clinic'=>'clinic_appointments','veterinary'=>'veterinary_appointments','hotel'=>'hotel_reservations','event-venue'=>'event_bookings','photography'=>'photography_projects'];
         if(!isset($tables[$industry]))throw new \DomainException('This workflow type does not support shared booking rescheduling.');
         $record=(new IndustryVerticalService())->detail($context,$recordId);
+        $allowedStatuses=['clinic'=>['scheduled','confirmed'],'veterinary'=>['scheduled','confirmed'],'hotel'=>['pending','confirmed'],'event-venue'=>['quoted','reserved'],'photography'=>['booked','shooting','editing']];
+        if(!in_array((string)$record['status'],$allowedStatuses[$industry]??[],true))throw new \DomainException('This workflow record cannot be rescheduled in its current state.');
         $start=$this->dateTime((string)($input['starts_at']??''));
         $end=$this->dateTime((string)($input['ends_at']??''));
         if($end<=$start)throw new \InvalidArgumentException('Booking end must be after its start.');
