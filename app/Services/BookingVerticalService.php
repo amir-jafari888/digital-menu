@@ -50,6 +50,7 @@ final class BookingVerticalService
             $provider=trim((string)$record['provider_name']);
             $matches=array_filter($resolved,static fn(array $r):bool=>$r['resource_type']==='staff'&&mb_strtolower(trim((string)$r['name']))===mb_strtolower($provider));
             if(count($matches)!==1)throw new \DomainException('Clinic and veterinary appointments require the explicitly matching provider Staff Resource.');
+            $this->requireStaffProfile($context,(int)array_values($matches)[0]['id']);
         }elseif($industry==='hotel'){
             if($start->format('Y-m-d H:i:s')!==(string)$record['starts_at']||$end->format('Y-m-d H:i:s')!==(string)$record['ends_at'])throw new \DomainException('Hotel booking interval must exactly match the stay interval.');
             $roomCode=strtoupper(trim((string)$record['room_code']));
@@ -77,6 +78,7 @@ final class BookingVerticalService
             $hasStudio=count(array_filter($resolved,static fn(array $r):bool=>$r['resource_type']==='studio'))>0;
             $hasPhotographer=count(array_filter($resolved,static fn(array $r):bool=>$r['resource_type']==='staff'))>0;
             if(!$hasStudio||!$hasPhotographer)throw new \DomainException('Photography booking requires both a studio Resource and a photographer Staff Resource.');
+            foreach($resolved as $resource){if($resource['resource_type']==='staff')$this->requireStaffProfile($context,(int)$resource['id']);}
         }else{
             return (new IndustryVerticalService())->linkBooking($context,$recordId,$input);
         }
@@ -300,6 +302,12 @@ final class BookingVerticalService
         if(($current['status']??'')==='out_of_service')return;
         Database::run("INSERT INTO hotel_room_housekeeping(tenant_id,product_id,branch_id,resource_id,status,note,updated_by) VALUES(?,?,?,?,'dirty','Automatically marked dirty after guest checkout',?) ON DUPLICATE KEY UPDATE status='dirty',note=VALUES(note),updated_by=VALUES(updated_by),updated_at=NOW()",[$context->tenantId,$context->productId,(int)$room['branch_id'],(int)$room['id'],$context->userId]);
         Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'hotel.housekeeping.checkout_dirty','hotel_reservation',$reservationId,json_encode(['resource_id'=>(int)$room['id']],JSON_THROW_ON_ERROR)]);
+    }
+
+    private function requireStaffProfile(TenantContext $context,int $resourceId): void
+    {
+        $profile=Database::one("SELECT id FROM staff_profiles WHERE resource_id=? AND tenant_id=? AND product_id=? AND branch_id IN (0,?) AND status='active'",[$resourceId,$context->tenantId,$context->productId,$context->branchId]);
+        if(!$profile)throw new \DomainException('Provider/photographer Staff Resource must be linked to an active shared Staff Workforce profile.');
     }
 
     private function hotelRoomResource(TenantContext $context,int $resourceId): array
