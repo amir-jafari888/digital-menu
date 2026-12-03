@@ -323,6 +323,25 @@ final class BookingVerticalService
         }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
     }
 
+    public function rescheduleDeparture(TenantContext $context,int $departureId,string $departureAt,string $arrivalAt): void
+    {
+        $this->authorizeIndustry($context,'travel-agency','industry.travel-agency.manage');
+        $start=$this->dateTime($departureAt);$end=$this->dateTime($arrivalAt);
+        if($start<new \DateTimeImmutable()||$end<=$start)throw new \InvalidArgumentException('Departure must be in the future and arrival must follow departure.');
+        $pdo=Database::pdo();$pdo->beginTransaction();
+        try{
+            $departure=Database::one('SELECT id,status,departure_at,arrival_at FROM travel_departures WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? FOR UPDATE',[$departureId,$context->tenantId,$context->productId,$context->branchId]);
+            if(!$departure||!in_array($departure['status'],['scheduled','closed'],true))throw new \DomainException('Only scheduled or closed departures can be rescheduled.');
+            $active=(int)Database::scalar("SELECT COUNT(*) FROM travel_bookings WHERE departure_id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status IN ('confirmed','paid')",[$departureId,$context->tenantId,$context->productId,$context->branchId]);
+            if($active>0)throw new \DomainException('Departure cannot move while confirmed/paid passenger bookings exist.');
+            $from=(string)$departure['departure_at'];$to=$start->format('Y-m-d H:i:s');
+            Database::run('UPDATE travel_departures SET departure_at=?,arrival_at=? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$to,$end->format('Y-m-d H:i:s'),$departureId,$context->tenantId,$context->productId,$context->branchId]);
+            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'travel.departure.rescheduled','travel_departure',$departureId,json_encode(['from'=>$from,'to'=>$to,'arrival_at'=>$end->format('Y-m-d H:i:s')],JSON_THROW_ON_ERROR)]);
+            (new WorkflowReportingService())->recordTransition($context,'travel_departure',$departureId,'rescheduled',$from,$to,'');
+            $pdo->commit();
+        }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+    }
+
     public function transitionDeparture(TenantContext $context,int $departureId,string $nextStatus,string $reason=''): void
     {
         $this->authorize($context,'industry.travel-agency.manage');
