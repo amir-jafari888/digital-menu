@@ -1,0 +1,213 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Services;
+
+use App\Core\Database;
+use App\Core\TenantContext;
+
+/**
+ * Product-specific adapters around the shared Resource/Booking engines.
+ * This class stores scheduling facts only; it never creates payment or medical data.
+ */
+final class BookingVerticalService
+{
+    public function linkWorkflowBooking(TenantContext $context,int $recordId,array $input): array
+    {
+        $industry=(string)Database::scalar(
+            'SELECT i.slug FROM saas_products p JOIN industries i ON i.id=p.industry_id WHERE p.id=?',
+            [$context->productId]
+        );
+        $record=(new IndustryVerticalService())->detail($context,$recordId);
+        $resources=$input['resources']??[];
+        if(!is_array($resources)||$resources===[])throw new \InvalidArgumentException('At least one real Resource allocation is required.');
+        $start=$this->dateTime((string)($input['starts_at']??''));
+        $end=$this->dateTime((string)($input['ends_at']??''));
+        if($end<=$start)throw new \InvalidArgumentException('Booking end must be after its start.');
+        $resolved=[];
+        foreach($resources as $allocation){
+            if(!is_array($allocation))throw new \InvalidArgumentException('Invalid Resource allocation.');
+            $resourceId=(int)($allocation['resource_id']??0);
+            $resource=Database::one(
+                'SELECT id,resource_type,code,name,capacity_units,status FROM resources WHERE id=? AND tenant_id=? AND product_id=? AND branch_id IN (0,?)',
+                [$resourceId,$context->tenantId,$context->productId,$context->branchId]
+            );
+            if(!$resource||$resource['status']!=='active')throw new \DomainException('Every allocation must reference an active Resource in the current scope.');
+            $resolved[]=$resource;
+        }
+        if($industry==='travel-agency')throw new \DomainException('Travel bookings must reference a persisted Trip and Departure; use the travel departure booking endpoint.');
+        if(in_array($industry,['clinic','veterinary'],true)){
+            $expectedStart=(string)$record['starts_at'];
+            $duration=(int)$record['duration_minutes'];
+            $expectedEnd=(new \DateTimeImmutable($expectedStart))->modify('+'.$duration.' minutes')->format('Y-m-d H:i:s');
+            if($start->format('Y-m-d H:i:s')!==$expectedStart||$end->format('Y-m-d H:i:s')!==$expectedEnd)throw new \DomainException('Appointment booking window must exactly match the provider appointment duration.');
+            $provider=trim((string)$record['provider_name']);
+            $matches=array_filter($resolved,static fn(array $r):bool=>$r['resource_type']==='staff'&&mb_strtolower(trim((string)$r['name']))===mb_strtolower($provider));
+            if(count($matches)!==1)throw new \DomainException('Clinic and veterinary appointments require the explicitly matching provider Staff Resource.');
+        }elseif($industry==='hotel'){
+            if($start->format('Y-m-d H:i:s')!==(string)$record['starts_at']||$end->format('Y-m-d H:i:s')!==(string)$record['ends_at'])throw new \DomainException('Hotel booking interval must exactly match the stay interval.');
+            $roomCode=strtoupper(trim((string)$record['room_code']));
+            $matches=array_values(array_filter($resolved,static fn(array $r):bool=>$r['resource_type']==='hotel-room'&&strtoupper((string)$r['code'])===$roomCode));
+            if(count($matches)!==1)throw new \DomainException('Hotel reservations require the matching hotel-room Resource, not a free-text room label.');
+            if((int)$record['guest_count']>(int)$matches[0]['capacity_units'])throw new \DomainException('Guest count exceeds the selected room Resource capacity.');
+            $housekeeping=Database::one('SELECT status FROM hotel_room_housekeeping WHERE resource_id=? AND tenant_id=? AND product_id=? AND branch_id IN (0,?)',[(int)$matches[0]['id'],$context->tenantId,$context->productId,$context->branchId]);
+            if(!$housekeeping||!in_array($housekeeping['status'],['clean','inspected'],true))throw new \DomainException('Room must have an explicit clean or inspected housekeeping state before reservation.');
+        }elseif($industry==='event-venue'){
+            if($start->format('Y-m-d H:i:s')!==(string)$record['event_at']||empty($record['ends_at'])||$end->format('Y-m-d H:i:s')!==(string)$record['ends_at'])throw new \DomainException('Event booking requires an explicit event end time and matching booking interval.');
+            $space=strtolower(trim((string)$record['space_name']));
+            $matches=array_filter($resolved,static fn(array $r):bool=>in_array($r['resource_type'],['event-space','venue'],true)&&(strtolower((string)$r['name'])===$space||strtolower((string)$r['code'])===$space));
+            if(count($matches)!==1)throw new \DomainException('Event booking requires the matching event-space Resource.');
+            $spaceResource=array_values($matches)[0];
+            if((int)$record['guest_count']>(int)$spaceResource['capacity_units'])throw new \DomainException('Guest count exceeds the event-space Resource capacity.');
+        }elseif($industry==='photography'){
+            $duration=(int)($record['session_duration_minutes']??60);
+            $expectedStart=(string)$record['session_at'];
+            $expectedEnd=(new \DateTimeImmutable($expectedStart))->modify('+'.$duration.' minutes')->format('Y-m-d H:i:s');
+            if($start->format('Y-m-d H:i:s')!==$expectedStart||$end->format('Y-m-d H:i:s')!==$expectedEnd)throw new \DomainException('Photography booking interval must match the configured session duration.');
+            $hasStudio=count(array_filter($resolved,static fn(array $r):bool=>$r['resource_type']==='studio'))>0;
+            $hasPhotographer=count(array_filter($resolved,static fn(array $r):bool=>$r['resource_type']==='staff'))>0;
+            if(!$hasStudio||!$hasPhotographer)throw new \DomainException('Photography booking requires both a studio Resource and a photographer Staff Resource.');
+        }else{
+            throw new \DomainException('This industry does not use the shared workflow booking adapter.');
+        }
+        return (new IndustryVerticalService())->linkBooking($context,$recordId,$input);
+    }
+
+    public function createTrip(TenantContext $context,array $input): int
+    {
+        $this->authorize($context,'industry.travel-agency.manage');
+        $code=strtoupper(trim((string)($input['code']??'')));
+        $title=trim((string)($input['title']??''));
+        $description=mb_substr(trim((string)($input['description']??'')),0,1000);
+        if(!preg_match('/^[A-Z0-9][A-Z0-9._-]{1,59}$/',$code)||$title===''||mb_strlen($title)>160)throw new \InvalidArgumentException('Trip code and title are required.');
+        return Database::insert('INSERT INTO travel_trips(tenant_id,product_id,branch_id,code,title,description,status,created_by) VALUES(?,?,?,?,?,?,\'active\',?)',[$context->tenantId,$context->productId,$context->branchId,$code,$title,$description,$context->userId]);
+    }
+
+    public function trips(TenantContext $context): array
+    {
+        $this->authorize($context,'industry.travel-agency.view');
+        return Database::all('SELECT id,code,title,description,status,created_at FROM travel_trips WHERE tenant_id=? AND product_id=? AND branch_id=? ORDER BY id DESC LIMIT 100',[$context->tenantId,$context->productId,$context->branchId]);
+    }
+
+    public function createDeparture(TenantContext $context,int $tripId,array $input): int
+    {
+        $this->authorize($context,'industry.travel-agency.manage');
+        $code=strtoupper(trim((string)($input['code']??'')));
+        $resourceId=(int)($input['resource_id']??0);
+        $start=$this->dateTime((string)($input['departure_at']??''));
+        $end=$this->dateTime((string)($input['arrival_at']??''));
+        $capacity=(int)($input['capacity']??0);
+        if(!preg_match('/^[A-Z0-9][A-Z0-9._-]{1,59}$/',$code)||$resourceId<1||$capacity<1||$capacity>10000||$end<=$start)throw new \InvalidArgumentException('Departure code, valid interval, capacity and a real Resource are required.');
+        $pdo=Database::pdo();$pdo->beginTransaction();
+        try{
+            $trip=Database::one("SELECT id,title FROM travel_trips WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status='active' FOR UPDATE",[$tripId,$context->tenantId,$context->productId,$context->branchId]);
+            $resource=Database::one("SELECT id,capacity_units,status,resource_type FROM resources WHERE id=? AND tenant_id=? AND product_id=? AND branch_id IN (0,?) FOR UPDATE",[$resourceId,$context->tenantId,$context->productId,$context->branchId]);
+            if(!$trip||!$resource||$resource['status']!=='active'||$resource['resource_type']!=='travel-departure'||(int)$resource['capacity_units']!==$capacity)throw new \DomainException('Departure must use an active travel-departure Resource with exactly the configured capacity.');
+            $id=Database::insert('INSERT INTO travel_departures(tenant_id,product_id,branch_id,trip_id,resource_id,code,departure_at,arrival_at,capacity,created_by) VALUES(?,?,?,?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,$tripId,$resourceId,$code,$start->format('Y-m-d H:i:s'),$end->format('Y-m-d H:i:s'),$capacity,$context->userId]);
+            $pdo->commit();return $id;
+        }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+    }
+
+    public function departures(TenantContext $context,int $tripId): array
+    {
+        $this->authorize($context,'industry.travel-agency.view');
+        if(!Database::scalar('SELECT id FROM travel_trips WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$tripId,$context->tenantId,$context->productId,$context->branchId]))throw new \DomainException('Trip not found in current scope.');
+        return Database::all('SELECT d.id,d.code,d.departure_at,d.arrival_at,d.capacity,d.status,r.code AS resource_code,r.name AS resource_name,(SELECT COALESCE(SUM(b.capacity_units),0) FROM booking_resources b JOIN bookings k ON k.id=b.booking_id WHERE b.resource_id=d.resource_id AND b.tenant_id=d.tenant_id AND b.product_id=d.product_id AND k.status IN (\'pending\',\'confirmed\')) AS allocated_capacity FROM travel_departures d JOIN resources r ON r.id=d.resource_id WHERE d.trip_id=? AND d.tenant_id=? AND d.product_id=? AND d.branch_id=? ORDER BY d.departure_at,d.id',[$tripId,$context->tenantId,$context->productId,$context->branchId]);
+    }
+
+    public function bookDeparture(TenantContext $context,int $departureId,array $input): array
+    {
+        $this->authorize($context,'industry.travel-agency.manage');
+        $lead=trim((string)($input['lead_name']??''));
+        $phone=trim((string)($input['contact_phone']??''));
+        $passengers=(int)($input['passenger_count']??1);
+        $key=trim((string)($input['idempotency_key']??''));
+        $code=strtoupper(trim((string)($input['code']??'')));
+        $customerId=(int)($input['customer_id']??0);
+        if($lead===''||mb_strlen($lead)>160||mb_strlen($phone)>20||$passengers<1||$passengers>10000||!preg_match('/^[A-Z0-9][A-Z0-9._-]{1,59}$/',$code)||!preg_match('/^[A-Za-z0-9._:-]{8,100}$/',$key))throw new \InvalidArgumentException('Passenger identity, booking code, passenger count and idempotency key are required.');
+        $hash=hash('sha256',json_encode([$departureId,$lead,$phone,$passengers,$customerId],JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE));
+        $pdo=Database::pdo();$pdo->beginTransaction();
+        try{
+            $departure=Database::one("SELECT d.*,t.title AS trip_title,r.id AS scoped_resource_id FROM travel_departures d JOIN travel_trips t ON t.id=d.trip_id AND t.tenant_id=d.tenant_id AND t.product_id=d.product_id AND t.branch_id=d.branch_id JOIN resources r ON r.id=d.resource_id AND r.tenant_id=d.tenant_id AND r.product_id=d.product_id WHERE d.id=? AND d.tenant_id=? AND d.product_id=? AND d.branch_id=? AND d.status='scheduled' AND t.status='active' FOR UPDATE",[$departureId,$context->tenantId,$context->productId,$context->branchId]);
+            if(!$departure)throw new \DomainException('Departure is not bookable in the current scope.');
+            $existing=Database::one('SELECT id,request_hash,booking_id FROM travel_bookings WHERE tenant_id=? AND product_id=? AND branch_id=? AND idempotency_key=? FOR UPDATE',[$context->tenantId,$context->productId,$context->branchId,$key]);
+            if($existing){
+                if(!hash_equals((string)$existing['request_hash'],$hash))throw new \DomainException('Travel booking idempotency key was reused with a different payload.');
+                $pdo->commit();return ['booking_id'=>(int)$existing['id'],'shared_booking_id'=>(int)$existing['booking_id'],'idempotent_replay'=>true];
+            }
+            $sharedBookingId=(new ResourceBookingService())->createBooking($context,[
+                'code'=>$code,'title'=>mb_substr((string)$departure['trip_title'].' - '.$lead,0,180),
+                'starts_at'=>(string)$departure['departure_at'],'ends_at'=>(string)$departure['arrival_at'],
+                'idempotency_key'=>'travel-departure:'.$context->productId.':'.$key,
+                'customer_id'=>$customerId>0?$customerId:null,
+                'resources'=>[['resource_id'=>(int)$departure['resource_id'],'capacity_units'=>$passengers]],
+            ]);
+            $id=Database::insert('INSERT INTO travel_bookings(tenant_id,product_id,branch_id,departure_id,booking_id,idempotency_key,request_hash,code,trip_name,lead_name,contact_phone,departure_at,capacity,passenger_count,total_price,status,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,\'confirmed\',?)',[$context->tenantId,$context->productId,$context->branchId,$departureId,$sharedBookingId,$key,$hash,$code,$departure['trip_title'],$lead,$phone,$departure['departure_at'],$departure['capacity'],$passengers,$context->userId]);
+            $pdo->commit();return ['booking_id'=>$id,'shared_booking_id'=>$sharedBookingId,'idempotent_replay'=>false];
+        }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+    }
+
+    public function cancelDepartureBooking(TenantContext $context,int $bookingId,string $reason=''): void
+    {
+        $this->authorize($context,'industry.travel-agency.manage');
+        $pdo=Database::pdo();$pdo->beginTransaction();
+        try{
+            $booking=Database::one("SELECT id,status,booking_id FROM travel_bookings WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? FOR UPDATE",[$bookingId,$context->tenantId,$context->productId,$context->branchId]);
+            if(!$booking)throw new \DomainException('Travel booking not found in current scope.');
+            if($booking['status']==='canceled'){$pdo->commit();return;}
+            if($booking['status']!=='confirmed')throw new \DomainException('Only confirmed travel bookings can be canceled without a financial policy decision.');
+            (new ResourceBookingService())->transitionBooking($context,(int)$booking['booking_id'],'canceled',$reason);
+            Database::run("UPDATE travel_bookings SET status='canceled' WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?",[$bookingId,$context->tenantId,$context->productId,$context->branchId]);
+            $pdo->commit();
+        }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+    }
+
+    public function housekeeping(TenantContext $context,int $resourceId): array
+    {
+        $this->authorize($context,'industry.hotel.view');
+        $resource=$this->hotelRoomResource($context,$resourceId);
+        return Database::one('SELECT id,resource_id,status,note,updated_by,updated_at FROM hotel_room_housekeeping WHERE resource_id=? AND tenant_id=? AND product_id=? AND branch_id IN (0,?)',[$resourceId,$context->tenantId,$context->productId,$context->branchId])??['resource_id'=>$resourceId,'status'=>'not_set','note'=>''];
+    }
+
+    public function setHousekeeping(TenantContext $context,int $resourceId,string $next,string $note=''): void
+    {
+        $this->authorize($context,'industry.hotel.manage');
+        $this->hotelRoomResource($context,$resourceId);
+        $allowed=['not_set'=>['clean','dirty','out_of_service'],'clean'=>['dirty','out_of_service'],'dirty'=>['cleaning','out_of_service'],'cleaning'=>['inspected','dirty','out_of_service'],'inspected'=>['clean','dirty','out_of_service'],'out_of_service'=>['dirty','cleaning']];
+        $pdo=Database::pdo();$pdo->beginTransaction();
+        try{
+            $current=Database::one('SELECT status FROM hotel_room_housekeeping WHERE resource_id=? AND tenant_id=? AND product_id=? AND branch_id=? FOR UPDATE',[$resourceId,$context->tenantId,$context->productId,$context->branchId]);
+            $from=(string)($current['status']??'not_set');
+            if($from===$next){$pdo->commit();return;}
+            if(!in_array($next,$allowed[$from]??[],true))throw new \DomainException('Invalid housekeeping state transition.');
+            if($next==='dirty'||$next==='out_of_service'){
+                $occupied=(int)Database::scalar("SELECT COUNT(*) FROM hotel_reservations WHERE tenant_id=? AND product_id=? AND branch_id=? AND room_code=(SELECT code FROM resources WHERE id=?) AND status='checked_in'",[$context->tenantId,$context->productId,$context->branchId,$resourceId]);
+                if($occupied>0)throw new \DomainException('An occupied room cannot be marked dirty or out of service.');
+            }
+            Database::run('INSERT INTO hotel_room_housekeeping(tenant_id,product_id,branch_id,resource_id,status,note,updated_by) VALUES(?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE status=VALUES(status),note=VALUES(note),updated_by=VALUES(updated_by),updated_at=NOW()',[$context->tenantId,$context->productId,$context->branchId,$resourceId,$next,mb_substr(trim($note),0,255),$context->userId]);
+            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'hotel.housekeeping.transition','hotel_room_resource',$resourceId,json_encode(['from'=>$from,'to'=>$next],JSON_THROW_ON_ERROR)]);
+            $pdo->commit();
+        }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+    }
+
+    private function hotelRoomResource(TenantContext $context,int $resourceId): array
+    {
+        $resource=Database::one("SELECT id,code,name FROM resources WHERE id=? AND tenant_id=? AND product_id=? AND branch_id IN (0,?) AND resource_type='hotel-room' AND status='active'",[$resourceId,$context->tenantId,$context->productId,$context->branchId]);
+        if(!$resource)throw new \DomainException('Active hotel-room Resource not found in current scope.');
+        return $resource;
+    }
+
+    private function authorize(TenantContext $context,string $permission): void
+    {
+        $module=str_starts_with($permission,'industry.travel-agency.')?'travel-agency-operations':(str_starts_with($permission,'industry.hotel.')?'hotel-operations':'resource-booking-engine');
+        (new ModuleAccessService())->requirePermission($context,$module,$permission);
+    }
+
+    private function dateTime(string $value): \DateTimeImmutable
+    {
+        $date=\DateTimeImmutable::createFromFormat('!Y-m-d H:i:s',$value);
+        $errors=\DateTimeImmutable::getLastErrors();
+        if(!$date||($errors!==false&&($errors['warning_count']>0||$errors['error_count']>0))||$date->format('Y-m-d H:i:s')!==$value)throw new \InvalidArgumentException('Date/time must use YYYY-MM-DD HH:MM:SS business-local format.');
+        return $date;
+    }
+}
