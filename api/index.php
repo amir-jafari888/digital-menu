@@ -2120,6 +2120,17 @@ $router->post('/tenant/products/{productId}/salon/staff/{staffId}/shifts', stati
     catch (DomainException $e) { Response::error($e->getMessage(),409); }
 });
 
+$router->post('/tenant/products/{productId}/travel/departures/{departureId}/transition', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+        (new BookingVerticalService())->transitionDeparture($context,(int)$params['departureId'],Request::string('status'),Request::string('reason'));
+        Response::ok(['updated'=>true]);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),409); }
+});
+
 $router->fallback(static function (): void {
     Response::error('مسیر API پیدا نشد.', 404);
 });
