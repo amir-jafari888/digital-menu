@@ -940,7 +940,11 @@ $stored=Database::one('SELECT saas_product_id,menu_id FROM orders WHERE id=?',[(
 phase4Assert((int)$stored['saas_product_id']===$productIds['restaurant']&&(int)$stored['menu_id']===$menuId,'New order must inherit SaaS product ownership from its menu.');
 $editItem=Database::insert('INSERT INTO products(tenant_id,category_id,name,price,is_available) VALUES(?,?,?,?,1)',[$tenantIds['restaurant'],$catId,'Menu-owned tea',400]);
 $edited=OrderService::updateItems((int)$placed['order']['id'],$tenantIds['restaurant'],$productIds['restaurant'],0,[['id'=>$itemId,'qty'=>2],['id'=>$editItem,'qty'=>1]],$ownerId);
-phase4Assert(($edited['ok']??false)===true&&(int)$edited['order']['total']===900,'Pending product-owned orders must support atomic item correction using database prices.');
+phase4Assert(($edited['ok']??false)===true&&($edited['idempotent_replay']??true)===false&&(int)$edited['order']['total']===900,'Pending product-owned orders must support atomic item correction using database prices.');
+$editedReplay=OrderService::updateItems((int)$placed['order']['id'],$tenantIds['restaurant'],$productIds['restaurant'],0,[['id'=>$itemId,'qty'=>2],['id'=>$editItem,'qty'=>1]],$ownerId);
+phase4Assert(($editedReplay['ok']??false)===true&&($editedReplay['idempotent_replay']??false)===true&&(int)$editedReplay['order']['total']===900,'Replaying the same order correction must not rewrite price snapshots or duplicate audit events.');
+$correctionAudit=json_decode((string)Database::scalar("SELECT payload_json FROM audit_events WHERE tenant_id=? AND event_key='order.items.corrected' AND subject_id=? ORDER BY id DESC LIMIT 1",[$tenantIds['restaurant'],(int)$placed['order']['id']]),true);
+phase4Assert(is_array($correctionAudit)&&count($correctionAudit['before']??[])===1&&count($correctionAudit['after']??[])===2,'Order correction audit must preserve before/after item snapshots.');
 $editedLines=Database::all('SELECT product_id,quantity FROM order_items WHERE order_id=? ORDER BY product_id',[(int)$placed['order']['id']]);
 phase4Assert(count($editedLines)===2,'Order correction must replace the item set atomically.');
 $otherMenu=$menuService->create($contexts['restaurant'],'Restaurant second menu');
