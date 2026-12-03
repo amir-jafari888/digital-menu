@@ -86,6 +86,20 @@ $ownerId=(int)Database::scalar("SELECT id FROM users WHERE email='owner@monochi.
 phase4Assert($ownerId>0,'Canonical owner fixture is missing.');
 
 $registry=new RegistryService();
+// New tenant creation must resolve an industry and create product-owned menus.
+$probeSlug='phase43-probe-'.bin2hex(random_bytes(5));
+$probeTenantId=(new Tenant())->create([
+    'name'=>'Phase 4.3 registration probe','slug'=>$probeSlug,'category'=>'restaurant','status'=>'active'
+]);
+$probeIndustryId=(int)Database::scalar('SELECT industry_id FROM tenants WHERE id=?',[$probeTenantId]);
+phase4Assert($probeIndustryId===(int)Database::scalar("SELECT id FROM industries WHERE slug='restaurant'"),'New tenants must receive an explicit industry registry reference.');
+$probeProductId=(int)Database::scalar("SELECT id FROM saas_products WHERE industry_id=? AND status<>'disabled' ORDER BY sort_order,id LIMIT 1",[$probeIndustryId]);
+phase4Assert($probeProductId>0,'A registered industry must expose a non-disabled SaaS Product.');
+$probeMenuId=(new Menu())->createForTenantProduct($probeTenantId,$probeProductId,'Registration ownership probe');
+phase4Assert((int)Database::scalar('SELECT saas_product_id FROM menus WHERE id=? AND tenant_id=?',[$probeMenuId,$probeTenantId])===$probeProductId,'New tenant menus must be owned by their SaaS Product.');
+Database::run('DELETE FROM menus WHERE id=? AND tenant_id=?',[$probeMenuId,$probeTenantId]);
+(new Tenant())->delete($probeTenantId);
+
 $industryIds=[];
 foreach(['restaurant','cafe','salon','education'] as $slug){
     $id=(int)Database::scalar('SELECT id FROM industries WHERE slug=?',[$slug]);
