@@ -53,6 +53,47 @@ final class QuotaService
     }
 
     /**
+     * Public menu ordering has no signed-in Membership context. Enforce the same
+     * product subscription and order quota while the order transaction is open.
+     * The generic legacy "other" product remains outside industry quota billing.
+     */
+    public function assertPublicOrderCanBePlaced(int $tenantId,int $productId): void
+    {
+        if (!Database::pdo()->inTransaction()) {
+            throw new \\LogicException('Public order quota enforcement must share the order transaction.');
+        }
+        $industry=(string)Database::scalar('SELECT i.slug FROM saas_products p JOIN industries i ON i.id=p.industry_id WHERE p.id=?',[$productId]);
+        if($industry==='other') {
+            return;
+        }
+        $subscription=Database::one(
+            "SELECT id FROM subscriptions
+             WHERE tenant_id=? AND product_id=? AND status IN ('trial','active')
+               AND starts_at<=CURRENT_DATE AND ends_at>=CURRENT_DATE
+             ORDER BY id DESC LIMIT 1 FOR UPDATE",
+            [$tenantId,$productId]
+        );
+        if(!$subscription) {
+            throw new \\DomainException('An active subscription is required to accept product orders.');
+        }
+        $entitlement=Database::one(
+            "SELECT value_json FROM subscription_entitlements WHERE subscription_id=? AND feature_key='core.limits.industry_records'",
+            [(int)$subscription['id']]
+        );
+        if(!$entitlement) {
+            return;
+        }
+        $limit=json_decode((string)$entitlement['value_json'],true,512,JSON_THROW_ON_ERROR);
+        if(!is_int($limit)||$limit<0) {
+            throw new \\DomainException('The product order quota entitlement is invalid.');
+        }
+        $usage=(int)Database::scalar('SELECT COUNT(*) FROM orders WHERE tenant_id=? AND saas_product_id=?',[$tenantId,$productId]);
+        if($usage>=$limit) {
+            throw new \\DomainException('Subscription quota reached for industry_records.');
+        }
+    }
+
+    /**
      * Must be called inside the same transaction as the subsequent insert.
      */
     public function assertCanCreate(TenantContext $context, string $metric): void
