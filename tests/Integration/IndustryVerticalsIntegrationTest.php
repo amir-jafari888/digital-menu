@@ -271,7 +271,7 @@ verticalAssert(($service->operationalLinks($contexts['veterinary'],$recordIds['v
 $service->transition($contexts['bakery'],$recordIds['bakery'],'ready');
 $service->transition($contexts['bakery'],$recordIds['bakery'],'delivered');
 verticalAssert(($service->operationalLinks($contexts['bakery'],$recordIds['bakery'])['booking_status']??'')==='completed','Delivered bakery orders must complete their shared booking.');
-$materialEngine=new \\App\\Services\\IndustryMaterialConsumptionService();
+$materialEngine=new \App\Services\IndustryMaterialConsumptionService();
 $floristContext=$contexts['florist'];$floristRecordId=$recordIds['florist'];
 $floristStem=$inventoryBridge->createItem($floristContext,['sku'=>'FLORIST-STEM','name'=>'Cut flower stems','unit'=>'unit']);
 $floristWrap=$inventoryBridge->createItem($floristContext,['sku'=>'FLORIST-WRAP','name'=>'Wrapping paper','unit'=>'sheet']);
