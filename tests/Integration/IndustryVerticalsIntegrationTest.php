@@ -223,6 +223,11 @@ verticalExpect(DomainException::class,static function()use($domainEngine,$gymCon
 $domainEngine->transition($gymContext,'gym','gym-class-enrollment',(int)$enrollment['id'],'canceled');
 $secondEnrollment=$domainEngine->create($gymContext,'gym','gym-class-enrollment',['code'=>'GYM-ENROLL-02','membership_id'=>$secondMembership,'parent_record_id'=>$gymSession['id']]);
 verticalAssert((int)$secondEnrollment['id']>0,'Canceling an enrollment must release class capacity.');
+verticalExpect(DomainException::class,static function()use($domainEngine,$gymContext,$gymSession):void{$domainEngine->transition($gymContext,'gym','gym-class-session',(int)$gymSession['id'],'completed');},'A class session cannot complete while members remain enrolled without attendance disposition.');
+$domainEngine->transition($gymContext,'gym','gym-class-session',(int)$gymSession['id'],'canceled');
+$sessionAfterCancel=$domainEngine->detail($gymContext,'gym','gym-class-session',(int)$gymSession['id']);
+$sessionBookingStatus=(string)Database::scalar('SELECT status FROM bookings WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[(int)$sessionAfterCancel['payload']['booking_id'],$gymContext->tenantId,$gymContext->productId,$gymContext->branchId]);
+verticalAssert((int)$sessionAfterCancel['reserved_count']===0&&$sessionBookingStatus==='canceled'&&($domainEngine->detail($gymContext,'gym','gym-class-enrollment',(int)$secondEnrollment['id'])['status']??'')==='canceled','Canceling a class session must release capacity, close enrollments and cancel its shared booking.');
 
 $realEstateContext=$contexts['real-estate'];
 $propertyParty=$domainEngine->create($realEstateContext,'real-estate','property-party',['code'=>'PARTY-OWNER-01','name'=>'Property Owner','role'=>'owner','phone'=>'09120000001','parent_record_id'=>$recordIds['real-estate']]);
