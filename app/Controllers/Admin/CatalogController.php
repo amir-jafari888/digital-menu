@@ -112,7 +112,7 @@ final class CatalogController extends BaseAdminController
     {
         $tenantId = (int) self::tenantId();
         $productId = self::productId();
-        $product  = (new Product())->findForTenant((int) $params['id'], $tenantId);
+        $product  = (new Product())->findForTenantProduct((int) $params['id'], $tenantId, $productId);
 
         if ($product === null) {
             self::flashError('محصول پیدا نشد.');
@@ -151,7 +151,7 @@ final class CatalogController extends BaseAdminController
     {
         $tenantId = (int) self::tenantId();
         $productId = self::productId();
-        $product  = (new Product())->findForTenant((int) $params['id'], $tenantId);
+        $product  = (new Product())->findForTenantProduct((int) $params['id'], $tenantId, $productId);
 
         if ($product === null) {
             self::flashError('محصول پیدا نشد.');
@@ -170,7 +170,7 @@ final class CatalogController extends BaseAdminController
     {
         $tenantId = (int) self::tenantId();
         $productId = self::productId();
-        $product  = (new Product())->findForTenant((int) $params['id'], $tenantId);
+        $product  = (new Product())->findForTenantProduct((int) $params['id'], $tenantId, $productId);
 
         if ($product === null) {
             self::flashError('محصول پیدا نشد.');
