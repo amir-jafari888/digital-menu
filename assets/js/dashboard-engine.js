@@ -95,6 +95,19 @@
             kitchenApiBase = null;
         }
     }
+    var educationActionsBase = null;
+    var educationFormsBase = null;
+    try {
+        if (root.getAttribute('data-education-actions-api')) {
+            educationActionsBase = new URL(root.getAttribute('data-education-actions-api'), global.location.href).pathname;
+        }
+        if (root.getAttribute('data-education-forms-api')) {
+            educationFormsBase = new URL(root.getAttribute('data-education-forms-api'), global.location.href).pathname;
+        }
+    } catch (_) {
+        educationActionsBase = null;
+        educationFormsBase = null;
+    }
     var dialog = root.querySelector('[data-workflow-dialog]');
     var detailContent = root.querySelector('[data-workflow-detail-content]');
 
@@ -144,6 +157,177 @@
             select.replaceChildren(element('option', 'بارگذاری فهرست ناموفق بود'));
             select.disabled = true;
         });
+    });
+
+    function idempotencyKey() {
+        if (global.crypto && typeof global.crypto.randomUUID === 'function') return global.crypto.randomUUID();
+        return 'dashboard-' + Date.now() + '-' + Math.random().toString(16).slice(2);
+    }
+
+    function setFormError(form, error) {
+        var target = form.querySelector('[data-education-form-error]');
+        if (!target) return;
+        target.textContent = error && error.payload && error.payload.error
+            ? String(error.payload.error)
+            : (error && error.message ? String(error.message) : 'عملیات انجام نشد.');
+    }
+
+    function renderEducationForms(forms) {
+        var container = root.querySelector('[data-education-forms]');
+        if (!container || !Array.isArray(forms)) return;
+        container.replaceChildren();
+        forms.forEach(function (definition) {
+            var details = element('details', '');
+            details.className = 'dashboard-engine__workflow-create';
+            var summary = element('summary', definition.title || definition.id || 'فرم جدید');
+            details.appendChild(summary);
+            var form = element('form', '');
+            form.setAttribute('data-education-form', definition.id);
+            (Array.isArray(definition.fields) ? definition.fields : []).forEach(function (field) {
+                var label = element('label', field.label || field.name);
+                var input = element('input', '');
+                var inputType = ['text', 'tel', 'email', 'number', 'date'].indexOf(field.type) >= 0 ? field.type : 'text';
+                input.type = inputType;
+                input.name = field.name;
+                if (field.required) input.required = true;
+                if (field.max_length) input.maxLength = Number(field.max_length);
+                label.appendChild(input);
+                form.appendChild(label);
+            });
+            var error = element('p', '');
+            error.className = 'dashboard-engine__workflow-form-error';
+            error.setAttribute('data-education-form-error', '');
+            error.setAttribute('role', 'alert');
+            form.appendChild(error);
+            var submit = element('button', 'ثبت');
+            submit.type = 'submit';
+            form.appendChild(submit);
+            details.appendChild(form);
+            container.appendChild(details);
+        });
+    }
+
+    if (educationFormsBase) {
+        request(educationFormsBase, 'GET').then(function (payload) {
+            renderEducationForms(payload && payload.forms ? payload.forms : []);
+        }).catch(function () {});
+    }
+
+    if (educationActionsBase) {
+        request(educationActionsBase, 'GET').then(function (payload) {
+            var available = new Set((payload && Array.isArray(payload.actions) ? payload.actions : []).map(function (action) { return action.id; }));
+            root.querySelectorAll('[data-education-action]').forEach(function (button) {
+                if (!available.has(button.getAttribute('data-education-action'))) button.hidden = true;
+            });
+        }).catch(function () {
+            root.querySelectorAll('[data-education-action]').forEach(function (button) { button.hidden = true; });
+        });
+    }
+
+    function openStudentUpdate(button) {
+        var form = element('form', '');
+        form.setAttribute('data-education-action-form', 'student.update');
+        var fields = [
+            { name: 'student_id', type: 'hidden', value: button.getAttribute('data-student-id') || '' },
+            { name: 'full_name', type: 'text', label: 'نام کامل', required: true, value: button.getAttribute('data-student-name') || '' },
+            { name: 'student_code', type: 'text', label: 'کد هنرجو', value: button.getAttribute('data-student-code') || '' },
+            { name: 'phone', type: 'tel', label: 'شماره تماس', value: button.getAttribute('data-student-phone') || '' },
+            { name: 'email', type: 'email', label: 'ایمیل', value: button.getAttribute('data-student-email') || '' }
+        ];
+        fields.forEach(function (field) {
+            var input = element('input', '');
+            input.type = field.type;
+            input.name = field.name;
+            input.value = field.value;
+            if (field.required) input.required = true;
+            if (field.type === 'hidden') {
+                form.appendChild(input);
+                return;
+            }
+            var label = element('label', field.label);
+            label.appendChild(input);
+            form.appendChild(label);
+        });
+        var error = element('p', '');
+        error.className = 'dashboard-engine__workflow-form-error';
+        error.setAttribute('data-education-form-error', '');
+        error.setAttribute('role', 'alert');
+        form.appendChild(error);
+        var submit = element('button', 'ذخیره تغییرات');
+        submit.type = 'submit';
+        form.appendChild(submit);
+        detailContent.replaceChildren(element('h4', 'ویرایش هنرجو'), form);
+        if (dialog && !dialog.open) dialog.showModal();
+    }
+
+    function archiveStudent(button) {
+        if (!global.confirm('هنرجو بایگانی شود؟ سوابق آموزشی او حفظ می‌شود.')) return;
+        var studentId = Number(button.getAttribute('data-student-id') || 0);
+        if (!studentId || !educationActionsBase) return;
+        var input = { student_id: studentId };
+        button.disabled = true;
+        request(educationActionsBase + '/student.archive/confirm', 'POST', { input: input })
+            .then(function (confirmation) {
+                return request(educationActionsBase + '/student.archive/execute', 'POST', {
+                    input: input,
+                    confirmation_token: confirmation.confirmation_token,
+                    idempotency_key: idempotencyKey()
+                });
+            }).then(function () {
+                global.location.reload();
+            }).catch(function (error) {
+                button.disabled = false;
+                showError(error);
+            });
+    }
+
+    root.addEventListener('submit', function (event) {
+        var educationForm = event.target.closest('[data-education-form]');
+        if (educationForm && educationFormsBase) {
+            event.preventDefault();
+            var formId = educationForm.getAttribute('data-education-form');
+            var payload = {};
+            new FormData(educationForm).forEach(function (value, key) { if (value !== '') payload[key] = value; });
+            var submit = educationForm.querySelector('button[type="submit"]');
+            if (submit) submit.disabled = true;
+            request(educationFormsBase + '/' + encodeURIComponent(formId) + '/records', 'POST', payload)
+                .then(function () { global.location.reload(); })
+                .catch(function (error) {
+                    setFormError(educationForm, error);
+                    if (submit) submit.disabled = false;
+                });
+            return;
+        }
+
+        var actionForm = event.target.closest('[data-education-action-form]');
+        if (actionForm && educationActionsBase) {
+            event.preventDefault();
+            var actionId = actionForm.getAttribute('data-education-action-form');
+            var input = {};
+            new FormData(actionForm).forEach(function (value, key) {
+                if (value === '') return;
+                input[key] = key === 'student_id' ? Number(value) : value;
+            });
+            var submitButton = actionForm.querySelector('button[type="submit"]');
+            if (submitButton) submitButton.disabled = true;
+            request(educationActionsBase + '/' + encodeURIComponent(actionId) + '/execute', 'POST', {
+                input: input,
+                idempotency_key: idempotencyKey()
+            }).then(function () {
+                global.location.reload();
+            }).catch(function (error) {
+                setFormError(actionForm, error);
+                if (submitButton) submitButton.disabled = false;
+            });
+        }
+    });
+
+    root.addEventListener('click', function (event) {
+        var educationButton = event.target.closest('[data-education-action]');
+        if (!educationButton || !educationActionsBase) return;
+        var actionId = educationButton.getAttribute('data-education-action');
+        if (actionId === 'student.update') openStudentUpdate(educationButton);
+        if (actionId === 'student.archive') archiveStudent(educationButton);
     });
 
     function showError(error) {
