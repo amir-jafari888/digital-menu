@@ -27,7 +27,7 @@ $manifestExists = $selected !== null
 
 if ($selected !== null && $manifestExists) {
     try {
-        $manifest = (new \\App\\Dashboard\\DashboardConfigLoader())->load($selected['product']);
+        $manifest = (new \App\Dashboard\DashboardConfigLoader())->load($selected['product']);
         $pages = $manifest['pages'] ?? [];
         $requestedPage = trim((string) ($_GET['page'] ?? ''));
         $selectedPage = null;
@@ -43,15 +43,15 @@ if ($selected !== null && $manifestExists) {
             $selectedPage = $pages[0];
         }
 
-        \\App\\Core\\View::render('saas/dashboard-preview', [
+        \App\Core\View::render('saas/dashboard-preview', [
             'industry' => $selected,
             'slug' => $slug,
             'manifest' => $manifest,
             'page' => $selectedPage ?? [],
         ]);
         exit;
-    } catch (\\App\\Dashboard\\DashboardConfigException $exception) {
-        \\App\\Core\\Logger::warning('SaaS preview manifest rejected', [
+    } catch (\App\Dashboard\DashboardConfigException $exception) {
+        \App\Core\Logger::warning('SaaS preview manifest rejected', [
             'industry' => $slug,
             'product' => $selected['product'],
             'reason' => $exception->getMessage(),
