@@ -185,6 +185,7 @@ foreach($productIds as $industry=>$productId){
     if($industry==='restaurant')$entitlements['inventory.enabled']=true;
     if($industry==='salon')$entitlements['secure_documents.enabled']=true;
     foreach(Database::all('SELECT DISTINCT ic.entitlement_key FROM product_modules pm JOIN module_capabilities mc ON mc.module_id=pm.module_id JOIN industry_capabilities ic ON ic.id=mc.capability_id WHERE pm.product_id=? AND pm.is_enabled=1 AND ic.entitlement_key IS NOT NULL',[$productId]) as $capability){$entitlements[(string)$capability['entitlement_key']]=true;}
+    foreach(Database::all('SELECT DISTINCT me.feature_key FROM product_modules pm JOIN module_entitlements me ON me.module_id=pm.module_id WHERE pm.product_id=? AND pm.is_enabled=1 AND me.is_required=1',[$productId]) as $required){$entitlements[(string)$required['feature_key']]=true;}
     $planService->setEntitlements($planId,$entitlements);
     $planService->setStatus($planId,'published');
     $subscriptionService->start($tenantId,$planId,'monthly',$ownerId);
