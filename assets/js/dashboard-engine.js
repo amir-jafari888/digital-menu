@@ -253,13 +253,25 @@
             form.setAttribute('data-dashboard-form', definition.id);
             (Array.isArray(definition.fields) ? definition.fields : []).forEach(function (field) {
                 var label = element('label', field.label || field.name);
-                var input = element('input', '');
-                var inputType = ['text', 'tel', 'email', 'number', 'date'].indexOf(field.type) >= 0 ? field.type : 'text';
-                input.type = inputType;
+                var input;
+                if (field.type === 'select') {
+                    input = element('select', '');
+                    (Array.isArray(field.options) ? field.options : []).forEach(function (optionData) {
+                        var option = element('option', optionData.label || optionData.value);
+                        option.value = String(optionData.value);
+                        input.appendChild(option);
+                    });
+                } else if (field.type === 'textarea') {
+                    input = element('textarea', '');
+                } else {
+                    input = element('input', '');
+                    input.type = ['text', 'tel', 'email', 'number', 'date'].indexOf(field.type) >= 0 ? field.type : 'text';
+                }
                 input.name = field.name;
                 if (field.required) input.required = true;
                 if (field.max_length) input.maxLength = Number(field.max_length);
                 if (field.min != null) input.min = String(field.min);
+                if (field.max != null) input.max = String(field.max);
                 label.appendChild(input);
                 form.appendChild(label);
             });

@@ -20,9 +20,6 @@ $workflowResource = match ((string) ($manifest['product'] ?? '')) {
          data-content-width="<?= e((string) $layout['content_width']) ?>"
          <?php if (!empty($dashboardProductId)): ?>
          data-workflow-api="<?= e(url('api/index.php/tenant/products/' . (int) $dashboardProductId . '/' . $workflowResource)) ?>"
-         data-shared-workflow-forms-api="<?= e(url('api/index.php/tenant/products/' . (int) $dashboardProductId . '/forms')) ?>"
-         data-shared-workflow-actions-api="<?= e(url('api/index.php/tenant/products/' . (int) $dashboardProductId . '/actions')) ?>"
-         data-shared-workflow-action-engine="<?= !in_array((string) ($manifest['product'] ?? ''), ['restaurant-management', 'cafe-management', 'salon-management', 'education-management'], true) ? '1' : '0' ?>"
          data-workflow-branch="<?= (int) ($dashboard['branch_id'] ?? 0) ?>"
          <?php if (in_array((string) ($manifest['product'] ?? ''), ['restaurant-management', 'cafe-management'], true)): ?>
          data-kitchen-api="<?= e(url('api/index.php/tenant/products/' . (int) $dashboardProductId . '/kitchen')) ?>"
