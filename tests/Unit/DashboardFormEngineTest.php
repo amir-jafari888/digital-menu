@@ -112,6 +112,13 @@ try { $validator->validate($definition, ['full_name' => 'x', 'is_admin' => true]
 catch (InvalidArgumentException) { $unknown = true; }
 $assert($unknown, 'Unknown fields must be rejected.');
 $throws(static fn () => DashboardFormDefinition::fromArray([
+    'id' => 'required-empty-group', 'product' => 'education-management', 'title' => 'Required group',
+    'permission' => 'education.students.manage',
+    'fields' => [['name' => 'items', 'type' => 'group', 'label' => 'Items', 'required' => true, 'repeat' => true, 'min_items' => 0, 'fields' => [
+        ['name' => 'value', 'type' => 'text', 'label' => 'Value'],
+    ]]],
+]), 'A required repeating group must have a minimum of one item.');
+$throws(static fn () => DashboardFormDefinition::fromArray([
     'id' => 'unsafe', 'product' => 'education-management', 'title' => 'Unsafe',
     'permission' => 'education.students.manage',
     'fields' => [['name' => 'x', 'type' => 'file', 'label' => 'File']],
