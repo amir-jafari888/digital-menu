@@ -44,42 +44,69 @@ final class EducationService
     public function updateStudent(TenantContext $context, int $studentId, array $input): void
     {
         $this->authorize($context, 'education.students.manage');
-        if ($studentId < 1) throw new \InvalidArgumentException('Invalid student identifier.');
+        if ($studentId < 1) throw new \\InvalidArgumentException('Invalid student identifier.');
         $name = trim((string) ($input['full_name'] ?? ''));
         $code = trim((string) ($input['student_code'] ?? ''));
         $phone = trim((string) ($input['phone'] ?? ''));
         $email = trim((string) ($input['email'] ?? ''));
         if ($name === '' || mb_strlen($name) > 160 || mb_strlen($code) > 60 || mb_strlen($phone) > 20 || mb_strlen($email) > 190) {
-            throw new \InvalidArgumentException('Invalid student details.');
+            throw new \\InvalidArgumentException('Invalid student details.');
         }
         if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            throw new \InvalidArgumentException('Invalid student email.');
+            throw new \\InvalidArgumentException('Invalid student email.');
         }
-        $existing = Database::one(
-            "SELECT id FROM education_students WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status<>'archived' LIMIT 1",
-            [$studentId, $context->tenantId, $context->productId, $context->branchId]
-        );
-        if (!$existing) throw new \DomainException('Student not found in the selected branch.');
-        Database::run(
-            "UPDATE education_students SET student_code=?,full_name=?,phone=?,email=? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status<>'archived'",
-            [$code !== '' ? $code : null, $name, $phone, $email !== '' ? $email : null, $studentId, $context->tenantId, $context->productId, $context->branchId]
-        );
+
+        $pdo = Database::pdo();
+        $pdo->beginTransaction();
+        try {
+            $existing = Database::one(
+                "SELECT id FROM education_students WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status<>'archived' LIMIT 1 FOR UPDATE",
+                [$studentId, $context->tenantId, $context->productId, $context->branchId]
+            );
+            if (!$existing) throw new \\DomainException('Student not found in the selected branch.');
+            Database::run(
+                "UPDATE education_students SET student_code=?,full_name=?,phone=?,email=? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status<>'archived'",
+                [$code !== '' ? $code : null, $name, $phone, $email !== '' ? $email : null, $studentId, $context->tenantId, $context->productId, $context->branchId]
+            );
+            Database::run(
+                'INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',
+                [$context->tenantId, $context->userId, 'education.student.updated', 'education_student', $studentId,
+                    json_encode(['branch_id'=>$context->branchId,'changed_fields'=>['student_code','full_name','phone','email']], JSON_THROW_ON_ERROR)]
+            );
+            $pdo->commit();
+        } catch (\\Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $e;
+        }
     }
 
     /** Soft-delete only: enrolled students and historical references remain intact. */
     public function archiveStudent(TenantContext $context, int $studentId): void
     {
         $this->authorize($context, 'education.students.manage');
-        if ($studentId < 1) throw new \InvalidArgumentException('Invalid student identifier.');
-        $existing = Database::one(
-            "SELECT id FROM education_students WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status<>'archived' LIMIT 1",
-            [$studentId, $context->tenantId, $context->productId, $context->branchId]
-        );
-        if (!$existing) throw new \DomainException('Student not found in the selected branch.');
-        Database::run(
-            "UPDATE education_students SET status='archived' WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status<>'archived'",
-            [$studentId, $context->tenantId, $context->productId, $context->branchId]
-        );
+        if ($studentId < 1) throw new \\InvalidArgumentException('Invalid student identifier.');
+        $pdo = Database::pdo();
+        $pdo->beginTransaction();
+        try {
+            $existing = Database::one(
+                "SELECT id FROM education_students WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status<>'archived' LIMIT 1 FOR UPDATE",
+                [$studentId, $context->tenantId, $context->productId, $context->branchId]
+            );
+            if (!$existing) throw new \\DomainException('Student not found in the selected branch.');
+            Database::run(
+                "UPDATE education_students SET status='archived' WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status<>'archived'",
+                [$studentId, $context->tenantId, $context->productId, $context->branchId]
+            );
+            Database::run(
+                'INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',
+                [$context->tenantId, $context->userId, 'education.student.archived', 'education_student', $studentId,
+                    json_encode(['branch_id'=>$context->branchId,'preserves_enrollments'=>true], JSON_THROW_ON_ERROR)]
+            );
+            $pdo->commit();
+        } catch (\\Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $e;
+        }
     }
 
     public function courses(TenantContext $context): array
