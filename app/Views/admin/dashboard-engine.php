@@ -24,6 +24,10 @@ $workflowResource = match ((string) ($manifest['product'] ?? '')) {
          data-kitchen-api="<?= e(url('api/index.php/tenant/products/' . (int) $dashboardProductId . '/kitchen')) ?>"
          <?php endif; ?>
          <?php endif; ?>
+         <?php if (($manifest['product'] ?? '') === 'education-management' && !empty($dashboardProductId)): ?>
+         data-education-actions-api="<?= e(url('api/index.php/tenant/products/' . (int) $dashboardProductId . '/actions')) ?>"
+         data-education-forms-api="<?= e(url('api/index.php/tenant/products/' . (int) $dashboardProductId . '/forms')) ?>"
+         <?php endif; ?>
          dir="rtl">
     <div class="dashboard-engine__content">
     <header class="dashboard-engine__heading">
@@ -50,6 +54,9 @@ $workflowResource = match ((string) ($manifest['product'] ?? '')) {
             </form>
         <?php endif; ?>
     </header>
+    <?php if (($manifest['product'] ?? '') === 'education-management'): ?>
+        <div class="dashboard-engine__education-forms" data-education-forms></div>
+    <?php endif; ?>
 
     <?php if ($widgets === []): ?>
         <section class="dashboard-engine__state">
