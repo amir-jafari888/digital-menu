@@ -20,6 +20,9 @@ $workflowResource = match ((string) ($manifest['product'] ?? '')) {
          <?php if (!empty($dashboardProductId)): ?>
          data-workflow-api="<?= e(url('api/index.php/tenant/products/' . (int) $dashboardProductId . '/' . $workflowResource)) ?>"
          data-workflow-branch="<?= (int) ($dashboard['branch_id'] ?? 0) ?>"
+         <?php if (in_array((string) ($manifest['product'] ?? ''), ['restaurant-management', 'cafe-management'], true)): ?>
+         data-kitchen-api="<?= e(url('api/index.php/tenant/products/' . (int) $dashboardProductId . '/kitchen')) ?>"
+         <?php endif; ?>
          <?php endif; ?>
          dir="rtl">
     <div class="dashboard-engine__content">
@@ -160,6 +163,11 @@ $workflowResource = match ((string) ($manifest['product'] ?? '')) {
                                             $recordStatus = (string) ($row['status'] ?? '');
                                             $availableTransitions = !empty($row['has_kitchen_ticket']) ? [] : ($workflow['transitions'][$recordStatus] ?? []);
                                             $statusLabels = $workflow['status_labels'] ?? [];
+                                            $kitchen = $workflow['kitchen'] ?? null;
+                                            $ticketId = (int) ($row['kitchen_ticket_id'] ?? 0);
+                                            $ticketStatus = (string) ($row['kitchen_ticket_status'] ?? '');
+                                            $kitchenTransitions = is_array($kitchen) ? ($kitchen['transitions'][$ticketStatus] ?? []) : [];
+                                            $kitchenLabels = is_array($kitchen) ? ($kitchen['status_labels'] ?? []) : [];
                                             ?>
                                             <td class="dashboard-engine__workflow-actions">
                                                 <button type="button" class="dashboard-engine__workflow-detail" data-workflow-detail="<?= (int) ($row['id'] ?? 0) ?>">جزئیات</button>
@@ -171,8 +179,27 @@ $workflowResource = match ((string) ($manifest['product'] ?? '')) {
                                                         <?php endforeach; ?>
                                                     </select>
                                                     <button type="button" data-workflow-transition="<?= (int) ($row['id'] ?? 0) ?>">ثبت</button>
+                                                <?php elseif (empty($row['has_kitchen_ticket'])): ?>
+                                                    <span class="dashboard-engine__workflow-terminal">بدون اقدام بعدی</span>
                                                 <?php else: ?>
-                                                    <span class="dashboard-engine__workflow-terminal"><?= !empty($row['has_kitchen_ticket']) ? 'از مسیر آشپزخانه' : 'بدون اقدام بعدی' ?></span>
+                                                    <span class="dashboard-engine__workflow-terminal">در گردش آشپزخانه</span>
+                                                <?php endif; ?>
+                                                <?php if (is_array($kitchen)): ?>
+                                                    <?php if ($ticketId > 0): ?>
+                                                        <span class="dashboard-engine__workflow-ticket-status"><?= e((string) ($kitchenLabels[$ticketStatus] ?? $ticketStatus)) ?></span>
+                                                        <button type="button" data-workflow-kitchen-detail="<?= $ticketId ?>">رویدادهای آشپزخانه</button>
+                                                        <?php if (!empty($kitchen['can_manage']) && $kitchenTransitions !== []): ?>
+                                                            <select aria-label="وضعیت بعدی تیکت آشپزخانه <?= $ticketId ?>" data-workflow-kitchen-next>
+                                                                <option value="">مرحله بعد…</option>
+                                                                <?php foreach ($kitchenTransitions as $nextStatus): ?>
+                                                                    <option value="<?= e((string) $nextStatus) ?>"><?= e((string) ($kitchenLabels[$nextStatus] ?? $nextStatus)) ?></option>
+                                                                <?php endforeach; ?>
+                                                            </select>
+                                                            <button type="button" data-workflow-kitchen-transition="<?= $ticketId ?>">ثبت مرحله</button>
+                                                        <?php endif; ?>
+                                                    <?php elseif (!empty($kitchen['can_manage'])): ?>
+                                                        <button type="button" data-workflow-kitchen-create="<?= (int) ($row['id'] ?? 0) ?>">ارسال به آشپزخانه</button>
+                                                    <?php endif; ?>
                                                 <?php endif; ?>
                                             </td>
                                         <?php endif; ?>
