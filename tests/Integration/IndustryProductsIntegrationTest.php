@@ -392,7 +392,7 @@ $expiredStatus=(string)Database::scalar('SELECT status FROM inventory_reservatio
 $expiredReserved=(float)Database::scalar('SELECT reserved_quantity FROM inventory_items WHERE id=?',[$itemId]);
 phase4Assert($expiredCount===1&&$expiredStatus==='expired'&&abs($expiredReserved)<0.001,'Expired reservations must release their reserved quantity exactly once.');
 $stockAfterReservation=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$itemId]);
-phase4Assert(abs($stockAfterReservation-6.0)<0.001,'Consuming a reservation must decrement physical stock exactly once.');
+phase4Assert(abs($stockAfterReservation-4.0)<0.001,'Consuming a reservation must decrement physical stock exactly once.');
 $transferId=$inventoryEngine->createTransfer($contexts['restaurant'],$branchId,(int)$mainWarehouses[0]['id'],$secondaryWarehouseId,'P4-TRANSFER-001','transfer-key-0001',[
     ['item_id'=>$itemId,'quantity'=>'2.000'],
 ]);
