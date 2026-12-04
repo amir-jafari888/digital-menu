@@ -46,8 +46,13 @@ Draft persistence نیز تا آماده شدن لایه حفاظت داده ف�
 - پیش‌نویس‌ها در جدول جداگانه و با AES-256-GCM رمز می‌شوند؛ AAD شامل Tenant، Product، Branch، User، Form، Draft ID و نسخه Schema است. نسخه Schema بخشی از تعریف immutable فرم است و هنگام بازیابی با نسخه ذخیره‌شده تطبیق داده می‌شود؛ بازیابی/ویرایش/حذف فقط در scope مالک ممکن است.
 - API پیش‌نویس: `POST .../forms/{formId}/drafts`، `GET .../forms/{formId}/drafts/{draftId}` و `DELETE .../forms/{formId}/drafts/{draftId}`.
 - Migration جدید: `032_dashboard_form_drafts.sql`. پاکسازی منقضی‌ها از طریق `DashboardFormDraftService::purgeExpired()` انجام می‌شود؛ زمان انقضا در هر ذخیره/به‌روزرسانی تمدید می‌شود.
-- برای فعال‌سازی Draft باید `APP_KEY` واقعی و حداقل ۳۲ کاراکتری و `DASHBOARD_FORM_DRAFT_TTL_SECONDS` در بازه ۳۰۰ تا ۲۵۹۲۰۰۰ ثانیه تنظیم شده باشد. اگر کلید یا TTL موجود نباشد، سرویس fail-closed است.
+- برای فعال‌سازی Draft باید `APP_KEY` واقعی و حداقل ۳۲ کاراکتری و `DASHBOARD_FORM_DRAFT_TTL_SECONDS` در بازه ۳۰۰ تا ۲۵۹۲۰۰۰ ثانیه تنظیم شده باشد. برای چرخش کلید بدون از دست‌دادن Draftهای زنده، از `DASHBOARD_FORM_DRAFT_KEYRING_JSON` (نگاشت key-id به secretهای مستقل ۳۲+ کاراکتری) و `DASHBOARD_FORM_DRAFT_ACTIVE_KEY_ID` استفاده می‌شود؛ کلید فعال برای ذخیره‌های جدید و کلیدهای قبلی برای بازیابی داده‌های موجود استفاده می‌شوند. اگر keyring یا TTL ناقص باشد، سرویس fail-closed است.
 - فرم‌های کاتالوگ فعلی Draft را فعال نکرده‌اند؛ بنابراین زیرساخت آماده است اما هیچ داده‌ای بدون opt-in صریح فرم ذخیره نمی‌شود.
 
 - پاکسازی زمان‌بندی‌شده: دستور CLI `php bin/dashboard-form-drafts-prune.php 500` حداکثر ۵۰۰ پیش‌نویس منقضی را در هر اجرا حذف می‌کند؛ پیشنهاد عملیاتی اجرای ساعتی آن از Cron/Task Scheduler است. انقضا در زمان خواندن هم enforce می‌شود و وابسته به اجرای پاکسازی نیست.
-- چرخش `APP_KEY` در حالی که Draft معتبر وجود دارد، محتوای آن Draftها را غیرقابل‌بازیابی می‌کند؛ تا زمان افزودن key-ring/versioned key rotation، کلید را بدون برنامه مهاجرت/پاکسازی Draftها عوض نکنید.
+- دستور `php bin/dashboard-form-drafts-key-usage.php` تعداد Draftهای وابسته به هر key-id را نشان می‌دهد. کلید قدیمی را فقط پس از صفرشدن شمارنده آن (با پایان TTL/پاکسازی یا بازنویسی Draft) از keyring حذف کنید. تغییر مستقیم `APP_KEY` در حالت legacy بدون مهاجرت به keyring همچنان می‌تواند Draftهای قدیمی را غیرقابل‌بازیابی کند.
+
+- اعتبارسنجی Draft با همان قواعد نوع، قالب، allowlist و محدودیت‌های فیلد انجام می‌شود؛ فقط الزامی‌بودن فیلدهای تکمیل‌نشده و حداقل تعداد گروه برای Draft ناقص موقتاً اعمال نمی‌شود.
+- چرخش کلید رمزنگاری با شناسه ذخیره‌شده در ستون `key_id` و Migration `033_dashboard_form_draft_key_rotation.sql` پشتیبانی می‌شود. هنگام بازنویسی یک Draft با کلید فعال رمزنگاری مجدد انجام می‌شود.
+- Update و Archive هنرجو از Domain Service واقعی عبور می‌کنند؛ هر دو تغییر همراه با Audit Event در یک تراکنش ثبت می‌شوند.
+- دستور عملیاتی شمارش وابستگی کلیدها: `php bin/dashboard-form-drafts-key-usage.php`.
