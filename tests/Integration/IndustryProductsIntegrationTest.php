@@ -766,6 +766,8 @@ $automaticEvent=Database::one("SELECT id,payload_json FROM domain_event_outbox W
 phase4Assert((int)($automaticEvent['id']??0)>0,'Every committed workflow transition must atomically enqueue a domain event.');
 $domainEventId=$workflowEngine->enqueueDomainEvent($contexts['salon'],'booking.created','booking',$bookingId,'booking-event-key-0001',['status'=>'pending']);
 phase4Assert($domainEventId===$workflowEngine->enqueueDomainEvent($contexts['salon'],'booking.created','booking',$bookingId,'booking-event-key-0001',['status'=>'pending']),'Domain event outbox must be idempotent for the same payload.');
+$canonicalEventId=$workflowEngine->enqueueDomainEvent($contexts['salon'],'booking.metadata.updated','booking',$bookingId,'booking-event-key-0003',['metadata'=>['z'=>1,'a'=>2]]);
+phase4Assert($canonicalEventId===$workflowEngine->enqueueDomainEvent($contexts['salon'],'booking.metadata.updated','booking',$bookingId,'booking-event-key-0003',['metadata'=>['a'=>2,'z'=>1]]),'Domain event idempotency must compare JSON object payloads independent of key order and database JSON formatting.');
 phase4Expect(DomainException::class,static function()use($workflowEngine,$contexts,$bookingId):void{
     $workflowEngine->enqueueDomainEvent($contexts['salon'],'booking.created','booking',$bookingId,'booking-event-key-0001',['status'=>'confirmed']);
 },'Domain event idempotency must reject changed payloads.');
