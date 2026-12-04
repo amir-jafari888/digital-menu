@@ -42,7 +42,7 @@
 
 ## موارد باقی‌مانده برای پذیرش کامل فاز
 
-1. تکمیل UI رندر فرم و Stepper در فاز ۷؛ API پایه Schema/Validate/Create برای فرم Education موجود است، اما فرم‌های دیگر و mutationهای update/delete فقط پس از وجود Domain Service معتبر اضافه می‌شوند.
+1. تکمیل UI رندر فرم و Stepper در فاز ۷؛ API پایه Schema/Validate/Create برای فرم Education موجود است، اما فرم‌های دیگر تا زمان اتصال به Domain Service معتبر اضافه نمی‌شوند؛ فرم Education اکنون create/update و archive نرم دارد.
 2. تکمیل Providerهای تخصصی هر صنف، Activity stream و قرارداد KPIهای مالی؛ Providerهای عمومی ۱۹ محصول اکنون فقط رکوردهای پایه را می‌خوانند و جایگزین گزارش‌های تخصصی یا عملیات CRUD نیستند.
 3. تکمیل فرم‌ها، عملیات CRUD و Workflowهای تخصصی هر محصول؛ Providerهای عمومی فعلی فقط آمار پایه، روند ثبت و جدول read-only ارائه می‌کنند.
 4. تست مرورگر در محیط اجرایی PHP/MySQL برای RTL، Responsive، Loading، Empty، Error و Success و بررسی تعاملی Branch selector.
