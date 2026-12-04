@@ -62,26 +62,28 @@ final class DashboardWidgetProviderRegistry
         $id = (string) ($widget['id'] ?? '');
 
         if ($id === 'today-orders' && $product === 'restaurant-management') {
+            $range = DashboardDateRange::day();
             $value = (int) Database::scalar(
                 "SELECT COUNT(*) FROM orders
                  WHERE tenant_id=? AND saas_product_id=? AND branch_id=?
-                   AND placed_at>=CURDATE()
-                   AND placed_at<DATE_ADD(CURDATE(), INTERVAL 1 DAY)
+                   AND placed_at>=?
+                   AND placed_at<?
                    AND status<>'canceled'",
-                [$context->tenantId, $context->productId, $context->branchId]
+                [$context->tenantId, $context->productId, $context->branchId, $range['start'], $range['end']]
             );
 
             return ['value' => $value, 'unit' => 'سفارش'];
         }
 
         if ($id === 'today-appointments' && $product === 'salon-management') {
+            $range = DashboardDateRange::day();
             $value = (int) Database::scalar(
                 "SELECT COUNT(*) FROM salon_appointments
                  WHERE tenant_id=? AND product_id=? AND branch_id=?
-                   AND starts_at>=CURDATE()
-                   AND starts_at<DATE_ADD(CURDATE(), INTERVAL 1 DAY)
+                   AND starts_at>=?
+                   AND starts_at<?
                    AND status<>'canceled'",
-                [$context->tenantId, $context->productId, $context->branchId]
+                [$context->tenantId, $context->productId, $context->branchId, $range['start'], $range['end']]
             );
 
             return ['value' => $value, 'unit' => 'نوبت'];
@@ -92,6 +94,7 @@ final class DashboardWidgetProviderRegistry
         }
 
         if ($id === 'today-records') {
+            $range = DashboardDateRange::day();
             $config = self::recordConfig($product);
             if ($config === null) {
                 return self::unavailable('برای این محصول هنوز Data Provider ثبت نشده است.');
@@ -100,9 +103,9 @@ final class DashboardWidgetProviderRegistry
             $value = (int) Database::scalar(
                 'SELECT COUNT(*) FROM ' . $config['table'] . '
                  WHERE tenant_id=? AND ' . $config['product_column'] . '=? AND branch_id=?
-                   AND ' . $config['date_column'] . '>=CURDATE()
-                   AND ' . $config['date_column'] . '<DATE_ADD(CURDATE(), INTERVAL 1 DAY)',
-                [$context->tenantId, $context->productId, $context->branchId]
+                   AND ' . $config['date_column'] . '>=?
+                   AND ' . $config['date_column'] . '<?',
+                [$context->tenantId, $context->productId, $context->branchId, $range['start'], $range['end']]
             );
 
             return ['value' => $value, 'unit' => $config['unit']];
@@ -121,16 +124,17 @@ final class DashboardWidgetProviderRegistry
         }
 
         if ($id === 'appointment-trend' && $product === 'salon-management') {
+            $range = DashboardDateRange::trailingDays(7);
             $rows = Database::all(
                 "SELECT DATE(starts_at) AS day, COUNT(*) AS total
                  FROM salon_appointments
                  WHERE tenant_id=? AND product_id=? AND branch_id=?
-                   AND starts_at>=DATE_SUB(CURDATE(), INTERVAL 6 DAY)
-                   AND starts_at<DATE_ADD(CURDATE(), INTERVAL 1 DAY)
+                   AND starts_at>=?
+                   AND starts_at<?
                    AND status<>'canceled'
                  GROUP BY DATE(starts_at)
                  ORDER BY day ASC",
-                [$context->tenantId, $context->productId, $context->branchId]
+                [$context->tenantId, $context->productId, $context->branchId, $range['start'], $range['end']]
             );
 
             return self::chartPoints($rows, 'در بازه انتخاب‌شده نوبتی ثبت نشده است.');
@@ -145,15 +149,16 @@ final class DashboardWidgetProviderRegistry
             return self::unavailable('برای این محصول هنوز Data Provider ثبت نشده است.');
         }
 
+        $range = DashboardDateRange::trailingDays(7);
         $rows = Database::all(
             'SELECT DATE(' . $config['date_column'] . ') AS day, COUNT(*) AS total
              FROM ' . $config['table'] . '
              WHERE tenant_id=? AND ' . $config['product_column'] . '=? AND branch_id=?
-               AND ' . $config['date_column'] . '>=DATE_SUB(CURDATE(), INTERVAL 6 DAY)
-               AND ' . $config['date_column'] . '<DATE_ADD(CURDATE(), INTERVAL 1 DAY)
+               AND ' . $config['date_column'] . '>=?
+               AND ' . $config['date_column'] . '<?
              GROUP BY DATE(' . $config['date_column'] . ')
              ORDER BY day ASC',
-            [$context->tenantId, $context->productId, $context->branchId]
+            [$context->tenantId, $context->productId, $context->branchId, $range['start'], $range['end']]
         );
 
         return self::chartPoints($rows, 'در بازه هفت‌روزه رکوردی ثبت نشده است.');

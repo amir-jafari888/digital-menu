@@ -68,7 +68,47 @@ final class DashboardPageService
         $widgetEngine = DashboardWidgetProviderRegistry::create($product);
         $widgets = [];
         foreach ($pageResult['page']['widgets'] ?? [] as $widget) {
-            $widgets[] = $widgetEngine->resolve($widget, $context);
+            $isRecordTable = ($widget['type'] ?? '') === 'table' && (
+                ($product === 'restaurant-management' && ($widget['id'] ?? '') === 'orders-table')
+                || ($product === 'salon-management' && ($widget['id'] ?? '') === 'appointments-table')
+                || (!in_array($product, ['restaurant-management', 'salon-management'], true) && ($widget['id'] ?? '') === 'records-table')
+            );
+
+            if ($isRecordTable) {
+                $blocked = $widgetEngine->preflight($widget, $context);
+                if ($blocked !== null) {
+                    $resolved = $blocked;
+                } else {
+                    $queryInput = is_array($widget['data_query'] ?? null) ? $widget['data_query'] : [];
+                    $query = DashboardDataQuery::fromArray(
+                        $queryInput,
+                        ['created_at', 'id', 'status'],
+                        ['status']
+                    );
+                    $dataResult = DashboardDataProviderRegistry::withDefaultProviders()->fetch($product, $context, $query);
+                    $columns = match ($product) {
+                        'restaurant-management' => ['code' => 'کد سفارش', 'status' => 'وضعیت', 'created_at' => 'زمان ثبت'],
+                        'salon-management' => ['id' => 'شناسه', 'status' => 'وضعیت', 'created_at' => 'شروع', 'ends_at' => 'پایان'],
+                        default => ['code' => 'شناسه', 'status' => 'وضعیت', 'created_at' => 'زمان ثبت'],
+                    };
+                    $resolved = [
+                        'id' => (string) ($widget['id'] ?? ''),
+                        'type' => 'table',
+                        'title' => (string) ($widget['title'] ?? ''),
+                        'state' => $dataResult->state,
+                        'data' => [
+                            'columns' => $columns,
+                            'rows' => $dataResult->rows,
+                            'pagination' => $dataResult->meta,
+                        ],
+                        'message' => $dataResult->message,
+                    ];
+                }
+            } else {
+                $resolved = $widgetEngine->resolve($widget, $context);
+            }
+
+            $widgets[] = $resolved;
         }
 
         return [
