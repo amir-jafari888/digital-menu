@@ -70,6 +70,15 @@ $partialDraft = $validator->validateDraft($definition, ['full_name' => 'پیش�
 $assert($partialDraft['valid'] && $partialDraft['values']['full_name'] === 'پیش‌نویس', 'Draft validation must allow incomplete required fields.');
 $invalidDraft = $validator->validateDraft($definition, ['full_name' => 'پیش‌نویس', 'email' => 'not-an-email']);
 $assert(!$invalidDraft['valid'] && isset($invalidDraft['errors']['email']), 'Draft validation must still enforce field formats.');
+$throws(static fn () => DashboardFormDefinition::fromArray([
+    'id' => 'future-condition', 'product' => 'education-management', 'title' => 'Future condition',
+    'permission' => 'education.students.manage',
+    'steps' => [['id' => 'first', 'title' => 'First'], ['id' => 'second', 'title' => 'Second']],
+    'fields' => [
+        ['name' => 'first_value', 'type' => 'text', 'label' => 'First', 'step' => 'first', 'visible_when' => ['field' => 'second_value', 'operator' => 'equals', 'value' => true]],
+        ['name' => 'second_value', 'type' => 'checkbox', 'label' => 'Second', 'step' => 'second'],
+    ],
+]), 'A form step must not depend on a value from a later step.');
 $blankRequired = $validator->validate($definition, ['full_name' => '   '], 'profile');
 $assert(!$blankRequired['valid'] && isset($blankRequired['errors']['full_name']), 'Whitespace-only required values must be rejected.');
 $details = $validator->validate($definition, [
