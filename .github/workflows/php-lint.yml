@@ -253,6 +253,8 @@ jobs:
           test "$(query "SELECT COUNT(*) FROM notification_outbox")" -eq 0
           test "$(query "SELECT COUNT(*) FROM workflow_event_history")" -eq 0
           test "$(query "SELECT COUNT(*) FROM secure_documents")" -eq 0
+          test "$(query "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='dashboard_form_drafts'")" -eq 1
+          test "$(query "SELECT COUNT(*) FROM dashboard_form_drafts")" -eq 0
           test "$(query "SELECT COUNT(*) FROM secure_document_access_events")" -eq 0
           test "$(query "SELECT COUNT(*) FROM domain_event_outbox")" -eq 0
           test "$(query "SELECT COUNT(*) FROM reporting_snapshots")" -eq 0
