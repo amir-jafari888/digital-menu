@@ -51,7 +51,7 @@ final class IndustryVerticalService
      * Safe, read-only workflow metadata for the Dashboard Engine.
      * The UI consumes the same server-owned transitions enforced by transition().
      *
-     * @return array{industry:string,subject_type:string,statuses:list<string>,transitions:array<string,list<string>>,status_labels:array<string,string>}|null
+     * @return array{industry:string,subject_type:string,statuses:list<string>,transitions:array<string,list<string>>,status_labels:array<string,string>,fields:array<string,array{type:string,label:string,required:bool}>,can_manage:bool,create_allowed:bool}|null
      */
     public function dashboardDefinition(TenantContext $context): ?array
     {
