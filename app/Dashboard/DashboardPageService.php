@@ -73,7 +73,7 @@ final class DashboardPageService
             // The generic record widget is backed by the versioned data-provider
             // contract. Restaurant and salon retain their specialized providers.
             if (
-                ($resolved['state'] ?? '') !== 'forbidden'
+                in_array(($resolved['state'] ?? ''), ['ready', 'empty'], true)
                 && ($widget['type'] ?? '') === 'table'
                 && ($widget['id'] ?? '') === 'records-table'
                 && !in_array($product, ['restaurant-management', 'salon-management'], true)
