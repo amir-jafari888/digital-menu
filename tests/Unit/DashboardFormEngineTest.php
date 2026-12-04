@@ -1,0 +1,94 @@
+<?php
+declare(strict_types=1);
+
+require dirname(__DIR__, 2) . '/app/bootstrap.php';
+
+use App\Dashboard\DashboardFormDefinition;
+use App\Dashboard\DashboardFormRegistry;
+use App\Dashboard\DashboardFormValidator;
+
+$assert = static function (bool $condition, string $message): void {
+    if (!$condition) throw new RuntimeException($message);
+};
+$throws = static function (callable $callback, string $message): void {
+    try { $callback(); } catch (InvalidArgumentException) { return; }
+    throw new RuntimeException($message);
+};
+
+$definition = DashboardFormDefinition::fromArray([
+    'id' => 'student-enrollment',
+    'product' => 'education-management',
+    'title' => 'ثبت‌نام هنرجو',
+    'permission' => 'education.students.manage',
+    'supports_drafts' => true,
+    'steps' => [
+        ['id' => 'profile', 'title' => 'اطلاعات پایه'],
+        ['id' => 'details', 'title' => 'جزئیات'],
+    ],
+    'fields' => [
+        ['name' => 'full_name', 'type' => 'text', 'label' => 'نام', 'required' => true, 'step' => 'profile', 'max_length' => 120],
+        ['name' => 'email', 'type' => 'email', 'label' => 'ایمیل', 'required' => false, 'step' => 'profile'],
+        ['name' => 'has_guardian', 'type' => 'checkbox', 'label' => 'دارای سرپرست', 'step' => 'details'],
+        ['name' => 'guardian_name', 'type' => 'text', 'label' => 'نام سرپرست', 'required' => true, 'step' => 'details', 'visible_when' => ['field' => 'has_guardian', 'operator' => 'equals', 'value' => true]],
+        ['name' => 'course', 'type' => 'select', 'label' => 'دوره', 'required' => true, 'step' => 'details', 'options' => [
+            ['value' => 'web', 'label' => 'طراحی وب'],
+            ['value' => 'math', 'label' => 'ریاضی'],
+        ]],
+        ['name' => 'contacts', 'type' => 'group', 'label' => 'راه‌های تماس', 'repeat' => true, 'min_items' => 1, 'max_items' => 3, 'fields' => [
+            ['name' => 'kind', 'type' => 'select', 'label' => 'نوع', 'required' => true, 'options' => [
+                ['value' => 'phone', 'label' => 'تلفن'],
+                ['value' => 'email', 'label' => 'ایمیل'],
+            ]],
+            ['name' => 'value', 'type' => 'text', 'label' => 'مقدار', 'required' => true, 'max_length' => 100],
+        ]],
+    ],
+]);
+
+$validator = new DashboardFormValidator();
+$profile = $validator->validate($definition, ['full_name' => 'آزمایش', 'email' => 'bad-email'], 'profile');
+$assert(!$profile['valid'] && isset($profile['errors']['email']), 'Email format must be validated on the server.');
+$details = $validator->validate($definition, [
+    'has_guardian' => true,
+    'guardian_name' => 'سرپرست',
+    'course' => 'web',
+    'contacts' => [['kind' => 'phone', 'value' => '09120000000']],
+], 'details');
+$assert($details['valid'] && $details['values']['contacts'][0]['kind'] === 'phone', 'Valid conditional and repeating-group values must pass.');
+$hidden = $validator->validate($definition, [
+    'has_guardian' => false,
+    'guardian_name' => 'tampered',
+    'course' => 'web',
+    'contacts' => [['kind' => 'phone', 'value' => '09120000000']],
+], 'details');
+$assert(!$hidden['valid'] && isset($hidden['errors']['guardian_name']), 'Hidden conditional fields must reject tampered values.');
+$badOption = $validator->validate($definition, [
+    'has_guardian' => false,
+    'course' => 'admin',
+    'contacts' => [['kind' => 'phone', 'value' => '09120000000']],
+], 'details');
+$assert(!$badOption['valid'] && isset($badOption['errors']['course']), 'Select values must be checked against server options.');
+$badGroup = $validator->validate($definition, [
+    'has_guardian' => false,
+    'course' => 'web',
+    'contacts' => [['kind' => 'phone', 'value' => 'x'], ['kind' => 'phone', 'value' => 'y'], ['kind' => 'phone', 'value' => 'z'], ['kind' => 'phone', 'value' => 'overflow']],
+], 'details');
+$assert(!$badGroup['valid'] && isset($badGroup['errors']['contacts']), 'Repeating group maximum must be enforced.');
+$unknown = false;
+try { $validator->validate($definition, ['full_name' => 'x', 'is_admin' => true]); }
+catch (InvalidArgumentException) { $unknown = true; }
+$assert($unknown, 'Unknown fields must be rejected.');
+$throws(static fn () => DashboardFormDefinition::fromArray([
+    'id' => 'unsafe', 'product' => 'education-management', 'title' => 'Unsafe',
+    'permission' => 'education.students.manage',
+    'fields' => [['name' => 'x', 'type' => 'file', 'label' => 'File']],
+]), 'Unregistered field types must be rejected.');
+
+$registry = new DashboardFormRegistry();
+$registry->register($definition);
+$assert($registry->get('education-management', 'student-enrollment') === $definition, 'Registry must return the registered definition.');
+$assert(count($registry->forProduct('education-management')) === 1, 'Registry product lookup failed.');
+$duplicate = false;
+try { $registry->register($definition); } catch (LogicException) { $duplicate = true; }
+$assert($duplicate, 'Duplicate form definitions must be rejected.');
+
+echo "DashboardFormEngineTest: OK\n";

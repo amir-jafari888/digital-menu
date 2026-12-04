@@ -1,0 +1,166 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Dashboard;
+
+/**
+ * Immutable, data-only form definition. Definitions must be registered by
+ * trusted server code; request payloads can never introduce executable rules.
+ */
+final class DashboardFormDefinition
+{
+    private const FIELD_TYPES = ['text','textarea','email','tel','number','date','select','checkbox','group'];
+
+    /** @param list<array<string,mixed>> $fields @param list<array{id:string,title:string}> $steps */
+    private function __construct(
+        public readonly string $id,
+        public readonly string $product,
+        public readonly string $title,
+        public readonly string $permission,
+        public readonly array $fields,
+        public readonly array $steps,
+        public readonly bool $supportsDrafts
+    ) {
+    }
+
+    /** @param array<string,mixed> $input */
+    public static function fromArray(array $input): self
+    {
+        $id = $input['id'] ?? null;
+        $product = $input['product'] ?? null;
+        $title = $input['title'] ?? null;
+        $permission = $input['permission'] ?? null;
+        $fields = $input['fields'] ?? null;
+        $steps = $input['steps'] ?? [];
+        if (!is_string($id) || preg_match('/^[a-z][a-z0-9_-]{1,48}$/', $id) !== 1
+            || !is_string($product) || preg_match('/^[a-z][a-z0-9-]{1,48}$/', $product) !== 1
+            || !is_string($title) || trim($title) === '' || mb_strlen($title) > 120
+            || !is_string($permission) || preg_match('/^[a-z][a-z0-9._-]{1,119}$/', $permission) !== 1
+            || !is_array($fields) || count($fields) < 1 || count($fields) > 80
+            || !is_array($steps) || count($steps) > 20) {
+            throw new \InvalidArgumentException('Form definition metadata is invalid.');
+        }
+
+        $stepIds = [];
+        $normalSteps = [];
+        foreach ($steps as $step) {
+            if (!is_array($step) || !self::validIdentifier($step['id'] ?? null)
+                || !is_string($step['title'] ?? null) || trim($step['title']) === '' || mb_strlen($step['title']) > 100
+                || isset($stepIds[$step['id']])) {
+                throw new \InvalidArgumentException('Form step definition is invalid.');
+            }
+            $stepIds[$step['id']] = true;
+            $normalSteps[] = ['id' => $step['id'], 'title' => trim($step['title'])];
+        }
+
+        $fieldIds = [];
+        $normalFields = [];
+        foreach ($fields as $field) {
+            $normalFields[] = self::normaliseField($field, $fieldIds, $stepIds, 0);
+        }
+
+        return new self(
+            $id,
+            $product,
+            trim($title),
+            $permission,
+            $normalFields,
+            $normalSteps,
+            ($input['supports_drafts'] ?? false) === true
+        );
+    }
+
+    /** @param array<string,bool> $ids @param array<string,bool> $stepIds */
+    private static function normaliseField(mixed $field, array &$ids, array $stepIds, int $depth): array
+    {
+        if (!is_array($field) || !self::validIdentifier($field['name'] ?? null)
+            || isset($ids[$field['name']]) || !in_array($field['type'] ?? null, self::FIELD_TYPES, true)
+            || !is_string($field['label'] ?? null) || trim($field['label']) === '' || mb_strlen($field['label']) > 120) {
+            throw new \InvalidArgumentException('Form field definition is invalid.');
+        }
+        $ids[$field['name']] = true;
+        $type = $field['type'];
+        $normal = [
+            'name' => $field['name'],
+            'type' => $type,
+            'label' => trim($field['label']),
+            'required' => ($field['required'] ?? false) === true,
+        ];
+
+        if (isset($field['step'])) {
+            if (!is_string($field['step']) || !isset($stepIds[$field['step']])) {
+                throw new \InvalidArgumentException('Form field references an unknown step.');
+            }
+            $normal['step'] = $field['step'];
+        }
+        if (isset($field['visible_when'])) {
+            $condition = $field['visible_when'];
+            if (!is_array($condition) || !self::validIdentifier($condition['field'] ?? null)
+                || !in_array($condition['operator'] ?? null, ['equals','not_equals','is_empty','not_empty'], true)
+                || (isset($condition['value']) && !is_scalar($condition['value']))) {
+                throw new \InvalidArgumentException('Form visibility condition is invalid.');
+            }
+            if (in_array($condition['operator'], ['equals','not_equals'], true) && !array_key_exists('value', $condition)) {
+                throw new \InvalidArgumentException('Form visibility condition requires a comparison value.');
+            }
+            $normal['visible_when'] = $condition;
+        }
+
+        foreach (['min_length','max_length','min','max'] as $key) {
+            if (isset($field[$key]) && (!is_numeric($field[$key]) || (float) $field[$key] < 0)) {
+                throw new \InvalidArgumentException('Form field constraint is invalid.');
+            }
+            if (isset($field[$key])) $normal[$key] = $field[$key];
+        }
+        if (isset($normal['min_length'], $normal['max_length']) && $normal['min_length'] > $normal['max_length']) {
+            throw new \InvalidArgumentException('Form field length range is invalid.');
+        }
+        if (isset($normal['min'], $normal['max']) && $normal['min'] > $normal['max']) {
+            throw new \InvalidArgumentException('Form field numeric range is invalid.');
+        }
+
+        if ($type === 'select') {
+            $options = $field['options'] ?? null;
+            if (!is_array($options) || count($options) < 1 || count($options) > 100) {
+                throw new \InvalidArgumentException('Select fields require a bounded option list.');
+            }
+            $seen = [];
+            $normal['options'] = [];
+            foreach ($options as $option) {
+                if (!is_array($option) || !is_scalar($option['value'] ?? null)
+                    || !is_string($option['label'] ?? null) || trim($option['label']) === ''
+                    || strlen((string) $option['value']) > 100 || isset($seen[(string) $option['value']])) {
+                    throw new \InvalidArgumentException('Select option is invalid.');
+                }
+                $seen[(string) $option['value']] = true;
+                $normal['options'][] = ['value' => (string) $option['value'], 'label' => trim($option['label'])];
+            }
+        }
+
+        if ($type === 'group') {
+            if ($depth > 0 || ($field['repeat'] ?? false) !== true
+                || !is_array($field['fields'] ?? null) || count($field['fields']) < 1 || count($field['fields']) > 30) {
+                throw new \InvalidArgumentException('Repeating groups must contain 1-30 fields and cannot be nested.');
+            }
+            $minItems = filter_var($field['min_items'] ?? 0, FILTER_VALIDATE_INT);
+            $maxItems = filter_var($field['max_items'] ?? 10, FILTER_VALIDATE_INT);
+            if ($minItems === false || $maxItems === false || $minItems < 0 || $maxItems < 1 || $maxItems > 50 || $minItems > $maxItems) {
+                throw new \InvalidArgumentException('Repeating group limits are invalid.');
+            }
+            $normal['repeat'] = true;
+            $normal['min_items'] = $minItems;
+            $normal['max_items'] = $maxItems;
+            $normal['fields'] = [];
+            foreach ($field['fields'] as $child) {
+                $normal['fields'][] = self::normaliseField($child, $ids, $stepIds, $depth + 1);
+            }
+        }
+
+        return $normal;
+    }
+
+    private static function validIdentifier(mixed $value): bool
+    {
+        return is_string($value) && preg_match('/^[a-z][a-z0-9_]{0,48}$/', $value) === 1;
+    }
+}
