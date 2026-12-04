@@ -1,0 +1,15 @@
+Options -Indexes
+DirectoryIndex index.php
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # The shared front controller handles every industry URL.
+    RewriteRule ^index\.php$ - [L]
+    RewriteRule ^([a-z0-9-]+)/?$ index.php?industry=$1 [QSA,L,NC]
+</IfModule>
+
+# Do not serve repository marker or hidden files.
+<FilesMatch "^(\.gitkeep|\.env|.*\.log)$">
+    Require all denied
+</FilesMatch>
