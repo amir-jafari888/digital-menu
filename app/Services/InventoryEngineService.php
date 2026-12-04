@@ -91,7 +91,9 @@ final class InventoryEngineService
             if($existing){
                 $saved=[];
                 foreach(Database::all('SELECT item_id,quantity FROM inventory_reservation_lines WHERE reservation_id=? ORDER BY item_id',[(int)$existing['id']]) as $line)$saved[(int)$line['item_id']]=number_format((float)$line['quantity'],3,'.','');
-                if((int)$existing['branch_id']!==$context->branchId||(int)$existing['warehouse_id']!==$warehouseId||$existing['reference_type']!==$referenceType||(int)$existing['reference_id']!==$referenceId||$existing['expires_at']!==$expiry||$existing['note']!==$normalizedNote||$saved!==$normalized) {
+                $existingExpiry=$existing['expires_at']===null?null:(string)$existing['expires_at'];
+                $existingNote=trim((string)($existing['note']??''));
+                if((int)$existing['branch_id']!==$context->branchId||(int)$existing['warehouse_id']!==$warehouseId||$existing['reference_type']!==$referenceType||(int)$existing['reference_id']!==$referenceId||$existingExpiry!==$expiry||$existingNote!==$normalizedNote||$saved!==$normalized) {
                     throw new \DomainException('Reservation idempotency key was reused with different content or finalized.');
                 }
                 // Same key and identical payload replays the original reservation, even after finalization.
