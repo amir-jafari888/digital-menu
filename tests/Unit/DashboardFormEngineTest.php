@@ -66,6 +66,10 @@ $throws(static fn () => DashboardFormDefinition::fromArray([
     'fields' => [['name' => 'x', 'type' => 'text', 'label' => 'X', 'min' => 1]],
 ]), 'Numeric constraints must not be accepted on text fields.');
 
+$partialDraft = $validator->validateDraft($definition, ['full_name' => 'پیش‌نویس']);
+$assert($partialDraft['valid'] && $partialDraft['values']['full_name'] === 'پیش‌نویس', 'Draft validation must allow incomplete required fields.');
+$invalidDraft = $validator->validateDraft($definition, ['full_name' => 'پیش‌نویس', 'email' => 'not-an-email']);
+$assert(!$invalidDraft['valid'] && isset($invalidDraft['errors']['email']), 'Draft validation must still enforce field formats.');
 $blankRequired = $validator->validate($definition, ['full_name' => '   '], 'profile');
 $assert(!$blankRequired['valid'] && isset($blankRequired['errors']['full_name']), 'Whitespace-only required values must be rejected.');
 $details = $validator->validate($definition, [
