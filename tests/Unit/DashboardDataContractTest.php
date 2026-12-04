@@ -24,7 +24,7 @@ $assert($query->filters['status'] === 'active', 'Allowed filters were not retain
 $throws(static fn () => DashboardDataQuery::fromArray(['per_page' => 101]), 'Per-page cap must be enforced.');
 $throws(static fn () => DashboardDataQuery::fromArray(['sort' => 'DROP TABLE'], ['created_at']), 'Sort allow-list must be enforced.');
 $throws(static fn () => DashboardDataQuery::fromArray(['filters' => ['tenant_id' => 9]], [], ['status']), 'Filter allow-list must be enforced.');
-$throws(static fn () => DashboardDataQuery::fromArray(['from' => '2026-02-30']), 'Invalid calendar dates must be rejected.');
+$throws(static fn () => DashboardDataQuery::fromArray(['from' => '2026-02-30']), 'Invalid calendar dates must be rejected.');\n$throws(static fn () => DashboardDataQuery::fromArray(['from' => '2026-12-01']), 'Partial date ranges must be rejected.');
 
 $now = new DateTimeImmutable('2026-12-04 14:25:00', new DateTimeZone('UTC'));
 $day = DashboardDateRange::day($now);
