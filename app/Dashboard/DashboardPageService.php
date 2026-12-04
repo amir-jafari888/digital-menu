@@ -103,6 +103,12 @@ final class DashboardPageService
                         ],
                         'message' => $dataResult->message,
                     ];
+                    if ($dataResult->state === 'ready' && $product !== 'restaurant-management' && $product !== 'salon-management') {
+                        $workflowDefinition = (new \\App\\Services\\IndustryVerticalService())->dashboardDefinition($context);
+                        if ($workflowDefinition !== null) {
+                            $resolved['workflow'] = $workflowDefinition;
+                        }
+                    }
                 }
             } else {
                 $resolved = $widgetEngine->resolve($widget, $context);
