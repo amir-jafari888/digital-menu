@@ -349,6 +349,71 @@
     }
 
     root.addEventListener('submit', function (event) {
+        var tripForm = event.target.closest('[data-travel-trip-form]');
+        if (tripForm && travelApiBase) {
+            event.preventDefault();
+            var tripPayload = {};
+            new FormData(tripForm).forEach(function (value, key) { if (value !== '') tripPayload[key] = value; });
+            var tripSubmit = tripForm.querySelector('button[type="submit"]');
+            if (tripSubmit) tripSubmit.disabled = true;
+            request(travelApiBase + '/trips', 'POST', tripPayload).then(function () {
+                global.location.reload();
+            }).catch(function (error) {
+                var target = tripForm.querySelector('[data-travel-form-error]');
+                if (target) target.textContent = error && error.payload && error.payload.error ? error.payload.error : (error.message || 'ثبت سفر ناموفق بود.');
+                if (tripSubmit) tripSubmit.disabled = false;
+            });
+            return;
+        }
+
+        var departureForm = event.target.closest('[data-travel-departure-form]');
+        if (departureForm && travelApiBase) {
+            event.preventDefault();
+            var departurePayload = {};
+            new FormData(departureForm).forEach(function (value, key) {
+                if (value === '') return;
+                if (key === 'departure_at' || key === 'arrival_at') value = String(value).replace('T', ' ') + ':00';
+                departurePayload[key] = value;
+            });
+            var tripId = departurePayload.trip_id;
+            var departureSubmit = departureForm.querySelector('button[type="submit"]');
+            if (!tripId) {
+                var departureError = departureForm.querySelector('[data-travel-form-error]');
+                if (departureError) departureError.textContent = 'ابتدا سفر را انتخاب کنید.';
+                return;
+            }
+            if (departureSubmit) departureSubmit.disabled = true;
+            request(travelApiBase + '/trips/' + encodeURIComponent(tripId) + '/departures', 'POST', departurePayload)
+                .then(function () { global.location.reload(); })
+                .catch(function (error) {
+                    var target = departureForm.querySelector('[data-travel-form-error]');
+                    if (target) target.textContent = error && error.payload && error.payload.error ? error.payload.error : (error.message || 'ثبت حرکت ناموفق بود.');
+                    if (departureSubmit) departureSubmit.disabled = false;
+                });
+            return;
+        }
+
+        var travelBookingForm = event.target.closest('[data-travel-booking-form]');
+        if (travelBookingForm && travelApiBase) {
+            event.preventDefault();
+            var bookingPayload = {};
+            new FormData(travelBookingForm).forEach(function (value, key) { if (value !== '') bookingPayload[key] = value; });
+            bookingPayload.customer_id = Number(bookingPayload.customer_id || 0);
+            bookingPayload.passenger_count = Number(bookingPayload.passenger_count || 1);
+            bookingPayload.idempotency_key = idempotencyKey();
+            var departureId = travelBookingForm.getAttribute('data-travel-booking-form');
+            var bookingSubmit = travelBookingForm.querySelector('button[type="submit"]');
+            if (bookingSubmit) bookingSubmit.disabled = true;
+            request(travelApiBase + '/departures/' + encodeURIComponent(departureId) + '/bookings', 'POST', bookingPayload)
+                .then(function () { global.location.reload(); })
+                .catch(function (error) {
+                    var target = travelBookingForm.querySelector('[data-travel-form-error]');
+                    if (target) target.textContent = error && error.payload && error.payload.error ? error.payload.error : (error.message || 'ثبت رزرو ناموفق بود.');
+                    if (bookingSubmit) bookingSubmit.disabled = false;
+                });
+            return;
+        }
+
         var educationForm = event.target.closest('[data-education-form]');
         if (educationForm && educationFormsBase) {
             event.preventDefault();
@@ -390,6 +455,65 @@
     });
 
     root.addEventListener('click', function (event) {
+        var travelBookingButton = event.target.closest('[data-travel-booking]');
+        if (travelBookingButton && travelApiBase) {
+            var departureId = travelBookingButton.getAttribute('data-travel-booking');
+            if (!departureId || departureId === '0') return;
+            var form = element('form', '');
+            form.setAttribute('data-travel-booking-form', departureId);
+            var customerLabel = element('label', 'مشتری CRM');
+            var customerSelect = element('select', '');
+            customerSelect.name = 'customer_id';
+            customerSelect.required = true;
+            var customerPlaceholder = element('option', 'انتخاب مشتری');
+            customerPlaceholder.value = '';
+            customerSelect.appendChild(customerPlaceholder);
+            travelCustomers.forEach(function (customer) {
+                var option = element('option', String(customer.display_name || customer.id) + (customer.phone ? ' — ' + customer.phone : ''));
+                option.value = String(customer.id);
+                option.dataset.customerName = String(customer.display_name || '');
+                option.dataset.customerPhone = String(customer.phone || '');
+                customerSelect.appendChild(option);
+            });
+            customerLabel.appendChild(customerSelect);
+            form.appendChild(customerLabel);
+            [
+                {name:'lead_name',label:'نام مسافر',type:'text',required:true},
+                {name:'contact_phone',label:'شماره تماس',type:'tel'},
+                {name:'passenger_count',label:'تعداد مسافر',type:'number',required:true,value:'1'},
+                {name:'code',label:'کد رزرو',type:'text',required:true}
+            ].forEach(function (field) {
+                var label = element('label', field.label);
+                var input = element('input', '');
+                input.type = field.type;
+                input.name = field.name;
+                if (field.required) input.required = true;
+                if (field.value) input.value = field.value;
+                if (field.name === 'passenger_count') { input.min = '1'; input.max = '10000'; input.step = '1'; }
+                if (field.name === 'code') { input.minLength = 2; input.maxLength = 60; }
+                label.appendChild(input);
+                form.appendChild(label);
+            });
+            customerSelect.addEventListener('change', function () {
+                var option = customerSelect.options[customerSelect.selectedIndex];
+                var nameInput = form.elements.namedItem('lead_name');
+                var phoneInput = form.elements.namedItem('contact_phone');
+                if (nameInput && option) nameInput.value = option.dataset.customerName || '';
+                if (phoneInput && option) phoneInput.value = option.dataset.customerPhone || '';
+            });
+            var error = element('p', '');
+            error.className = 'dashboard-engine__workflow-form-error';
+            error.setAttribute('data-travel-form-error', '');
+            error.setAttribute('role', 'alert');
+            form.appendChild(error);
+            var submit = element('button', 'ثبت رزرو مسافر');
+            submit.type = 'submit';
+            form.appendChild(submit);
+            detailContent.replaceChildren(element('h4', 'ثبت رزرو برای حرکت'), form);
+            if (dialog && !dialog.open) dialog.showModal();
+            return;
+        }
+
         var educationButton = event.target.closest('[data-education-action]');
         if (!educationButton || !educationActionsBase) return;
         var actionId = educationButton.getAttribute('data-education-action');
