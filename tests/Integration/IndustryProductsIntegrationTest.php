@@ -1118,7 +1118,6 @@ $kitchenEventId=(int)Database::scalar("SELECT id FROM domain_event_outbox WHERE 
 phase4Assert($kitchenEventId>0&&(int)Database::scalar('SELECT COUNT(*) FROM notification_outbox WHERE tenant_id=? AND product_id=? AND idempotency_key=?',[$tenantIds['restaurant'],$productIds['restaurant'],'domain-event:'.$kitchenEventId])===1,'Kitchen ticket events must route through an explicit CRM link and consent exactly once.');
 phase4Assert($kitchenDispatch['notifications_enqueued']>=1,'Kitchen ticket consumer must enqueue a consent-checked notification.');
 
-$educationCustomerId=$crmEngine->create($contexts['education'],['display_name'=>'Education CRM Customer','phone'=>'09120000002']);
 $notificationService->createTemplate($contexts['education'],['template_key'=>'education.enrollment','channel'=>'sms','purpose'=>'transactional','body_template'=>'Enrollment {{record_reference}}: {{record_status}}']);
 $crmEngine->setPreference($contexts['education'],$educationCustomerId,'sms','transactional',true,'education_event_test_opt_in');
 $crmEngine->linkOperationalAggregate($contexts['education'],'education_student',$studentId,$educationCustomerId);
