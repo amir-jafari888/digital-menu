@@ -5,6 +5,7 @@ namespace App\Dashboard;
 
 use App\Core\TenantContext;
 use App\Services\AuthorizationService;
+use App\Services\EntitlementService;
 use App\Services\ProductAccessService;
 
 /** Authorization, validation and dispatch boundary for form-driven CRUD. */
