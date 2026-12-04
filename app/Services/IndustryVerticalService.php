@@ -94,6 +94,31 @@ final class IndustryVerticalService
         foreach ($definition['statuses'] as $status) {
             $statusLabels[$status] = $labels[$status] ?? $status;
         }
+        $fieldLabels = [
+            'member_name'=>'نام عضو','phone'=>'شماره تماس','plan_name'=>'نام طرح','starts_at'=>'تاریخ شروع','ends_at'=>'تاریخ پایان',
+            'session_limit'=>'سقف جلسات','sessions_used'=>'جلسات مصرف‌شده','plan_record_id'=>'شناسه طرح عضویت',
+            'product_name'=>'نام محصول','sku'=>'شناسه کالا','size_label'=>'اندازه','color_label'=>'رنگ','stock_qty'=>'موجودی','unit_price'=>'قیمت واحد',
+            'title'=>'عنوان','property_type'=>'نوع ملک','city'=>'شهر','district'=>'منطقه','area_sqm'=>'متراژ','bedrooms'=>'تعداد اتاق','asking_price'=>'قیمت پیشنهادی',
+            'trip_name'=>'نام سفر','lead_name'=>'نام مسافر','contact_phone'=>'شماره تماس','departure_at'=>'زمان حرکت','capacity'=>'ظرفیت','passenger_count'=>'تعداد مسافر','total_price'=>'مبلغ کل',
+            'room_code'=>'شماره اتاق','guest_name'=>'نام مهمان','guest_count'=>'تعداد مهمان',
+            'vehicle_plate'=>'پلاک خودرو','customer_name'=>'نام مشتری','problem_summary'=>'شرح مشکل','estimated_cost'=>'هزینه برآوردی','approved_cost'=>'هزینه تأییدشده',
+            'service_name'=>'نام خدمت','package_name'=>'نام بسته','queued_at'=>'زمان ورود','price'=>'قیمت',
+            'item_name'=>'نام کالا','category'=>'دسته‌بندی','species'=>'گونه','service_id'=>'شناسه خدمت','provider_name'=>'نام ارائه‌دهنده',
+            'duration_minutes'=>'مدت‌زمان (دقیقه)','visit_type'=>'نوع مراجعه','appointment_kind'=>'نوع نوبت',
+            'quantity'=>'تعداد','delivery_at'=>'زمان تحویل','design_notes'=>'توضیحات سفارش','occasion'=>'مناسبت','message'=>'پیام',
+            'item_count'=>'تعداد اقلام','service_type'=>'نوع خدمت','due_at'=>'موعد تحویل','service_address'=>'نشانی خدمت','scheduled_at'=>'زمان‌بندی',
+            'assigned_staff'=>'کارمند مسئول','package_id'=>'شناسه بسته','session_at'=>'زمان جلسه','session_duration_minutes'=>'مدت جلسه (دقیقه)',
+            'delivery_due_at'=>'موعد تحویل فایل','event_type'=>'نوع رویداد','space_name'=>'فضا','event_at'=>'زمان رویداد',
+            'ends_at'=>'زمان پایان','quoted_price'=>'قیمت پیشنهادی','service_location'=>'محل خدمت','assigned_technician'=>'تکنسین مسئول','sla_due_at'=>'مهلت SLA',
+        ];
+        $fields = [];
+        foreach ($definition['fields'] as $field => $type) {
+            $fields[$field] = [
+                'type' => $type,
+                'label' => $fieldLabels[$field] ?? $field,
+                'required' => in_array($field, $definition['required'], true),
+            ];
+        }
 
         return [
             'industry' => $industry,
@@ -101,6 +126,9 @@ final class IndustryVerticalService
             'statuses' => array_values($definition['statuses']),
             'transitions' => (!$canManage || $industry === 'travel-agency') ? [] : $definition['transitions'],
             'status_labels' => $statusLabels,
+            'fields' => $fields,
+            'can_manage' => $canManage,
+            'create_allowed' => $canManage && $industry !== 'travel-agency',
         ];
     }
 
