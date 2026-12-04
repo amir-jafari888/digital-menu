@@ -23,7 +23,7 @@ final class DashboardDataProviderRegistry
         }
         foreach ($this->providers as $provider) {
             if ($provider->supports($product)) {
-                return $provider->fetch($context, $query);
+                return $provider->fetch($product, $context, $query);
             }
         }
         return DashboardDataResult::unavailable('No dashboard data provider is registered for this product.');
