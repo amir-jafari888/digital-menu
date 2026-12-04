@@ -147,6 +147,19 @@ $assert($educationForms[0]->entitlement === 'education.operations.enabled', 'Edu
 $draftCipher = new \App\Dashboard\DashboardFormDraftCipher(str_repeat('test-key-', 5));
 $sealedDraft = $draftCipher->encrypt('{"field":"value"}', 'tenant:product:branch:user:form:draft:1');
 $assert($draftCipher->decrypt($sealedDraft['ciphertext'], $sealedDraft['nonce'], $sealedDraft['tag'], 'tenant:product:branch:user:form:draft:1') === '{"field":"value"}', 'Encrypted draft payload must round-trip.');
+$rotatingCipher = new \\App\\Dashboard\\DashboardFormDraftCipher([
+    'legacy' => str_repeat('old-key-', 5),
+    '2026-12' => str_repeat('new-key-', 5),
+], '2026-12');
+$newEnvelope = $rotatingCipher->encrypt('rotated payload', 'draft-owner-context');
+$assert($newEnvelope['key_id'] === '2026-12', 'New drafts must use the active encryption key id.');
+$assert($rotatingCipher->decrypt($sealedDraft['ciphertext'], $sealedDraft['nonce'], $sealedDraft['tag'], 'tenant:product:branch:user:form:draft:1', 'legacy') === '{"field":"value"}', 'A retained previous key must decrypt existing drafts.');
+$assert($rotatingCipher->decrypt($newEnvelope['ciphertext'], $newEnvelope['nonce'], $newEnvelope['tag'], 'draft-owner-context', $newEnvelope['key_id']) === 'rotated payload', 'The active key must decrypt newly written drafts.');
+$unknownKeyRejected = false;
+try { $rotatingCipher->decrypt($newEnvelope['ciphertext'], $newEnvelope['nonce'], $newEnvelope['tag'], 'draft-owner-context', 'retired'); }
+catch (RuntimeException) { $unknownKeyRejected = true; }
+$assert($unknownKeyRejected, 'A missing key id must fail closed.');
+
 $tamperedDraftRejected = false;
 try { $draftCipher->decrypt($sealedDraft['ciphertext'], $sealedDraft['nonce'], $sealedDraft['tag'], 'another-owner-context'); }
 catch (UnexpectedValueException) { $tamperedDraftRejected = true; }
