@@ -283,6 +283,24 @@ $branchDashboard=$dashboardService->resolve('restaurant-management','/',$branchC
 // education branch and reject a mismatched product context.
 $educationBranchId=(new BranchService())->create($tenantIds['education'],'Education provider branch','education-provider-branch');
 $educationBranchContext=TenantContext::resolve($ownerId,$tenantIds['education'],$educationBranchId,$productIds['education']);
+$formCatalog=\\App\\Dashboard\\DashboardFormCatalog::build();
+$studentFormDefinition=$formCatalog['definitions']->get('education-management','student-create');
+$formActions=new \\App\\Dashboard\\DashboardFormActionService($formCatalog['actions']);
+phase4Expect(DomainException::class,static function()use($formActions,$studentFormDefinition,$contexts):void{
+    $formActions->create($contexts['education'],$studentFormDefinition,['full_name'=>'Missing branch context']);
+},'Forms Engine mutations must require an explicitly selected branch.');
+$formCreated=$formActions->create($educationBranchContext,$studentFormDefinition,[
+    'student_code'=>'FORM-STU-01','full_name'=>'Forms Engine Student','phone'=>'09123334444','email'=>'forms@example.test'
+]);
+$formStudentId=(int)($formCreated['record']['id']??0);
+phase4Assert(($formCreated['state']??'')==='created'&&$formStudentId>0,'Forms Engine must dispatch create through the registered Education domain adapter.');
+$formUpdated=$formActions->update($educationBranchContext,$studentFormDefinition,$formStudentId,[
+    'student_code'=>'FORM-STU-01','full_name'=>'Forms Engine Student Updated','phone'=>'09123334445','email'=>'forms@example.test'
+]);
+phase4Assert(($formUpdated['state']??'')==='updated'&&(string)Database::scalar('SELECT full_name FROM education_students WHERE id=? AND branch_id=?',[$formStudentId,$educationBranchId])==='Forms Engine Student Updated','Forms Engine must dispatch update through the scoped Education domain service.');
+$formActions->delete($educationBranchContext,$studentFormDefinition,$formStudentId);
+phase4Assert((string)Database::scalar('SELECT status FROM education_students WHERE id=? AND branch_id=?',[$formStudentId,$educationBranchId])==='archived','Forms Engine delete must map to the Education soft-archive domain operation.');
+
 $educationProviderResult=\App\Dashboard\DashboardDataProviderRegistry::withDefaultProviders()->fetch(
     'education-management',
     $educationBranchContext,
