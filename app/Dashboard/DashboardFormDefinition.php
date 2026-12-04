@@ -82,7 +82,7 @@ final class DashboardFormDefinition
                 $condition = $field['visible_when'] ?? null;
                 if (is_array($condition) && isset($field['step'], $fieldSteps[$condition['field']])
                     && $stepOrder[$fieldSteps[$condition['field']]] > $stepOrder[$field['step']]) {
-                    throw new \\InvalidArgumentException('A field visibility condition cannot depend on a later form step.');
+                    throw new \InvalidArgumentException('A field visibility condition cannot depend on a later form step.');
                 }
             }
         }
