@@ -40,13 +40,15 @@ final class OrderService
     /** @return array<string,mixed> */
     public static function dashboardWorkflowDefinition(TenantContext $context): array
     {
-        (new AuthorizationService())->require($context, 'orders.update');
+        $authorization = new AuthorizationService();
+        $authorization->require($context, 'orders.view');
+        $canManage = $authorization->allows($context, 'orders.update');
 
         return [
             'industry' => 'restaurant',
             'subject_type' => 'order',
             'statuses' => Order::STATUSES,
-            'transitions' => self::STATUS_TRANSITIONS,
+            'transitions' => $canManage ? self::STATUS_TRANSITIONS : [],
             'status_labels' => Order::STATUS_LABELS,
         ];
     }
