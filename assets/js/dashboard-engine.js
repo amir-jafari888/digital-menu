@@ -264,6 +264,11 @@
                 var input;
                 if (field.type === 'select') {
                     input = element('select', '');
+                    var placeholder = element('option', 'انتخاب کنید');
+                    placeholder.value = '';
+                    placeholder.disabled = true;
+                    placeholder.selected = true;
+                    input.appendChild(placeholder);
                     (Array.isArray(field.options) ? field.options : []).forEach(function (optionData) {
                         var option = element('option', optionData.label || optionData.value);
                         option.value = String(optionData.value);
