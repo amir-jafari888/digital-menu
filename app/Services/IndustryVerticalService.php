@@ -129,6 +129,7 @@ final class IndustryVerticalService
             'fields' => $fields,
             'can_manage' => $canManage,
             'create_allowed' => $canManage && $industry !== 'travel-agency',
+            'requires_code' => true,
         ];
     }
 
