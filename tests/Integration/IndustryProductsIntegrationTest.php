@@ -781,7 +781,8 @@ for($eventAttempt=0;$eventAttempt<50;$eventAttempt++){
     $workflowEngine->markDomainEventPublished($contexts['salon'],$claimedId);
     if($claimedId===(int)$automaticEvent['id'])$publishedAutomatic=true;
 }
-phase4Assert($publishedAutomatic,'The event publisher must claim and publish automatically emitted workflow events.');
+$automaticEventStatus=(string)Database::scalar('SELECT status FROM domain_event_outbox WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=0',[(int)$automaticEvent['id'],$tenantIds['salon'],$productIds['salon']]);
+phase4Assert($automaticEventStatus==='published','The event publisher must persist automatically emitted workflow events as published.');
 phase4Assert($deadManual&&(string)Database::scalar('SELECT status FROM domain_event_outbox WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=0',[$domainEventId,$tenantIds['salon'],$productIds['salon']])==='dead','Failed domain event delivery must reach the dead state at its retry limit.');
 
 $scheduledResourceId=$resourceEngine->createResource($contexts['salon'],[
