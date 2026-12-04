@@ -272,7 +272,7 @@
                 if (field.min_length) input.minLength = Number(field.min_length);
                 if (field.max_length) input.maxLength = Number(field.max_length);
                 if (field.min != null) input.min = String(field.min);
-                if (field.step != null) input.step = String(field.step);
+                if (input.type === 'number') input.step = 'any';
                 if (field.max != null) input.max = String(field.max);
                 label.appendChild(input);
                 form.appendChild(label);
@@ -375,7 +375,7 @@
             if (field.min_length) input.minLength = Number(field.min_length);
             if (field.max_length) input.maxLength = Number(field.max_length);
             if (field.min != null) input.min = String(field.min);
-            if (field.step != null) input.step = String(field.step);
+            if (input.type === 'number') input.step = 'any';
             label.appendChild(input);
             form.appendChild(label);
         });
