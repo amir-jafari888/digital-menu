@@ -8,6 +8,34 @@ use App\Core\TenantContext;
 
 final class HospitalityService
 {
+    /** @return array<string,mixed> */
+    public function dashboardTicketWorkflowDefinition(TenantContext $context): array
+    {
+        $this->authorize($context, 'hospitality.kitchen.view');
+        $canManage = true;
+        try {
+            $this->authorize($context, 'hospitality.kitchen.manage');
+        } catch (\\DomainException) {
+            $canManage = false;
+        }
+        $transitions = [
+            'queued'=>['preparing','canceled'],
+            'preparing'=>['ready','canceled'],
+            'ready'=>['served','canceled'],
+            'served'=>[],
+            'canceled'=>[],
+        ];
+        return [
+            'statuses'=>array_keys($transitions),
+            'transitions'=>$canManage ? $transitions : [],
+            'status_labels'=>[
+                'queued'=>'در صف','preparing'=>'در حال آماده‌سازی','ready'=>'آماده',
+                'served'=>'تحویل‌شده','canceled'=>'لغوشده',
+            ],
+            'can_manage'=>$canManage,
+        ];
+    }
+
     public function queue(TenantContext $context, string $status = 'active', int $limit = 50): array
     {
         $this->authorize($context, 'hospitality.kitchen.view');
