@@ -168,7 +168,7 @@ $router->get('/tenant/products/{productId}/dashboard', static function (array $p
 
 // Dashboard Actions Engine: server-owned action definitions and handlers only.
 $router->get('/tenant/products/{productId}/actions', static function (array $params): void {
-    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401); client_rate_limit('dashboard-actions-list',60,60);
     $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
     if($context->branchId<1) Response::error('ابتدا شعبه فعال را انتخاب کن.',409);
     $slug=(string)Database::scalar('SELECT slug FROM saas_products WHERE id=?',[$context->productId]);
@@ -182,7 +182,7 @@ $router->get('/tenant/products/{productId}/actions', static function (array $par
 });
 
 $router->get('/tenant/products/{productId}/actions/{actionId}', static function (array $params): void {
-    if(!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    if(!Auth::check()) Response::error('وارد نشده‌ای.',401); client_rate_limit('dashboard-actions-metadata',60,60);
     $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
     $slug=(string)Database::scalar('SELECT slug FROM saas_products WHERE id=?',[$context->productId]);
     try{$registry=\App\Dashboard\DashboardActionCatalog::build();$entry=$registry->get($slug,(string)$params['actionId']);$definition=$entry['definition'];
@@ -220,7 +220,7 @@ $router->post('/tenant/products/{productId}/actions/{actionId}/execute', static 
     $slug=(string)Database::scalar('SELECT slug FROM saas_products WHERE id=?',[$context->productId]);
     $input=Request::input('input',[]);if(!is_array($input))Response::error('ساختار ورودی عملیات معتبر نیست.',422);
     try{$registry=\App\Dashboard\DashboardActionCatalog::build();$entry=$registry->get($slug,(string)$params['actionId']);$requestId=bin2hex(random_bytes(16));$key=(string)(Request::header('Idempotency-Key')??Request::input('idempotency_key',''));$token=(string)Request::input('confirmation_token','');
-        $result=(new \App\Dashboard\DashboardActionExecutor($registry))->execute($context,$entry['definition'],$input,$requestId,$key,$token);$status=match($result->status){'success'=>200,'invalid'=>422,'confirmation_required'=>409,'processing'=>409,'conflict'=>409,'rate_limited'=>429,default=>500};Response::json(['ok'=>$result->status==='success','result'=>$result->toArray()],$status);
+        $result=(new \App\Dashboard\DashboardActionExecutor($registry))->execute($context,$entry['definition'],$input,$requestId,$key,$token);if($result->status==='rate_limited'&&isset($result->errors['retry_after']))header('Retry-After: '.(int)$result->errors['retry_after']);$status=match($result->status){'success'=>200,'invalid'=>422,'confirmation_required'=>409,'processing'=>409,'conflict'=>409,'rate_limited'=>429,default=>500};Response::json(['ok'=>$result->status==='success','result'=>$result->toArray()],$status);
     }catch(InvalidArgumentException $e){Response::error('ورودی عملیات معتبر نیست.',422);}
     catch(OutOfBoundsException $e){Response::error('عملیات پیدا نشد.',404);}
     catch(DomainException $e){Response::error('دسترسی به اجرای عملیات مجاز نیست.',403);}

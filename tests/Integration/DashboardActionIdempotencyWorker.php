@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require dirname(__DIR__,2).'/app/bootstrap.php';
+set_exception_handler(static function(Throwable $error):void{fwrite(STDERR,(string)$error.PHP_EOL);exit(1);});
 if($argc!==11){fwrite(STDERR,"Invalid worker arguments.\n");exit(2);}
 [, $tenantId,$userId,$membershipId,$productId,$branchId,$actionId,$key,$payloadHash,$barrierId,$workerKey]=$argv;
 \App\Core\Database::run('INSERT INTO test_dashboard_action_barrier_workers(barrier_id,worker_key) VALUES(?,?)',[$barrierId,$workerKey]);
