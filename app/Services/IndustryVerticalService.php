@@ -72,7 +72,7 @@ final class IndustryVerticalService
         $canManage = true;
         try {
             $this->authorize($context, $definition, 'manage');
-        } catch (\\DomainException) {
+        } catch (\DomainException) {
             $canManage = false;
         }
 
