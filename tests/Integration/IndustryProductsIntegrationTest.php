@@ -396,6 +396,7 @@ $stockAfterReservation=(float)Database::scalar('SELECT quantity_on_hand FROM inv
 phase4Assert(abs($stockAfterReservation-4.0)<0.001,'Consuming a reservation must decrement physical stock exactly once; observed='.$stockAfterReservation);
 $transferId=$inventoryEngine->createTransfer($contexts['restaurant'],$branchId,(int)$mainWarehouses[0]['id'],$secondaryWarehouseId,'P4-TRANSFER-001','transfer-key-0001',[
     ['item_id'=>$inventoryItemId,'quantity'=>'2.000'],
+    ['item_id'=>$transferSecondItemId,'quantity'=>'1.000'],
 ]);
 phase4Expect(DomainException::class,static function()use($inventoryEngine,$contexts,$branchId,$mainWarehouses,$branchWarehouses,$inventoryItemId):void{
     $inventoryEngine->createTransfer($contexts['restaurant'],$branchId,(int)$mainWarehouses[0]['id'],(int)$branchWarehouses[0]['id'],'P4-TRANSFER-001','transfer-key-0001',[
