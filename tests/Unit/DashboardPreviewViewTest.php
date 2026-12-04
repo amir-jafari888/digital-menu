@@ -35,6 +35,10 @@ foreach ($industries as $slug => $industry) {
     $assert(str_contains($html, (string) $page['title']), 'Preview must render the selected manifest page title.');
     $assert(str_contains($html, 'نمونه'), 'Preview widgets must be visibly marked as samples.');
     $assert(str_contains($html, 'dashboard-preview.css'), 'Preview stylesheet must be loaded.');
+    $assert(!str_contains($html, '۲۴٬۸۵۰٬۰۰۰') && !str_contains($html, '۱۸٬۴۲۰٬۰۰۰'), 'Preview must not fabricate financial KPIs.');
+    if (in_array($product, ['restaurant-management', 'salon-management'], true)) {
+        $assert(str_contains($html, 'شاخص مالی در این پیش‌نمایش فعال نیست'), 'Financial widgets must remain visibly disabled in preview.');
+    }
 }
 
 echo "DashboardPreviewViewTest: OK\n";
