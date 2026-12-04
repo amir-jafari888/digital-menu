@@ -44,7 +44,7 @@ final class DashboardController extends BaseAdminController
                 $context = TenantContext::resolve(
                     Auth::id(),
                     (int) $tenantId,
-                    max(0, Request::int('branch_id')),
+                    Request::int('branch_id'),
                     $productId
                 );
                 $access = (new ProductAccessService())->assertOperational($context);
