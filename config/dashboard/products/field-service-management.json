@@ -1,0 +1,93 @@
+{
+  "schema_version": 1,
+  "product": "field-service-management",
+  "name": "داشبورد شرکت خدماتی",
+  "layout": {
+    "sidebar": "right",
+    "header": true,
+    "content_width": "wide",
+    "responsive": true
+  },
+  "theme": {
+    "colors": {
+      "primary": "#4F667F",
+      "on_primary": "#FFFFFF",
+      "surface": "#F7F8F4",
+      "on_surface": "#202520",
+      "surface_variant": "#E8EEE7",
+      "outline": "#7A857B",
+      "danger": "#B3261E"
+    }
+  },
+  "navigation": [
+    {
+      "id": "overview",
+      "label": "نمای کلی",
+      "route": "/",
+      "permission": "reports.view",
+      "entitlement": "service-company.operations.enabled"
+    },
+    {
+      "id": "records",
+      "label": "دستورکارهای شرکت خدماتی",
+      "route": "/records",
+      "permission": "industry.service-company.view",
+      "entitlement": "service-company.operations.enabled"
+    }
+  ],
+  "pages": [
+    {
+      "id": "overview",
+      "route": "/",
+      "title": "نمای کلی",
+      "permission": "reports.view",
+      "entitlement": "service-company.operations.enabled",
+      "widgets": [
+        {
+          "id": "today-records",
+          "type": "stat",
+          "title": "تعداد دستورکارهای شرکت خدماتی امروز",
+          "permission": "industry.service-company.view",
+          "entitlement": "service-company.operations.enabled"
+        },
+        {
+          "id": "records-trend",
+          "type": "chart",
+          "title": "روند دستورکارهای شرکت خدماتی",
+          "permission": "reports.view",
+          "entitlement": "service-company.operations.enabled"
+        },
+        {
+          "id": "recent-activity",
+          "type": "activity",
+          "title": "فعالیت‌های اخیر",
+          "permission": "reports.view",
+          "entitlement": "service-company.operations.enabled"
+        },
+        {
+          "id": "records-table",
+          "type": "table",
+          "title": "آخرین دستورکارهای شرکت خدماتی",
+          "permission": "industry.service-company.view",
+          "entitlement": "service-company.operations.enabled"
+        }
+      ]
+    },
+    {
+      "id": "records",
+      "route": "/records",
+      "title": "دستورکارهای شرکت خدماتی",
+      "permission": "industry.service-company.view",
+      "entitlement": "service-company.operations.enabled",
+      "widgets": [
+        {
+          "id": "records-table",
+          "type": "table",
+          "title": "فهرست دستورکارهای شرکت خدماتی",
+          "permission": "industry.service-company.view",
+          "entitlement": "service-company.operations.enabled"
+        }
+      ]
+    }
+  ]
+}

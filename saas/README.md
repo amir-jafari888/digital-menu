@@ -13,15 +13,15 @@ When the repository is served from `http://localhost/digital-menu-latest`:
 The stable industry-to-product mapping lives in
 `config/saas/industries.php`.
 
-## Scope of this change
+## Preview behavior and boundaries
 
-This adds the route structure and a truthful preview shell. It does not claim
-that the 21 dashboards or their workflows are implemented. The shell reports
-whether a dashboard manifest file exists, but does not expose operational data.
+All 21 registered products now have a dashboard manifest consumed by the shared DashboardConfigLoader. The preview renders the manifest's navigation, page titles and widget types through one shared responsive shell.
 
-The existing API authorization remains unchanged. Operational API calls must
-continue to pass authentication, tenant, branch, product, permission and
-subscription checks. Preview routing must never bypass those controls.
+Every displayed number, chart, activity item and table row is a deterministic demo fixture. The preview does not query tenant, branch, order, appointment or other operational tables, and it does not call external services.
+
+A manifest and a visible preview are not evidence that a product is published, commercially ready, or connected to live workflows. Product permissions, entitlements, operational providers, forms and mutations remain separate implementation and acceptance work.
+
+The existing API authorization remains unchanged. Operational API calls must continue to pass authentication, tenant, branch, product, permission and subscription checks. Preview routing must never bypass those controls.
 
 ## Apache
 

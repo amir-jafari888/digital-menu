@@ -13,17 +13,19 @@ $assert = static function (bool $condition, string $message): void {
     }
 };
 
-foreach (['restaurant-management', 'salon-management'] as $product) {
+$industries = require ROOT_PATH . '/config/saas/industries.php';
+$assert(count($industries) === 21, 'The preview registry must contain all 21 industries.');
+
+foreach ($industries as $slug => $industry) {
+    $product = (string) $industry['product'];
     $manifest = $loader->load($product);
     $page = $manifest['pages'][0] ?? [];
-    $industry = [
-        'label' => $manifest['name'],
-        'product' => $product,
-    ];
+
+    $assert(($manifest['product'] ?? null) === $product, 'Manifest product id must match the central industry registry.');
 
     $html = View::capture('saas/dashboard-preview', [
         'industry' => $industry,
-        'slug' => $product === 'restaurant-management' ? 'restaurant' : 'salon',
+        'slug' => (string) $slug,
         'manifest' => $manifest,
         'page' => $page,
     ]);
@@ -33,6 +35,10 @@ foreach (['restaurant-management', 'salon-management'] as $product) {
     $assert(str_contains($html, (string) $page['title']), 'Preview must render the selected manifest page title.');
     $assert(str_contains($html, 'نمونه'), 'Preview widgets must be visibly marked as samples.');
     $assert(str_contains($html, 'dashboard-preview.css'), 'Preview stylesheet must be loaded.');
+    $assert(!str_contains($html, '۲۴٬۸۵۰٬۰۰۰') && !str_contains($html, '۱۸٬۴۲۰٬۰۰۰'), 'Preview must not fabricate financial KPIs.');
+    if (in_array($product, ['restaurant-management', 'salon-management'], true)) {
+        $assert(str_contains($html, 'شاخص مالی در این پیش‌نمایش فعال نیست'), 'Financial widgets must remain visibly disabled in preview.');
+    }
 }
 
 echo "DashboardPreviewViewTest: OK\n";
