@@ -30,6 +30,9 @@ final class DashboardDataQuery
     {
         $from = self::date($input['from'] ?? null, 'from');
         $to = self::date($input['to'] ?? null, 'to');
+        if (($from === null) !== ($to === null)) {
+            throw new \\InvalidArgumentException('Both from and to dates must be provided together.');
+        }
         if ($from !== null && $to !== null && $from > $to) {
             throw new \InvalidArgumentException('The from date must not be after the to date.');
         }
