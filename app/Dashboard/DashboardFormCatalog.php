@@ -47,7 +47,7 @@ final class DashboardFormCatalog
  private static function formField(string $name,array $field,bool $required):array{
   $type=match((string)($field['type']??'string')){'int','decimal'=>'number','date'=>'date',default=>'text'};
   $result=['name'=>$name,'type'=>$type,'label'=>(string)($field['label']??$name),'required'=>$required&&!empty($field['required'])];
-  if($type==='number'){$result['min']=0;$result['step']=(($field['type']??'')==='decimal')?'0.001':'1';}elseif($type==='text')$result['max_length']=500;
+  if($type==='number')$result['min']=0;elseif($type==='text')$result['max_length']=500;
   return $result;
  }
 }
