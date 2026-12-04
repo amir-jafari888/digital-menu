@@ -127,6 +127,9 @@ jobs:
           query "SELECT 'industries', COUNT(*) FROM industries UNION ALL SELECT 'saas_products', COUNT(*) FROM saas_products UNION ALL SELECT 'tenant_memberships', COUNT(*) FROM tenant_memberships UNION ALL SELECT 'membership_roles', COUNT(*) FROM membership_roles UNION ALL SELECT 'plans_with_product', COUNT(*) FROM plans WHERE product_id IS NOT NULL UNION ALL SELECT 'subscriptions_with_product', COUNT(*) FROM subscriptions WHERE product_id IS NOT NULL UNION ALL SELECT 'tenants_with_industry', COUNT(*) FROM tenants WHERE industry_id IS NOT NULL UNION ALL SELECT 'schema_migrations', COUNT(*) FROM schema_migrations"
           test "$(query "SELECT COUNT(*) FROM industries")" -eq 22
           test "$(query "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='dashboard_form_drafts' AND column_name='key_id'")" -eq 1
+          test "$(query "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='dashboard_action_idempotency'")" -eq 1
+          test "$(query "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='dashboard_action_confirmations'")" -eq 1
+          test "$(query "SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name='dashboard_action_idempotency' AND index_name='uq_dashboard_action_idempotency_scope' AND column_name IN ('tenant_id','product_id','branch_id','user_id','action_id','idempotency_key')")" -eq 6
           test "$(query "SELECT COUNT(*) FROM saas_products")" -eq 22
           test "$(query "SELECT COUNT(*) FROM industry_capabilities")" -eq 63
           test "$(query "SELECT COUNT(*) FROM inventory_items")" -eq 0
