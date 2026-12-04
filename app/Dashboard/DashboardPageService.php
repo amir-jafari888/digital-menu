@@ -104,9 +104,13 @@ final class DashboardPageService
                         'message' => $dataResult->message,
                     ];
                     if ($dataResult->state === 'ready' && $product !== 'restaurant-management' && $product !== 'salon-management') {
-                        $workflowDefinition = (new \\App\\Services\\IndustryVerticalService())->dashboardDefinition($context);
-                        if ($workflowDefinition !== null) {
-                            $resolved['workflow'] = $workflowDefinition;
+                        try {
+                            $workflowDefinition = (new \\App\\Services\\IndustryVerticalService())->dashboardDefinition($context);
+                            if ($workflowDefinition !== null) {
+                                $resolved['workflow'] = $workflowDefinition;
+                            }
+                        } catch (\\DomainException) {
+                            // Keep the record table read-only when the industry module is not available.
                         }
                     }
                 }
