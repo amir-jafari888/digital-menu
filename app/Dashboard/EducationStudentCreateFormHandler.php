@@ -7,9 +7,7 @@ use App\Core\TenantContext;
 use App\Services\EducationService;
 
 /**
- * Explicit adapter for the supported Education student-create flow.
- * Update/delete remain unavailable until EducationService exposes audited
- * domain operations for those transitions.
+ * Explicit adapter for the Education student lifecycle form.
  */
 final class EducationStudentCreateFormHandler implements DashboardFormActionHandlerInterface
 {
@@ -21,11 +19,12 @@ final class EducationStudentCreateFormHandler implements DashboardFormActionHand
 
     public function update(TenantContext $context, int $recordId, array $values): array
     {
-        throw new \DomainException('Student update is not exposed by the Education domain service.');
+        (new EducationService())->updateStudent($context, $recordId, $values);
+        return ['id' => $recordId];
     }
 
     public function delete(TenantContext $context, int $recordId): void
     {
-        throw new \DomainException('Student deletion is not exposed by the Education domain service.');
+        (new EducationService())->archiveStudent($context, $recordId);
     }
 }
