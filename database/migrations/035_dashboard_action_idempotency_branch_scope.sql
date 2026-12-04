@@ -1,0 +1,1 @@
+ALTER TABLE dashboard_action_idempotency DROP INDEX uq_dashboard_action_idempotency_scope, ADD UNIQUE KEY uq_dashboard_action_idempotency_scope (tenant_id,product_id,branch_id,user_id,action_id,idempotency_key);
