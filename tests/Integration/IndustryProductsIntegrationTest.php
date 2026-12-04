@@ -314,8 +314,9 @@ $educationProviderResult=DashboardDataProviderRegistry::withDefaultProviders()->
     DashboardDataQuery::fromArray([])
 );
 phase4Assert(
-    $educationProviderResult->state==='empty'
-        && (int)($educationProviderResult->meta['branch_id']??0)===$educationBranchId,
+    $educationProviderResult->state==='ready'
+        && (int)($educationProviderResult->meta['branch_id']??0)===$educationBranchId
+        && (int)($educationProviderResult->meta['total']??0)===1,
     'Generic Dashboard Data Provider must query only the explicitly selected education branch.'
 );
 phase4Expect(DomainException::class,static function()use($educationBranchContext):void{

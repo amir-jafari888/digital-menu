@@ -8,7 +8,7 @@ final class DashboardActionConfirmationService
  public function issue(DashboardActionContext $c,string $payloadHash,int $ttl=300):string{
   if($ttl<30||$ttl>600)throw new \InvalidArgumentException('Invalid confirmation lifetime.');
   $token=bin2hex(random_bytes(32));$hash=hash('sha256',$token);
-  Database::run('INSERT INTO dashboard_action_confirmations(token_hash,tenant_id,user_id,product_id,branch_id,action_id,payload_hash,expires_at) VALUES(?,?,?,?,?,?,?,?)',[$hash,$c->tenantId,$c->userId,$c->productId,$c->branchId,$c->actionId,$payloadHash,date('Y-m-d H:i:s',time()+$ttl)]);
+  Database::run("INSERT INTO dashboard_action_confirmations(token_hash,tenant_id,user_id,product_id,branch_id,action_id,payload_hash,expires_at) VALUES(?,?,?,?,?,?,?,DATE_ADD(NOW(), INTERVAL {$ttl} SECOND))",[$hash,$c->tenantId,$c->userId,$c->productId,$c->branchId,$c->actionId,$payloadHash]);
   return $token;
  }
  public function consume(DashboardActionContext $c,string $token,string $payloadHash):bool{
