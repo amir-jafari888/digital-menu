@@ -9,7 +9,6 @@ use App\Core\Request;
 use App\Core\TenantContext;
 use App\Dashboard\DashboardConfigException;
 use App\Dashboard\DashboardPageService;
-use App\Services\ProductAccessService;
 use App\Models\AuditLog;
 use App\Models\ContactMessage;
 use App\Models\Customer;
