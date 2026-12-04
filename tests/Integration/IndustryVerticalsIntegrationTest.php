@@ -248,7 +248,9 @@ verticalAssert(
     is_array($dashboardWorkflow)
     && ($dashboardWorkflow['industry']??'')==='gym'
     && ($dashboardWorkflow['subject_type']??'')==='gym_memberships'
-    && in_array('suspended',$dashboardWorkflow['transitions']['active']??[],true),
+    && in_array('suspended',$dashboardWorkflow['transitions']['active']??[],true)
+    && !empty($dashboardWorkflow['create_allowed'])
+    && !empty($dashboardWorkflow['fields']['member_name']['required']),
     'Dashboard workflow metadata must expose the exact server-owned transitions for the authorized industry.'
 );
 $gymToday=(string)Database::scalar('SELECT CURRENT_DATE');
