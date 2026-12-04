@@ -826,7 +826,18 @@ $placedKitchenOrder=OrderService::place($tenantIds['restaurant'],['items'=>[['id
 phase4Assert(($placedKitchenOrder['ok']??false)===true,'Restaurant menu order must be created through the public order service.');
 $orderId=(int)$placedKitchenOrder['order']['id'];
 $hospitality=new HospitalityService();
+$kitchenWorkflowDefinition=$hospitality->dashboardTicketWorkflowDefinition($contexts['restaurant']);
+phase4Assert(
+    in_array('preparing',$kitchenWorkflowDefinition['transitions']['queued']??[],true),
+    'Dashboard kitchen controls must reuse the server-owned ticket transition definition.'
+);
 $ticketId=$hospitality->createTicket($contexts['restaurant'],$orderId);
+$kitchenOrderDetail=OrderService::dashboardDetail($contexts['restaurant'],$orderId);
+phase4Assert(
+    (int)($kitchenOrderDetail['kitchen_ticket_id']??0)===$ticketId
+        && ($kitchenOrderDetail['kitchen_ticket_status']??'')==='queued',
+    'Restaurant order details must expose only the selected branch kitchen ticket.'
+);
 $directKitchenOrderUpdate=OrderService::updateStatus($orderId,$tenantIds['restaurant'],'confirmed',$ownerId,$productIds['restaurant'],0);
 phase4Assert(($directKitchenOrderUpdate['ok']??true)===false,'Direct order status changes must be blocked after a Kitchen Ticket exists.');
 $queuedEdit=OrderService::updateItems($orderId,$tenantIds['restaurant'],$productIds['restaurant'],0,[['id'=>$catalogProductId,'qty'=>1]],$ownerId);
