@@ -54,6 +54,6 @@ $nestedOk=(new \App\Dashboard\DashboardActionValidator())->validate($nested,['co
 $assert($nestedOk['valid'],'Nested object and bounded array validation must accept valid input.');
 $nestedBad=(new \App\Dashboard\DashboardActionValidator())->validate($nested,['contacts'=>[['label'=>'primary','unexpected'=>true]]]);
 $assert(!$nestedBad['valid'],'Nested objects must reject unknown fields.');
-$badArrayShape=(new \\App\\Dashboard\\DashboardActionValidator())->validate($nested,['contacts'=>['primary'=>['label'=>'primary']]]);
+$badArrayShape=(new \App\Dashboard\DashboardActionValidator())->validate($nested,['contacts'=>['primary'=>['label'=>'primary']]]);
 $assert(!$badArrayShape['valid']&&isset($badArrayShape['errors']['contacts']),'Array fields must reject associative object payloads.');
 echo "DashboardActionEngineTest: OK\n";
