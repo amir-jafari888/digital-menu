@@ -8,13 +8,13 @@ if (PHP_SAPI !== 'cli') {
 
 require dirname(__DIR__) . '/app/bootstrap.php';
 
-use App\Dashboard\DashboardFormDraftService;
+use App\Core\Database;
 
-$usage = (new DashboardFormDraftService())->keyUsage();
-if ($usage === []) {
+$rows = Database::all('SELECT key_id,COUNT(*) AS total FROM dashboard_form_drafts GROUP BY key_id');
+if ($rows === []) {
     fwrite(STDOUT, "No dashboard form drafts are stored.\n");
     exit(0);
 }
-foreach ($usage as $keyId => $count) {
-    fwrite(STDOUT, $keyId . ': ' . $count . PHP_EOL);
+foreach ($rows as $row) {
+    fwrite(STDOUT, (string) $row['key_id'] . ': ' . (int) $row['total'] . PHP_EOL);
 }
