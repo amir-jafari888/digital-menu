@@ -24,6 +24,10 @@ final class DashboardFormDefinition
     /** @param array<string,mixed> $input */
     public static function fromArray(array $input): self
     {
+        self::assertAllowedKeys($input, ['id','product','title','permission','entitlement','fields','steps','supports_drafts'], 'Form definition');
+        if (isset($input['supports_drafts']) && !is_bool($input['supports_drafts'])) {
+            throw new \\InvalidArgumentException('Draft capability must be a boolean.');
+        }
         $id = $input['id'] ?? null;
         $product = $input['product'] ?? null;
         $title = $input['title'] ?? null;
@@ -44,6 +48,7 @@ final class DashboardFormDefinition
         $stepIds = [];
         $normalSteps = [];
         foreach ($steps as $step) {
+            if (is_array($step)) self::assertAllowedKeys($step, ['id','title'], 'Form step');
             if (!is_array($step) || !self::validIdentifier($step['id'] ?? null)
                 || !is_string($step['title'] ?? null) || trim($step['title']) === '' || mb_strlen($step['title']) > 100
                 || isset($stepIds[$step['id']])) {
@@ -58,6 +63,13 @@ final class DashboardFormDefinition
         foreach ($fields as $field) {
             $normalFields[] = self::normaliseField($field, $fieldIds, $stepIds, 0);
         }
+        if ($normalSteps !== []) {
+            foreach ($normalFields as $field) {
+                if (!isset($field['step'])) {
+                    throw new \\InvalidArgumentException('Every top-level field must belong to a step in a multi-step form.');
+                }
+            }
+        }
         self::validateConditions($normalFields);
 
         return new self($id, $product, trim($title), $permission, $entitlement, $normalFields, $normalSteps, ($input['supports_drafts'] ?? false) === true);
@@ -66,13 +78,30 @@ final class DashboardFormDefinition
     /** @param array<string,bool> $ids @param array<string,bool> $stepIds */
     private static function normaliseField(mixed $field, array &$ids, array $stepIds, int $depth): array
     {
+        if (is_array($field)) self::assertAllowedKeys($field, [
+            'name','type','label','required','step','visible_when','min_length','max_length',
+            'min','max','options','repeat','min_items','max_items','fields'
+        ], 'Form field');
         if (!is_array($field) || !self::validIdentifier($field['name'] ?? null)
             || isset($ids[$field['name']]) || !in_array($field['type'] ?? null, self::FIELD_TYPES, true)
             || !is_string($field['label'] ?? null) || trim($field['label']) === '' || mb_strlen($field['label']) > 120) {
             throw new \InvalidArgumentException('Form field definition is invalid.');
         }
+        if (isset($field['required']) && !is_bool($field['required'])) {
+            throw new \\InvalidArgumentException('Form field required flag must be a boolean.');
+        }
         $ids[$field['name']] = true;
         $type = $field['type'];
+        if (isset($field['repeat']) && !is_bool($field['repeat'])) {
+            throw new \\InvalidArgumentException('Repeating group flag must be a boolean.');
+        }
+        if (($type !== 'number' && (isset($field['min']) || isset($field['max'])))
+            || (!in_array($type, ['text','textarea','email','tel','date','select'], true)
+                && (isset($field['min_length']) || isset($field['max_length'])))
+            || ($type !== 'select' && isset($field['options']))
+            || ($type !== 'group' && (isset($field['repeat']) || isset($field['min_items']) || isset($field['max_items']) || isset($field['fields'])))) {
+            throw new \\InvalidArgumentException('Field constraints do not match the declared field type.');
+        }
         $normal = ['name' => $field['name'], 'type' => $type, 'label' => trim($field['label']), 'required' => ($field['required'] ?? false) === true];
 
         if (isset($field['step'])) {
@@ -83,6 +112,7 @@ final class DashboardFormDefinition
         }
         if (isset($field['visible_when'])) {
             $condition = $field['visible_when'];
+            if (is_array($condition)) self::assertAllowedKeys($condition, ['field','operator','value'], 'Visibility condition');
             if (!is_array($condition) || !self::validIdentifier($condition['field'] ?? null)
                 || !in_array($condition['operator'] ?? null, ['equals','not_equals','is_empty','not_empty'], true)
                 || (isset($condition['value']) && !is_scalar($condition['value']))) {
@@ -126,6 +156,7 @@ final class DashboardFormDefinition
             $seen = [];
             $normal['options'] = [];
             foreach ($options as $option) {
+                if (is_array($option)) self::assertAllowedKeys($option, ['value','label'], 'Select option');
                 if (!is_array($option) || !is_scalar($option['value'] ?? null)
                     || !is_string($option['label'] ?? null) || trim($option['label']) === ''
                     || strlen((string) $option['value']) > 100 || isset($seen[(string) $option['value']])) {
@@ -168,6 +199,16 @@ final class DashboardFormDefinition
                 throw new \InvalidArgumentException('Form visibility condition references an unknown or self field.');
             }
             if ($field['type'] === 'group') self::validateConditions($field['fields']);
+        }
+    }
+
+    /** @param array<string,mixed> $value @param list<string> $allowed */
+    private static function assertAllowedKeys(array $value, array $allowed, string $label): void
+    {
+        foreach (array_keys($value) as $key) {
+            if (!is_string($key) || !in_array($key, $allowed, true)) {
+                throw new \\InvalidArgumentException($label . ' contains an unsupported property.');
+            }
         }
     }
 
