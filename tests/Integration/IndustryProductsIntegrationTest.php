@@ -1099,9 +1099,27 @@ for($weekday=1;$weekday<=7;$weekday++){
     Database::insert('INSERT INTO resource_availability_rules(tenant_id,product_id,resource_id,weekday,opens_at,closes_at) VALUES(?,?,?,?,?,?)',[$tenantIds['education'],$productIds['education'],$classroomResourceId,$weekday,'08:00:00','20:00:00']);
     Database::insert('INSERT INTO resource_availability_rules(tenant_id,product_id,resource_id,weekday,opens_at,closes_at) VALUES(?,?,?,?,?,?)',[$tenantIds['education'],$productIds['education'],$instructorResourceId,$weekday,'08:00:00','20:00:00']);
 }
+$educationFormsBeforeLink=\App\Dashboard\DashboardFormCatalog::build($contexts['education']);
+$educationFormIdsBeforeLink=array_map(static fn($form):string=>$form->id,$educationFormsBeforeLink['definitions']->forProduct('education-management'));
+phase4Assert(
+    in_array('course-create',$educationFormIdsBeforeLink,true)
+    && in_array('course-status',$educationFormIdsBeforeLink,true)
+    && in_array('class-create',$educationFormIdsBeforeLink,true)
+    && in_array('class-transition',$educationFormIdsBeforeLink,true)
+    && in_array('class-resource-link',$educationFormIdsBeforeLink,true)
+    && in_array('attendance-mark',$educationFormIdsBeforeLink,true),
+    'Education Forms Engine must expose course, class, resource-link and attendance operations using scoped server-generated options.'
+);
 $classBooking=$education->linkClassBooking($contexts['education'],$classId,['classroom_resource_id'=>$classroomResourceId,'instructor_resource_id'=>$instructorResourceId]);
 phase4Assert((int)$classBooking['booking_id']>0,'Education class must reserve an actual classroom and instructor.');
+$educationClassesTable=$educationDashboardProviders->resolve(['id'=>'classes-table','type'=>'table','title'=>'Classes'],$contexts['education']);
+phase4Assert($educationClassesTable['state']==='ready'&&($educationClassesTable['data']['rows'][0]['title']??'')==='PHP Basics - Group A','Education operations page must load tenant/product/branch-scoped classes.');
 $enrollmentId=$education->enroll($contexts['education'],$classId,$studentId);
+$educationFormsAfterEnrollment=\App\Dashboard\DashboardFormCatalog::build($contexts['education']);
+$educationFormIdsAfterEnrollment=array_map(static fn($form):string=>$form->id,$educationFormsAfterEnrollment['definitions']->forProduct('education-management'));
+phase4Assert(in_array('class-enroll',$educationFormIdsAfterEnrollment,true)&&in_array('enrollment-transfer',$educationFormIdsAfterEnrollment,true),'Education Forms Engine must expose enrollment and transfer only when scoped class/student records exist.');
+$educationEnrollmentsTable=$educationDashboardProviders->resolve(['id'=>'enrollments-table','type'=>'table','title'=>'Enrollments'],$contexts['education']);
+phase4Assert($educationEnrollmentsTable['state']==='ready'&&count($educationEnrollmentsTable['data']['rows'])===1,'Education operations page must list enrollments through the selected class branch only.');
 $secondStudent=$education->createStudent($contexts['education'],['student_code'=>'STU-002','full_name'=>'Student Two']);
 $education->archiveStudent($contexts['education'],$secondStudent);
 phase4Assert(

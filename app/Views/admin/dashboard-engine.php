@@ -18,6 +18,7 @@ $workflowResource = match ((string) ($manifest['product'] ?? '')) {
 <section class="dashboard-engine"
          data-sidebar="<?= e((string) $layout['sidebar']) ?>"
          data-content-width="<?= e((string) $layout['content_width']) ?>"
+         data-dashboard-page="<?= e((string) ($page['id'] ?? 'overview')) ?>"
          <?php if (!empty($dashboardProductId)): ?>
          data-workflow-api="<?= e(url('api/index.php/tenant/products/' . (int) $dashboardProductId . '/' . $workflowResource)) ?>"
          data-workflow-branch="<?= (int) ($dashboard['branch_id'] ?? 0) ?>"

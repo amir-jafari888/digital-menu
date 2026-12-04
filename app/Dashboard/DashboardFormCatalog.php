@@ -4,6 +4,8 @@ namespace App\Dashboard;
 use App\Core\Database;
 use App\Core\TenantContext;
 use App\Services\IndustryVerticalService;
+use App\Services\EducationService;
+use App\Services\ResourceBookingService;
 /** Server-owned form catalog. Client manifests never supply handlers or schemas. */
 final class DashboardFormCatalog
 {
@@ -20,8 +22,77 @@ final class DashboardFormCatalog
    ],'supports_drafts'=>false
   ]);
   $definitions->register($student);$actions->register('education-management','student-create',new EducationStudentCreateFormHandler());
-  if($context!==null&&$context->branchId>0&&$context->productId>0)self::registerIndustryWorkflowForms($definitions,$actions,$context);
+  if($context!==null&&$context->branchId>0&&$context->productId>0){
+   self::registerEducationWorkflowForms($definitions,$actions,$context);
+   self::registerIndustryWorkflowForms($definitions,$actions,$context);
+  }
   return ['definitions'=>$definitions,'actions'=>$actions];
+ }
+ private static function registerEducationWorkflowForms(DashboardFormRegistry $definitions,DashboardFormActionRegistry $actions,TenantContext $context):void{
+  if((string)Database::scalar('SELECT slug FROM saas_products WHERE id=? LIMIT 1',[$context->productId])!=='education-management')return;
+  $edu=new EducationService();$courses=[];$classes=[];$students=[];$resources=[];$enrollments=[];
+  try{$courses=$edu->courses($context);}catch(\DomainException){}
+  try{$classes=$edu->classes($context);}catch(\DomainException){}
+  try{$students=$edu->students($context);}catch(\DomainException){}
+  try{$resources=(new ResourceBookingService())->resources($context);}catch(\DomainException){}
+  try{$enrollments=Database::all("SELECT e.id,cl.title AS class_title,s.full_name FROM education_enrollments e JOIN education_classes cl ON cl.id=e.class_id AND cl.tenant_id=e.tenant_id AND cl.product_id=e.product_id JOIN education_students s ON s.id=e.student_id AND s.tenant_id=e.tenant_id AND s.product_id=e.product_id WHERE e.tenant_id=? AND e.product_id=? AND cl.branch_id=? AND s.branch_id IN (0,?) AND e.status='active' ORDER BY e.id DESC LIMIT 100",[$context->tenantId,$context->productId,$context->branchId,$context->branchId]);}catch(\Throwable){}
+  $opts=static function(array $rows,callable $label):array{$out=[];foreach(array_slice($rows,0,100) as $row){$id=(int)($row['id']??0);if($id>0)$out[]=['value'=>(string)$id,'label'=>$label($row)];}return $out;};
+  $courseOptions=$opts(array_values(array_filter($courses,static fn(array $r):bool=>($r['status']??'')==='published')),static fn(array $r):string=>(string)($r['title']??$r['id']));
+  $allCourseOptions=$opts($courses,static fn(array $r):string=>(string)($r['title']??$r['id']));
+  $classOptions=$opts($classes,static fn(array $r):string=>(string)($r['title']??'کلاس').' (#'.(string)$r['id'].')');
+  $openClasses=$opts(array_values(array_filter($classes,static fn(array $r):bool=>($r['status']??'')==='open'&&(int)($r['booking_id']??0)>0)),static fn(array $r):string=>(string)($r['title']??'کلاس').' (#'.(string)$r['id'].')');
+  $linkableClasses=$opts(array_values(array_filter($classes,static fn(array $r):bool=>in_array(($r['status']??''),['planned','open'],true)&&(int)($r['booking_id']??0)<1)),static fn(array $r):string=>(string)($r['title']??'کلاس').' (#'.(string)$r['id'].')');
+  $studentOptions=$opts(array_values(array_filter($students,static fn(array $r):bool=>($r['status']??'')==='active')),static fn(array $r):string=>(string)($r['full_name']??'هنرجو').' (#'.(string)$r['id'].')');
+  $classrooms=$opts(array_values(array_filter($resources,static fn(array $r):bool=>($r['resource_type']??'')==='classroom'&&($r['status']??'')==='active')),static fn(array $r):string=>(string)($r['name']??$r['code']??$r['id']));
+  $staff=$opts(array_values(array_filter($resources,static fn(array $r):bool=>($r['resource_type']??'')==='staff'&&($r['status']??'')==='active')),static fn(array $r):string=>(string)($r['name']??$r['code']??$r['id']));
+  $register=static function(string $id,string $title,string $permission,array $fields,string $operation)use($definitions,$actions):void{
+   $definitions->register(DashboardFormDefinition::fromArray(['id'=>$id,'product'=>'education-management','title'=>$title,'permission'=>$permission,'entitlement'=>'education.operations.enabled','fields'=>$fields,'supports_drafts'=>false]));
+   $actions->register('education-management',$id,new EducationWorkflowFormHandler($operation));
+  };
+  $register('course-create','ایجاد دوره آموزشی','education.courses.manage',[
+   ['name'=>'code','type'=>'text','label'=>'کد دوره','required'=>true,'min_length'=>2,'max_length'=>60],
+   ['name'=>'title','type'=>'text','label'=>'عنوان دوره','required'=>true,'max_length'=>160],
+   ['name'=>'description','type'=>'textarea','label'=>'توضیحات','required'=>false,'max_length'=>1000],
+   ['name'=>'duration_weeks','type'=>'number','label'=>'مدت (هفته)','required'=>true,'min'=>1,'max'=>520],
+   ['name'=>'price','type'=>'number','label'=>'شهریه','required'=>true,'min'=>0]
+  ],'course.create');
+  if($allCourseOptions!==[])$register('course-status','تغییر وضعیت دوره','education.courses.manage',[
+   ['name'=>'course_id','type'=>'select','label'=>'دوره','required'=>true,'options'=>$allCourseOptions],
+   ['name'=>'status','type'=>'select','label'=>'وضعیت','required'=>true,'options'=>[['value'=>'draft','label'=>'پیش‌نویس'],['value'=>'published','label'=>'منتشرشده'],['value'=>'archived','label'=>'بایگانی']]]
+  ],'course.status');
+  if($courseOptions!==[])$register('class-create','ایجاد کلاس','education.classes.manage',[
+   ['name'=>'course_id','type'=>'select','label'=>'دوره منتشرشده','required'=>true,'options'=>$courseOptions],
+   ['name'=>'title','type'=>'text','label'=>'عنوان کلاس','required'=>true,'max_length'=>160],
+   ['name'=>'instructor_name','type'=>'text','label'=>'نام مدرس','required'=>false,'max_length'=>120],
+   ['name'=>'starts_at','type'=>'text','label'=>'شروع (YYYY-MM-DD HH:MM:SS)','required'=>true,'max_length'=>19],
+   ['name'=>'ends_at','type'=>'text','label'=>'پایان (YYYY-MM-DD HH:MM:SS)','required'=>true,'max_length'=>19],
+   ['name'=>'capacity','type'=>'number','label'=>'ظرفیت','required'=>true,'min'=>1,'max'=>500]
+  ],'class.create');
+  if($classOptions!==[])$register('class-transition','تغییر وضعیت کلاس','education.classes.manage',[
+   ['name'=>'class_id','type'=>'select','label'=>'کلاس','required'=>true,'options'=>$classOptions],
+   ['name'=>'status','type'=>'select','label'=>'وضعیت بعدی','required'=>true,'options'=>[['value'=>'planned','label'=>'برنامه‌ریزی‌شده'],['value'=>'open','label'=>'ثبت‌نام باز'],['value'=>'in_progress','label'=>'در حال برگزاری'],['value'=>'completed','label'=>'تکمیل‌شده'],['value'=>'canceled','label'=>'لغوشده']]],
+   ['name'=>'reason','type'=>'text','label'=>'دلیل','required'=>false,'max_length'=>255]
+  ],'class.transition');
+  if($linkableClasses!==[]&&$classrooms!==[]&&$staff!==[])$register('class-resource-link','اتصال کلاس به منابع','education.classes.manage',[
+   ['name'=>'class_id','type'=>'select','label'=>'کلاس','required'=>true,'options'=>$linkableClasses],
+   ['name'=>'classroom_resource_id','type'=>'select','label'=>'کلاس‌درس','required'=>true,'options'=>$classrooms],
+   ['name'=>'instructor_resource_id','type'=>'select','label'=>'منبع مدرس','required'=>true,'options'=>$staff]
+  ],'class.link-booking');
+  if($openClasses!==[]&&$studentOptions!==[])$register('class-enroll','ثبت‌نام هنرجو در کلاس','education.classes.manage',[
+   ['name'=>'class_id','type'=>'select','label'=>'کلاس باز','required'=>true,'options'=>$openClasses],
+   ['name'=>'student_id','type'=>'select','label'=>'هنرجوی فعال','required'=>true,'options'=>$studentOptions]
+  ],'class.enroll');
+  if($classOptions!==[]&&$studentOptions!==[])$register('attendance-mark','ثبت حضور و غیاب','education.attendance.manage',[
+   ['name'=>'class_id','type'=>'select','label'=>'کلاس','required'=>true,'options'=>$classOptions],
+   ['name'=>'student_id','type'=>'select','label'=>'هنرجو','required'=>true,'options'=>$studentOptions],
+   ['name'=>'date','type'=>'date','label'=>'تاریخ جلسه','required'=>true],
+   ['name'=>'status','type'=>'select','label'=>'وضعیت حضور','required'=>true,'options'=>[['value'=>'present','label'=>'حاضر'],['value'=>'absent','label'=>'غایب'],['value'=>'late','label'=>'با تأخیر'],['value'=>'excused','label'=>'موجه']]],
+   ['name'=>'note','type'=>'textarea','label'=>'یادداشت','required'=>false,'max_length'=>255]
+  ],'attendance.mark');
+  if($enrollments!==[]&&$openClasses!==[])$register('enrollment-transfer','انتقال ثبت‌نام','education.classes.manage',[
+   ['name'=>'enrollment_id','type'=>'select','label'=>'ثبت‌نام فعال','required'=>true,'options'=>$opts($enrollments,static fn(array $r):string=>(string)$r['full_name'].' — '.(string)$r['class_title'].' (#'.(string)$r['id'].')')],
+   ['name'=>'target_class_id','type'=>'select','label'=>'کلاس مقصد','required'=>true,'options'=>$openClasses]
+  ],'enrollment.transfer');
  }
  private static function registerIndustryWorkflowForms(DashboardFormRegistry $definitions,DashboardFormActionRegistry $actions,TenantContext $context):void{
   try{$workflow=(new IndustryVerticalService())->dashboardDefinition($context);}

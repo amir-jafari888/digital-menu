@@ -242,6 +242,14 @@
         var container = root.querySelector('[data-dashboard-forms]');
         if (!container || !Array.isArray(forms)) return;
         container.replaceChildren();
+        var isEducation = !!root.getAttribute('data-education-forms-api');
+        var pageId = root.getAttribute('data-dashboard-page') || 'overview';
+        var visibleEducationForms = pageId === 'operations'
+            ? ['course-create','course-status','class-create','class-transition','class-resource-link','class-enroll','attendance-mark','enrollment-transfer']
+            : ['student-create'];
+        forms = forms.filter(function (definition) {
+            return !isEducation || visibleEducationForms.indexOf(definition.id) !== -1;
+        });
         forms.forEach(function (definition) {
             dashboardFormDefinitions.set(definition.id, definition);
             if (String(definition.id || '').indexOf('update') !== -1) return;
