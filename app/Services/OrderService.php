@@ -504,7 +504,7 @@ final class OrderService
                     (int) $order['total']
                 );
                 if ($points > 0) {
-                    Database::run('UPDATE orders SET points_earned = ? WHERE id = ?', [$points]);
+                    Database::run('UPDATE orders SET points_earned = ? WHERE id = ?', [$points, $orderId]);
                 }
             }
 
