@@ -32,7 +32,7 @@ final class DashboardActionValidator
     try{$nested=$this->validateSchema($field['fields'],$value);}catch(\InvalidArgumentException){return [false,null,'invalid_object'];}
     return $nested['valid']?[true,$nested['values'],null]:[false,null,'invalid_object'];
    case 'array':
-    if(!is_array($value)||count($value)>(int)($field['max_items']??100))return [false,null,'invalid_array'];
+    if(!is_array($value)||!array_is_list($value)||count($value)>(int)($field['max_items']??100))return [false,null,'invalid_array'];
     $normalized=[];foreach($value as $item){[$valid,$itemValue]=$this->validateValue($field['items'],$item);if(!$valid)return [false,null,'invalid_array_item'];$normalized[]=$itemValue;}
     return [true,$normalized,null];
   }
