@@ -1150,7 +1150,7 @@ $catId=Database::insert('INSERT INTO categories(tenant_id,menu_id,name,is_active
 $itemId=Database::insert('INSERT INTO products(tenant_id,category_id,name,price,is_available) VALUES(?,?,?,?,1)',[$tenantIds['restaurant'],$catId,'Menu-owned espresso',250]);
 $placed=OrderService::place($tenantIds['restaurant'],['items'=>[['id'=>$itemId,'qty'=>1]]],$menuId);
 $restaurantDashboardProviders=DashboardWidgetProviderRegistry::create('restaurant-management');
-$restaurantDashboardProviders->resolve(
+$todayOrdersWidget=$restaurantDashboardProviders->resolve(
     ['id'=>'today-orders','type'=>'stat','title'=>'Today orders'],
     $contexts['restaurant']
 );
@@ -1158,7 +1158,7 @@ phase4Assert(
     $todayOrdersWidget['state']==='ready' && (int)$todayOrdersWidget['data']['value']>=1,
     'Restaurant dashboard stat provider must count product-owned orders in the current branch.'
 );
-$restaurantDashboardProviders->resolve(
+$branchOrdersWidget=$restaurantDashboardProviders->resolve(
     ['id'=>'today-orders','type'=>'stat','title'=>'Today orders'],
     $branchContext
 );
@@ -1166,7 +1166,7 @@ phase4Assert(
     $branchOrdersWidget['state']==='ready' && (int)$branchOrdersWidget['data']['value']===0,
     'Dashboard stat provider must not leak tenant-wide orders into a different branch.'
 );
-$restaurantDashboardProviders->resolve(
+$orderTableWidget=$restaurantDashboardProviders->resolve(
     ['id'=>'orders-table','type'=>'table','title'=>'Orders'],
     $contexts['restaurant']
 );
