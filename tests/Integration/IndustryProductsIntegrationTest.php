@@ -5,6 +5,7 @@ require dirname(__DIR__,2).'/app/bootstrap.php';
 
 use App\Core\Database;
 use App\Core\TenantContext;
+use App\Dashboard\DashboardPageService;
 use App\Dashboard\DashboardWidgetProviderRegistry;
 use App\Models\Tenant;
 use App\Models\Menu;
@@ -183,6 +184,18 @@ foreach($productIds as $industry=>$productId){
     $subscriptionService->start($tenantId,$planId,'monthly',$ownerId);
     $contexts[$industry]=TenantContext::resolve($ownerId,$tenantId,0,$productId);
 }
+
+$dashboardService=new DashboardPageService();
+$restaurantDashboard=$dashboardService->resolve('restaurant-management','/',$contexts['restaurant']);
+phase4Assert(
+    $restaurantDashboard['state']==='ready'
+        && ($restaurantDashboard['page']['id']??'')==='overview'
+        && count($restaurantDashboard['widgets']??[])>=1,
+    'Authenticated Dashboard Page Service must resolve the restaurant manifest and its registered widgets.'
+);
+phase4Expect(DomainException::class,static function()use($dashboardService,$contexts):void{
+    $dashboardService->resolve('salon-management','/',$contexts['restaurant']);
+},'Dashboard Page Service must reject a product slug that does not match the authorized product context.');
 
 $inventory=new InventoryService();
 $itemId=$inventory->createItem($contexts['restaurant'],[
