@@ -82,6 +82,7 @@ final class DashboardFormValidator
 
     private function validateGroup(array $field, mixed $raw, bool $allowIncomplete = false): array
     {
+        if ($raw === null && $allowIncomplete) $raw = [];
         if (!is_array($raw) || !array_is_list($raw)) return ['error' => 'ساختار گروه تکرارشونده معتبر نیست.'];
         $count = count($raw);
         if ((!$allowIncomplete && $count < $field['min_items']) || $count > $field['max_items']) return ['error' => 'تعداد موارد گروه خارج از محدوده مجاز است.'];
