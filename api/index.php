@@ -2514,7 +2514,7 @@ $router->get('/tenant/products/{productId}/travel/departures/{departureId}/histo
     if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
     try {
         $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
-        $history=(new \\App\\Services\\WorkflowReportingService())->historyPage($context,'travel_departure',(int)$params['departureId'],25,Request::int('before_id',0));
+        $history=(new \App\Services\WorkflowReportingService())->historyPage($context,'travel_departure',(int)$params['departureId'],25,Request::int('before_id',0));
         Response::ok(['history'=>$history]);
     } catch (DomainException $e) { Response::error('دسترسی به تاریخچه مجاز نیست.',403); }
 });
