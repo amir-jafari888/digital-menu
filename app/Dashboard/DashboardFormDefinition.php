@@ -26,7 +26,7 @@ final class DashboardFormDefinition
     {
         self::assertAllowedKeys($input, ['id','product','title','permission','entitlement','fields','steps','supports_drafts'], 'Form definition');
         if (isset($input['supports_drafts']) && !is_bool($input['supports_drafts'])) {
-            throw new \\InvalidArgumentException('Draft capability must be a boolean.');
+            throw new \InvalidArgumentException('Draft capability must be a boolean.');
         }
         $id = $input['id'] ?? null;
         $product = $input['product'] ?? null;
@@ -66,7 +66,7 @@ final class DashboardFormDefinition
         if ($normalSteps !== []) {
             foreach ($normalFields as $field) {
                 if (!isset($field['step'])) {
-                    throw new \\InvalidArgumentException('Every top-level field must belong to a step in a multi-step form.');
+                    throw new \InvalidArgumentException('Every top-level field must belong to a step in a multi-step form.');
                 }
             }
         }
@@ -88,19 +88,19 @@ final class DashboardFormDefinition
             throw new \InvalidArgumentException('Form field definition is invalid.');
         }
         if (isset($field['required']) && !is_bool($field['required'])) {
-            throw new \\InvalidArgumentException('Form field required flag must be a boolean.');
+            throw new \InvalidArgumentException('Form field required flag must be a boolean.');
         }
         $ids[$field['name']] = true;
         $type = $field['type'];
         if (isset($field['repeat']) && !is_bool($field['repeat'])) {
-            throw new \\InvalidArgumentException('Repeating group flag must be a boolean.');
+            throw new \InvalidArgumentException('Repeating group flag must be a boolean.');
         }
         if (($type !== 'number' && (isset($field['min']) || isset($field['max'])))
             || (!in_array($type, ['text','textarea','email','tel','date','select'], true)
                 && (isset($field['min_length']) || isset($field['max_length'])))
             || ($type !== 'select' && isset($field['options']))
             || ($type !== 'group' && (isset($field['repeat']) || isset($field['min_items']) || isset($field['max_items']) || isset($field['fields'])))) {
-            throw new \\InvalidArgumentException('Field constraints do not match the declared field type.');
+            throw new \InvalidArgumentException('Field constraints do not match the declared field type.');
         }
         $normal = ['name' => $field['name'], 'type' => $type, 'label' => trim($field['label']), 'required' => ($field['required'] ?? false) === true];
 
@@ -207,7 +207,7 @@ final class DashboardFormDefinition
     {
         foreach (array_keys($value) as $key) {
             if (!is_string($key) || !in_array($key, $allowed, true)) {
-                throw new \\InvalidArgumentException($label . ' contains an unsupported property.');
+                throw new \InvalidArgumentException($label . ' contains an unsupported property.');
             }
         }
     }
