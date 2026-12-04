@@ -7,6 +7,10 @@ use App\Core\Database;
 use App\Core\TenantContext;
 use App\Dashboard\DashboardPageService;
 use App\Dashboard\EducationStudentCreateFormHandler;
+use App\Dashboard\DashboardFormCatalog;
+use App\Dashboard\DashboardFormActionService;
+use App\Dashboard\DashboardDataProviderRegistry;
+use App\Dashboard\DashboardDataQuery;
 use App\Dashboard\DashboardWidgetProviderRegistry;
 use App\Models\Tenant;
 use App\Models\Menu;
@@ -283,9 +287,9 @@ $branchDashboard=$dashboardService->resolve('restaurant-management','/',$branchC
 // education branch and reject a mismatched product context.
 $educationBranchId=(new BranchService())->create($tenantIds['education'],'Education provider branch','education-provider-branch');
 $educationBranchContext=TenantContext::resolve($ownerId,$tenantIds['education'],$educationBranchId,$productIds['education']);
-$formCatalog=\App\Dashboard\DashboardFormCatalog::build();
+$formCatalog=DashboardFormCatalog::build();
 $studentFormDefinition=$formCatalog['definitions']->get('education-management','student-create');
-$formActions=new \App\Dashboard\DashboardFormActionService($formCatalog['actions']);
+$formActions=new DashboardFormActionService($formCatalog['actions']);
 phase4Expect(DomainException::class,static function()use($formActions,$studentFormDefinition,$contexts):void{
     $formActions->create($contexts['education'],$studentFormDefinition,['full_name'=>'Missing branch context']);
 },'Forms Engine mutations must require an explicitly selected branch.');
@@ -301,10 +305,10 @@ phase4Assert(($formUpdated['state']??'')==='updated'&&(string)Database::scalar('
 $formActions->delete($educationBranchContext,$studentFormDefinition,$formStudentId);
 phase4Assert((string)Database::scalar('SELECT status FROM education_students WHERE id=? AND branch_id=?',[$formStudentId,$educationBranchId])==='archived','Forms Engine delete must map to the Education soft-archive domain operation.');
 
-$educationProviderResult=\App\Dashboard\DashboardDataProviderRegistry::withDefaultProviders()->fetch(
+$educationProviderResult=DashboardDataProviderRegistry::withDefaultProviders()->fetch(
     'education-management',
     $educationBranchContext,
-    \App\Dashboard\DashboardDataQuery::fromArray([])
+    DashboardDataQuery::fromArray([])
 );
 phase4Assert(
     $educationProviderResult->state==='empty'
