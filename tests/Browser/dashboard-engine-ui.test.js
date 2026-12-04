@@ -81,7 +81,15 @@ const { chromium } = require('playwright');
 
         await course.selectOption('101');
         await form.locator('button[type="submit"]').click();
-        await page.getByText('دوره انتخاب‌شده معتبر نیست.').waitFor();
+        const response = await page.waitForResponse(
+            (candidate) => candidate.url().includes('/forms/class-create/records'),
+            { timeout: 10000 }
+        );
+        assert.equal(response.status(), 422, 'The stubbed Forms Engine error response must be received.');
+        await page.waitForFunction(() => {
+            const error = document.querySelector('[data-education-form-error]');
+            return !!error && error.textContent === 'دوره انتخاب‌شده معتبر نیست.';
+        });
 
         assert.equal(requests.length, 1, 'A valid form submission must reach the Forms Engine API.');
         assert.equal(requests[0].method, 'POST');
