@@ -836,6 +836,10 @@ $cafeRecordsTable=$cafeDashboardProviders->resolve(
     ['id'=>'records-table','type'=>'table','title'=>'Cafe orders'],
     $contexts['cafe']
 );
+$cafeRecordsTrend=$cafeDashboardProviders->resolve(
+    ['id'=>'records-trend','type'=>'chart','title'=>'Cafe order trend'],
+    $contexts['cafe']
+);
 phase4Assert(
     $cafeTodayRecords['state']==='ready' && (int)$cafeTodayRecords['data']['value']>=1,
     'Cafe generic dashboard provider must count orders scoped to the cafe product and branch.'
@@ -845,6 +849,10 @@ phase4Assert(
         && count($cafeRecordsTable['data']['rows']??[])>=1
         && isset($cafeRecordsTable['data']['rows'][0]['code']),
     'Cafe generic dashboard table must expose only a safe order reference and status.'
+);
+phase4Assert(
+    $cafeRecordsTrend['state']==='ready' && count($cafeRecordsTrend['data']['points']??[])>=1,
+    'Cafe generic dashboard chart must aggregate the product-scoped order timestamps.'
 );
 $cafeOrderId=(int)$cafePlacedOrder['order']['id'];
 $cafeTicketId=$hospitality->createTicket($contexts['cafe'],$cafeOrderId,'coffee-bar',1);
@@ -960,12 +968,20 @@ $educationRecordsTable=$educationDashboardProviders->resolve(
     ['id'=>'records-table','type'=>'table','title'=>'Students'],
     $contexts['education']
 );
+$educationTodayRecords=$educationDashboardProviders->resolve(
+    ['id'=>'today-records','type'=>'stat','title'=>'Students created today'],
+    $contexts['education']
+);
 phase4Assert(
     $educationRecordsTable['state']==='ready'
         && ($educationRecordsTable['data']['rows'][0]['code']??'')==='STU-001'
         && !array_key_exists('phone',$educationRecordsTable['data']['rows'][0]??[])
         && !array_key_exists('full_name',$educationRecordsTable['data']['rows'][0]??[]),
     'Education dashboard must expose student reference/status without personal contact details.'
+);
+phase4Assert(
+    $educationTodayRecords['state']==='ready' && (int)$educationTodayRecords['data']['value']>=1,
+    'Education dashboard must count newly created students only within the selected tenant/product/branch.'
 );
 $educationCustomerId=$customerEngine->create($contexts['education'],['display_name'=>'Student One','phone'=>'09121111111']);
 $education->linkStudentCustomer($contexts['education'],$studentId,$educationCustomerId);
