@@ -410,8 +410,8 @@ final class InventoryEngineService
                 Database::run($sql,$params);
                 if($status==='consumed')$this->movement($context,(int)$line['item_id'],'consumption','-'.$line['quantity'],(string)$item['quantity_on_hand'],'inventory_reservation',$id);
             }
-            Database::run('UPDATE inventory_reservations SET status=?,note=CASE WHEN ?<>\'\' THEN ? ELSE note END WHERE id=?',[$status,$reason,$reason,$id]);
-            $this->audit($context,'inventory.reservation.'.$status,'inventory_reservation',$id,[]);
+            Database::run('UPDATE inventory_reservations SET status=? WHERE id=?',[$status,$id]);
+            $this->audit($context,'inventory.reservation.'.$status,'inventory_reservation',$id,['reason'=>$reason]);
             $pdo->commit();
         }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
     }
