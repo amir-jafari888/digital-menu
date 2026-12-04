@@ -10,6 +10,7 @@ on:
       - "phase-3/**"
       - "phase-4/**"
       - "feat/dashboard-data-provider-phase-1"
+      - "feat/dashboard-forms-engine-phase-2"
   pull_request:
     branches:
       - main
@@ -54,6 +55,8 @@ jobs:
         run: php tests/Unit/DashboardDataContractTest.php
       - name: Run Dashboard data provider registry tests
         run: php tests/Unit/DashboardDataProviderRegistryTest.php
+      - name: Run Dashboard Forms Engine unit tests
+        run: php tests/Unit/DashboardFormEngineTest.php
       - name: Run Dashboard Preview view tests
         run: php tests/Unit/DashboardPreviewViewTest.php
       - name: Check Dashboard Engine JavaScript syntax
