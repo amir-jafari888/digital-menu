@@ -83,6 +83,7 @@ $post = static function (string $pattern, string $ability, callable $handler) us
 
 // ------------------------------------------------------------------ dashboard
 $get('/', '', [DashboardController::class, 'index']);
+$get('/dashboard/{pageId}', '', [DashboardController::class, 'page']);
 
 // ------------------------------------------------------------------- products
 $get('/products', 'products.view', [CatalogController::class, 'products']);
