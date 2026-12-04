@@ -355,6 +355,8 @@ phase4Expect(DomainException::class,static function()use($inventory,$contexts,$s
     $inventory->createItem($contexts['restaurant'],['sku'=>'CROSS-SCOPE','name'=>'Invalid cross scope','unit'=>'unit','warehouse_id'=>$secondaryWarehouseId]);
 },'An inventory item cannot be attached to another branch warehouse.');
 phase4Assert($secondaryItemId>0,'The same SKU must be allowed in a second warehouse within one branch.');
+$transferSecondItemId=$inventory->createItem($contexts['restaurant'],['sku'=>'COFFEE-SUGAR','name'=>'Coffee sugar','unit'=>'kg']);
+$inventory->moveStock($contexts['restaurant'],$transferSecondItemId,'purchase','4.000',null,'Opening multi-item transfer stock',null,null,'transfer-sugar-open-01');
 $reservationId=$inventoryEngine->reserve($contexts['restaurant'],(int)$mainWarehouses[0]['id'],'test_order',9001,'reservation-key-0001',[
     ['item_id'=>$itemId,'quantity'=>'2.000'],
     ['item_id'=>$transferSecondItemId,'quantity'=>'1.000'],
@@ -391,8 +393,6 @@ $expiredReserved=(float)Database::scalar('SELECT reserved_quantity FROM inventor
 phase4Assert($expiredCount===1&&$expiredStatus==='expired'&&abs($expiredReserved)<0.001,'Expired reservations must release their reserved quantity exactly once.');
 $stockAfterReservation=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$itemId]);
 phase4Assert(abs($stockAfterReservation-6.0)<0.001,'Consuming a reservation must decrement physical stock exactly once.');
-$transferSecondItemId=$inventory->createItem($contexts['restaurant'],['sku'=>'COFFEE-SUGAR','name'=>'Coffee sugar','unit'=>'kg']);
-$inventory->moveStock($contexts['restaurant'],$transferSecondItemId,'purchase','4.000',null,'Opening multi-item transfer stock',null,null,'transfer-sugar-open-01');
 $transferId=$inventoryEngine->createTransfer($contexts['restaurant'],$branchId,(int)$mainWarehouses[0]['id'],$secondaryWarehouseId,'P4-TRANSFER-001','transfer-key-0001',[
     ['item_id'=>$itemId,'quantity'=>'2.000'],
 ]);
