@@ -31,14 +31,28 @@ final class EducationService
         $phone=trim((string)($input['phone']??''));
         $email=trim((string)($input['email']??''));
         if($name===''||mb_strlen($name)>160||mb_strlen($code)>60||mb_strlen($phone)>20||mb_strlen($email)>190){
-            throw new \InvalidArgumentException('Invalid student details.');
+            throw new \\InvalidArgumentException('Invalid student details.');
         }
-        if($email!==''&&!filter_var($email,FILTER_VALIDATE_EMAIL))throw new \InvalidArgumentException('Invalid student email.');
-        return Database::insert(
-            'INSERT INTO education_students(tenant_id,product_id,branch_id,student_code,full_name,phone,email,created_by)
-             VALUES(?,?,?,?,?,?,?,?)',
-            [$context->tenantId,$context->productId,$context->branchId,$code!==''?$code:null,$name,$phone,$email!==''?$email:null,$context->userId]
-        );
+        if($email!==''&&!filter_var($email,FILTER_VALIDATE_EMAIL))throw new \\InvalidArgumentException('Invalid student email.');
+        $pdo=Database::pdo();
+        $pdo->beginTransaction();
+        try {
+            $id=Database::insert(
+                'INSERT INTO education_students(tenant_id,product_id,branch_id,student_code,full_name,phone,email,created_by)
+                 VALUES(?,?,?,?,?,?,?,?)',
+                [$context->tenantId,$context->productId,$context->branchId,$code!==''?$code:null,$name,$phone,$email!==''?$email:null,$context->userId]
+            );
+            Database::run(
+                'INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',
+                [$context->tenantId,$context->userId,'education.student.created','education_student',$id,
+                    json_encode(['branch_id'=>$context->branchId],JSON_THROW_ON_ERROR)]
+            );
+            $pdo->commit();
+            return $id;
+        } catch (\\Throwable $e) {
+            if($pdo->inTransaction())$pdo->rollBack();
+            throw $e;
+        }
     }
 
     public function updateStudent(TenantContext $context, int $studentId, array $input): void
