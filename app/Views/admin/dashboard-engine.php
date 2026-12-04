@@ -215,7 +215,7 @@ $workflowResource = match ((string) ($manifest['product'] ?? '')) {
                                                     $kitchenTransitions = is_array($kitchen) ? ($kitchen['transitions'][$ticketStatus] ?? []) : [];
                                                     $kitchenLabels = is_array($kitchen) ? ($kitchen['status_labels'] ?? []) : [];
                                                     ?>
-                                                    <button type="button" class="dashboard-engine__workflow-detail" data-workflow-detail="<?= (int) ($row['id'] ?? 0) ?>">جزئیات</button>
+                                                    <button type="button" class="dashboard-engine__workflow-detail" data-workflow-detail="<?= (int) ($row['id'] ?? 0) ?>" data-travel-manage="<?= (($workflow['industry'] ?? '') === 'travel-agency' && !empty($workflow['can_manage'])) ? '1' : '0' ?>">جزئیات</button>
                                                     <?php if (!empty($workflow['update_allowed'])): ?>
                                                         <button type="button" data-workflow-edit="<?= (int) ($row['id'] ?? 0) ?>">ویرایش</button>
                                                     <?php endif; ?>
