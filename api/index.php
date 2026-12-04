@@ -141,7 +141,7 @@ $router->get('/tenant/products/{productId}/dashboard', static function (array $p
     $productId = (int) $params['productId'];
     if ($productId < 1) Response::error('شناسه محصول معتبر نیست.', 422);
 
-    $context = current_tenant_product_context($productId, Request::int('branch_id'));
+    $context = current_tenant_product_context($productId, (int) Request::query('branch_id','0'));
     $productSlug = Database::scalar(
         "SELECT slug FROM saas_products WHERE id=? AND status='published' LIMIT 1",
         [$productId]
