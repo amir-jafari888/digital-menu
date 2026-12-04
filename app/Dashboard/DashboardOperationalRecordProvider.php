@@ -33,8 +33,11 @@ final class DashboardOperationalRecordProvider implements DashboardDataProviderI
         if ($config === null) {
             return DashboardDataResult::unavailable('No specialized record provider is registered for this product.');
         }
-        if ($context->tenantId < 1 || $context->productId < 1 || $context->branchId < 1) {
-            throw new \DomainException('A tenant, product and explicitly selected branch are required.');
+        if ($context->tenantId < 1 || $context->productId < 1) {
+            throw new \DomainException('A tenant and product context are required.');
+        }
+        if ($context->branchId < 1) {
+            return DashboardDataResult::unavailable('Select an accessible branch to view its dashboard data.');
         }
         $actualProduct = Database::scalar('SELECT slug FROM saas_products WHERE id=? AND status<>?', [$context->productId, 'disabled']);
         if ($actualProduct !== $product) {
