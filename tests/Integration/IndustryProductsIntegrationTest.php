@@ -1108,7 +1108,7 @@ phase4Assert(
     && in_array('class-transition',$educationFormIdsBeforeLink,true)
     && in_array('class-resource-link',$educationFormIdsBeforeLink,true)
     && in_array('attendance-mark',$educationFormIdsBeforeLink,true),
-    'Education Forms Engine must expose course, class, resource-link and attendance operations using scoped server-generated options.'
+    'Education Forms Engine must expose course, class, resource-link and attendance operations using scoped server-generated options. Found: '.implode(',', $educationFormIdsBeforeLink)
 );
 $classBooking=$education->linkClassBooking($contexts['education'],$classId,['classroom_resource_id'=>$classroomResourceId,'instructor_resource_id'=>$instructorResourceId]);
 phase4Assert((int)$classBooking['booking_id']>0,'Education class must reserve an actual classroom and instructor.');
