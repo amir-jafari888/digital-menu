@@ -180,18 +180,131 @@
         }
     }
 
-    /* ---- One open FAQ at a time ------------------------------------------ */
+    /* ---- Smooth FAQ accordions ------------------------------------------ */
     document.querySelectorAll('.faq-list').forEach((list) => {
         const items = Array.from(list.querySelectorAll('details.faq-item'));
-        if (items.length < 2) return;
-        items.forEach((item) => {
-            item.addEventListener('toggle', () => {
-                if (!item.open) return;
-                items.forEach((other) => {
-                    if (other !== item && other.open) other.open = false;
+        if (!items.length) return;
+
+        // Reduced motion keeps the native, instant toggle.
+        if (reduceMotion) {
+            items.forEach((item) => {
+                item.addEventListener('toggle', () => {
+                    if (!item.open) return;
+                    items.forEach((other) => {
+                        if (other !== item && other.open) other.open = false;
+                    });
                 });
             });
+            return;
+        }
+
+        const openItem = (c) => {
+            if (c.state === 'opening') return;
+            if (c.timer) { clearTimeout(c.timer); c.timer = null; }
+            c.state = 'opening';
+            c.item.open = true;
+            c.item.classList.remove('is-closing');
+            c.body.style.height = '0px';
+            c.body.style.opacity = '0';
+            void c.body.offsetHeight;
+            c.body.style.height = c.inner.offsetHeight + 'px';
+            c.body.style.opacity = '1';
+            c.timer = setTimeout(() => finishOpen(c), 400);
+        };
+
+        const closeItem = (c) => {
+            if (c.state === 'closing') return;
+            if (c.timer) { clearTimeout(c.timer); c.timer = null; }
+            c.state = 'closing';
+            c.item.classList.add('is-closing');
+            c.body.style.height = c.body.getBoundingClientRect().height + 'px';
+            c.body.style.opacity = '1';
+            void c.body.offsetHeight;
+            c.body.style.height = '0px';
+            c.body.style.opacity = '0';
+            c.timer = setTimeout(() => finishClose(c), 400);
+        };
+
+        const finishOpen = (c) => {
+            if (c.state !== 'opening') return;
+            if (c.timer) { clearTimeout(c.timer); c.timer = null; }
+            c.state = null;
+            c.body.style.height = 'auto';
+        };
+
+        const finishClose = (c) => {
+            if (c.state !== 'closing') return;
+            if (c.timer) { clearTimeout(c.timer); c.timer = null; }
+            c.state = null;
+            c.item.open = false;
+            c.item.classList.remove('is-closing');
+            c.body.style.height = '0px';
+            c.body.style.opacity = '0';
+        };
+
+        // Closing immediately (used when a sibling is opened mid-animation).
+        const snapClosed = (c) => {
+            if (c.timer) { clearTimeout(c.timer); c.timer = null; }
+            c.state = null;
+            c.item.open = false;
+            c.item.classList.remove('is-closing');
+            c.body.style.height = '0px';
+            c.body.style.opacity = '0';
+        };
+
+        const controllers = items.map((item) => {
+            const summary = item.querySelector('summary');
+            const body = item.querySelector('.faq-item__body');
+            if (!summary || !body) return null;
+
+            // Wrap the content so the outer element can collapse to a true zero
+            // height without leaving the body's bottom padding behind.
+            let inner = body.firstElementChild;
+            if (!inner || !inner.classList.contains('faq-item__body-inner')) {
+                inner = document.createElement('div');
+                inner.className = 'faq-item__body-inner';
+                while (body.firstChild) inner.appendChild(body.firstChild);
+                body.appendChild(inner);
+            }
+
+            const c = { item, body, inner, state: null, timer: null };
+            const startOpen = item.open;
+            body.style.height = startOpen ? 'auto' : '0px';
+            body.style.opacity = startOpen ? '1' : '0';
+
+            body.addEventListener('transitionend', (event) => {
+                if (event.target !== body || event.propertyName !== 'height') return;
+                if (c.state === 'opening') finishOpen(c);
+                else if (c.state === 'closing') finishClose(c);
+            });
+
+            summary.addEventListener('click', (event) => {
+                if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                event.preventDefault();
+
+                controllers.forEach((other) => {
+                    if (!other || other === c || !other.item.open) return;
+                    if (other.state === 'closing') return;
+                    if (other.state === 'opening') {
+                        snapClosed(other);
+                    } else {
+                        closeItem(other);
+                    }
+                });
+
+                if (c.state === 'closing') {
+                    openItem(c);
+                } else if (item.open) {
+                    closeItem(c);
+                } else {
+                    openItem(c);
+                }
+            });
+
+            return c;
         });
+
+        list.classList.add('faq-list--animated');
     });
 
     /* ---- Back to top ----------------------------------------------------- */

@@ -1248,6 +1248,29 @@
     color: var(--md-sys-color-on-surface-variant);
 }
 
+/* Animated open/close. JS wraps the body content so the height can collapse
+   to zero without leaving the bottom padding behind. */
+.faq-list--animated .faq-item__body {
+    padding: 0;
+    overflow: hidden;
+    transition:
+        height var(--md-sys-motion-duration-medium) var(--md-sys-motion-easing-emphasized),
+        opacity var(--md-sys-motion-duration-short) var(--md-sys-motion-easing-standard);
+}
+
+.faq-list--animated .faq-item__body-inner {
+    padding: 0 20px 18px;
+}
+
+.faq-item.is-closing {
+    border-color: var(--md-sys-color-outline-variant);
+}
+
+.faq-item.is-closing summary .faq-icon {
+    transform: none;
+    background: var(--md-sys-color-surface-container-high);
+}
+
 /* ---- Final CTA ---------------------------------------------------------- */
 
 .final-cta {
