@@ -304,3 +304,18 @@ jobs:
           test "$(query "SELECT COUNT(*) FROM plans WHERE product_id IS NOT NULL")" -eq 3
           test "$(query "SELECT COUNT(*) FROM subscriptions WHERE product_id IS NOT NULL")" -eq 1
           test "$(query "SELECT COUNT(*) FROM schema_migrations")" -eq 1
+
+  dashboard-browser-smoke:
+    name: Dashboard workflow browser smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Playwright
+        run: npm install --no-save --no-package-lock playwright@1.55.0
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run Dashboard workflow browser smoke
+        run: node tests/Browser/dashboard-engine-ui.test.js
