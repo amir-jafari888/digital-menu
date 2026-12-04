@@ -147,7 +147,7 @@ $assert($educationForms[0]->entitlement === 'education.operations.enabled', 'Edu
 $draftCipher = new \App\Dashboard\DashboardFormDraftCipher(str_repeat('test-key-', 5));
 $sealedDraft = $draftCipher->encrypt('{"field":"value"}', 'tenant:product:branch:user:form:draft:1');
 $assert($draftCipher->decrypt($sealedDraft['ciphertext'], $sealedDraft['nonce'], $sealedDraft['tag'], 'tenant:product:branch:user:form:draft:1') === '{"field":"value"}', 'Encrypted draft payload must round-trip.');
-$rotatingCipher = new \\App\\Dashboard\\DashboardFormDraftCipher([
+$rotatingCipher = new \App\Dashboard\DashboardFormDraftCipher([
     'legacy' => str_repeat('old-key-', 5),
     '2026-12' => str_repeat('new-key-', 5),
 ], '2026-12');
