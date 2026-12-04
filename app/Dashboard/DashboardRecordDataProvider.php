@@ -47,14 +47,14 @@ final class DashboardRecordDataProvider implements DashboardDataProviderInterfac
             return DashboardDataResult::unavailable('No generic record provider is registered for this product.');
         }
         if ($context->tenantId < 1 || $context->productId < 1) {
-            throw new \\DomainException('A tenant and product context are required.');
+            throw new \DomainException('A tenant and product context are required.');
         }
         if ($context->branchId < 1) {
             return DashboardDataResult::unavailable('Select an accessible branch to view its dashboard data.');
         }
         $contextProduct = $this->productSlugForContext($context);
         if ($contextProduct !== $product) {
-            throw new \\DomainException('Requested dashboard product does not match the authorized product context.');
+            throw new \DomainException('Requested dashboard product does not match the authorized product context.');
         }
         $config = self::CONFIG[$product] ?? null;
         if ($config === null) {
@@ -82,7 +82,7 @@ final class DashboardRecordDataProvider implements DashboardDataProviderInterfac
         $total = (int) Database::scalar('SELECT COUNT(*) FROM ' . $config['table'] . ' WHERE ' . $where, $params);
         $sortColumns = ['created_at' => $config['date_column'], 'id' => 'id', 'status' => 'status'];
         if ($query->sort !== null && !array_key_exists($query->sort, $sortColumns)) {
-            throw new \\InvalidArgumentException('Unsupported sort field for this provider.');
+            throw new \InvalidArgumentException('Unsupported sort field for this provider.');
         }
         $sort = $query->sort === null ? $config['date_column'] : $sortColumns[$query->sort];
         $direction = $query->direction;
