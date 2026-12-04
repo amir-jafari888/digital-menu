@@ -63,6 +63,42 @@ $workflowResource = match ((string) ($manifest['product'] ?? '')) {
                             <span class="dashboard-engine__live">داده عملیاتی</span>
                         <?php endif; ?>
                     </div>
+                    <?php $workflow = $widget['workflow'] ?? null; ?>
+                    <?php if ($widget['type'] === 'table' && is_array($workflow) && !empty($workflow['create_allowed']) && is_array($workflow['fields'] ?? null)): ?>
+                        <details class="dashboard-engine__workflow-create">
+                            <summary>ثبت رکورد جدید</summary>
+                            <form data-workflow-create-form>
+                                <label>کد یکتا
+                                    <input type="text" name="code" minlength="2" maxlength="60" pattern="[A-Za-z0-9][A-Za-z0-9._-]{1,59}" required>
+                                </label>
+                                <div class="dashboard-engine__workflow-form-grid">
+                                    <?php foreach ($workflow['fields'] as $fieldName => $field): ?>
+                                        <?php
+                                        $fieldInputType = match ($field['type'] ?? 'string') {
+                                            'int', 'decimal' => 'number',
+                                            'date' => 'date',
+                                            'datetime' => 'datetime-local',
+                                            default => 'text',
+                                        };
+                                        ?>
+                                        <label><?= e((string) ($field['label'] ?? $fieldName)) ?>
+                                            <input
+                                                type="<?= e($fieldInputType) ?>"
+                                                name="<?= e((string) $fieldName) ?>"
+                                                data-workflow-field-type="<?= e((string) ($field['type'] ?? 'string')) ?>"
+                                                <?= !empty($field['required']) ? 'required' : '' ?>
+                                                <?= ($field['type'] ?? '') === 'int' ? 'step="1"' : '' ?>
+                                                <?= ($field['type'] ?? '') === 'decimal' ? 'step="0.001"' : '' ?>
+                                                <?= ($field['type'] ?? '') === 'string' ? 'maxlength="500"' : '' ?>
+                                            >
+                                        </label>
+                                    <?php endforeach; ?>
+                                </div>
+                                <p class="dashboard-engine__workflow-form-error" data-workflow-create-error role="alert"></p>
+                                <button type="submit">ثبت رکورد</button>
+                            </form>
+                        </details>
+                    <?php endif; ?>
 
                     <?php if ($widget['state'] !== 'ready'): ?>
                         <div class="dashboard-engine__state dashboard-engine__state--<?= e((string) $widget['state']) ?>">
@@ -94,7 +130,6 @@ $workflowResource = match ((string) ($manifest['product'] ?? '')) {
                     <?php elseif ($widget['type'] === 'table'): ?>
                         <?php $columns = $widget['data']['columns'] ?? []; ?>
                         <?php $rows = $widget['data']['rows'] ?? []; ?>
-                        <?php $workflow = $widget['workflow'] ?? null; ?>
                         <div class="dashboard-engine__table-wrap">
                             <table class="dashboard-engine__table">
                                 <thead><tr><?php foreach ($columns as $label): ?><th><?= e((string) $label) ?></th><?php endforeach; ?><?php if (is_array($workflow)): ?><th>عملیات</th><?php endif; ?></tr></thead>
