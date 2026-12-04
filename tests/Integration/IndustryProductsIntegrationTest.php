@@ -953,6 +953,8 @@ $salonWorkflowDefinition=$salon->dashboardWorkflowDefinition($contexts['salon'])
 $salonWorkflowDetail=$salon->appointmentDetail($contexts['salon'],$appointmentId);
 phase4Assert(
     in_array('completed',$salonWorkflowDefinition['transitions']['confirmed']??[],true)
+        && !empty($salonWorkflowDefinition['create_allowed'])
+        && ($salonWorkflowDefinition['fields']['service_id']['options_resource']??'')==='salon/services'
         && (int)($salonWorkflowDetail['id']??0)===$appointmentId,
     'Salon Dashboard Engine metadata and detail reads must use the domain-owned appointment lifecycle.'
 );
