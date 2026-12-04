@@ -10,6 +10,7 @@ $layout = $dashboard['layout'];
 $workflowResource = match ((string) ($manifest['product'] ?? '')) {
     'restaurant-management', 'cafe-management' => 'orders',
     'salon-management' => 'salon/appointments',
+    'travel-agency-management' => 'travel/departures',
     default => 'industry-workflow',
 };
 ?>
