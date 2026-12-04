@@ -82,11 +82,12 @@ const { chromium } = require('playwright');
         await course.selectOption('101');
         assert.equal(await course.inputValue(), '101', 'The selected course option must be retained.');
         assert.equal(await form.evaluate((node) => node.checkValidity()), true, 'All required form fields must be valid before submission.');
-        await form.locator('button[type="submit"]').click();
-        const response = await page.waitForResponse(
+        const responsePromise = page.waitForResponse(
             (candidate) => candidate.url().includes('/forms/class-create/records'),
             { timeout: 10000 }
         );
+        await form.locator('button[type="submit"]').click();
+        const response = await responsePromise;
         assert.equal(response.status(), 422, 'The stubbed Forms Engine error response must be received.');
         await page.waitForFunction(() => {
             const error = document.querySelector('[data-education-form-error]');
