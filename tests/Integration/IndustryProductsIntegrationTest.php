@@ -995,6 +995,11 @@ phase4Expect(DomainException::class,static function()use($salon,$salonBranchCont
 $education=new EducationService();
 $studentFormHandler=new EducationStudentCreateFormHandler();
 $studentId=(int)$studentFormHandler->create($contexts['education'],['student_code'=>'STU-001','full_name'=>'Student One','phone'=>'09121111111'])['id'];
+phase4Assert(
+    (int)Database::scalar("SELECT COUNT(*) FROM audit_events WHERE tenant_id=? AND actor_user_id=? AND event_key='education.student.created' AND subject_id=?",[$tenantIds['education'],$ownerId,$studentId])===1,
+    'Education student creation must be atomically audited.'
+);
+
 $studentFormHandler->update($contexts['education'],$studentId,[
     'student_code'=>'STU-001','full_name'=>'Student One Updated','phone'=>'09122222222','email'=>'student@example.test'
 ]);
