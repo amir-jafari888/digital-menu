@@ -94,7 +94,7 @@ final class InventoryEngineService
                 if((int)$existing['branch_id']!==$context->branchId||(int)$existing['warehouse_id']!==$warehouseId||$existing['reference_type']!==$referenceType||(int)$existing['reference_id']!==$referenceId||$existing['expires_at']!==$expiry||$existing['note']!==$normalizedNote||$saved!==$normalized) {
                     throw new \DomainException('Reservation idempotency key was reused with different content or finalized.');
                 }
-                if((string)$existing['status']!=='reserved')throw new \DomainException('A finalized reservation cannot be reused for a new order confirmation.');
+                // Same key and identical payload replays the original reservation, even after finalization.
                 $pdo->commit();return (int)$existing['id'];
             }
             $id=Database::insert(
