@@ -26,12 +26,8 @@ $context = new TenantContext(1, 1, 1, 5, 9);
 $result = $registry->fetch('unsupported-product', $context, DashboardDataQuery::fromArray([]));
 $assert($result->state === 'unavailable', 'Unknown products must fail closed.');
 
-try {
-    $registry->fetch('education-management', new TenantContext(1, 1, 1, 0, 9), DashboardDataQuery::fromArray([]));
-    throw new RuntimeException('A dashboard query without an explicitly selected branch must be rejected.');
-} catch (DomainException) {
-    // Expected: the provider must never silently aggregate branch 0/all branches.
-}
+$noBranch = $registry->fetch('education-management', new TenantContext(1, 1, 1, 0, 9), DashboardDataQuery::fromArray([]));
+$assert($noBranch->state === 'unavailable', 'A dashboard without an explicitly selected branch must fail closed, never aggregate all branches.');
 
 echo "DashboardDataProviderRegistryTest: OK
 ";
