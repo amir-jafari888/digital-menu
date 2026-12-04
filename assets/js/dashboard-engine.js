@@ -274,6 +274,9 @@
             details.appendChild(form);
             container.appendChild(details);
         });
+        root.querySelectorAll('[data-workflow-edit]').forEach(function (button) {
+            button.hidden = !dashboardFormDefinitions.has('industry-record-update');
+        });
     }
 
     if (educationFormsBase) {
@@ -329,6 +332,46 @@
         submit.type = 'submit';
         form.appendChild(submit);
         detailContent.replaceChildren(element('h4', 'ویرایش هنرجو'), form);
+        if (dialog && !dialog.open) dialog.showModal();
+    }
+
+    function openIndustryUpdate(button) {
+        var definition = dashboardFormDefinitions.get('industry-record-update');
+        if (!definition) {
+            showError('فرم ویرایش برای این نوع رکورد در دسترس نیست.');
+            return;
+        }
+        var record = {};
+        try {
+            record = JSON.parse(button.getAttribute('data-workflow-record') || '{}');
+        } catch (_) {
+            showError('اطلاعات رکورد برای ویرایش معتبر نیست.');
+            return;
+        }
+        var form = element('form', '');
+        form.setAttribute('data-dashboard-form', 'industry-record-update');
+        form.setAttribute('data-dashboard-record-id', String(record.id || button.getAttribute('data-workflow-edit') || '0'));
+        (Array.isArray(definition.fields) ? definition.fields : []).forEach(function (field) {
+            var label = element('label', field.label || field.name);
+            var input = element('input', '');
+            input.type = ['number', 'date', 'email', 'tel'].indexOf(field.type) >= 0 ? field.type : 'text';
+            input.name = field.name;
+            input.value = record[field.name] == null ? '' : String(record[field.name]);
+            if (field.required) input.required = true;
+            if (field.max_length) input.maxLength = Number(field.max_length);
+            if (field.min != null) input.min = String(field.min);
+            label.appendChild(input);
+            form.appendChild(label);
+        });
+        var error = element('p', '');
+        error.className = 'dashboard-engine__workflow-form-error';
+        error.setAttribute('data-education-form-error', '');
+        error.setAttribute('role', 'alert');
+        form.appendChild(error);
+        var submit = element('button', 'ذخیره تغییرات');
+        submit.type = 'submit';
+        form.appendChild(submit);
+        detailContent.replaceChildren(element('h4', 'ویرایش رکورد'), form);
         if (dialog && !dialog.open) dialog.showModal();
     }
 
@@ -588,6 +631,12 @@
             return;
         }
 
+        var workflowEditButton = event.target.closest('[data-workflow-edit]');
+        if (workflowEditButton) {
+            openIndustryUpdate(workflowEditButton);
+            return;
+        }
+
         var educationButton = event.target.closest('[data-education-action]');
         if (!educationButton || !educationActionsBase) return;
         var actionId = educationButton.getAttribute('data-education-action');
@@ -621,7 +670,8 @@
         if (errorTarget) errorTarget.textContent = '';
         if (submitButton) submitButton.disabled = true;
         var formId = form.getAttribute('data-workflow-form-id') || 'industry-record-create';
-        var createPath = sharedFormsBase ? sharedFormsBase + '/' + encodeURIComponent(formId) + '/records' : apiBase;
+        var directEndpoint = form.getAttribute('data-workflow-direct-endpoint') === '1';
+        var createPath = (!directEndpoint && sharedFormsBase) ? sharedFormsBase + '/' + encodeURIComponent(formId) + '/records' : apiBase;
         request(createPath, 'POST', payload).then(function () {
             global.location.reload();
         }).catch(function (error) {
