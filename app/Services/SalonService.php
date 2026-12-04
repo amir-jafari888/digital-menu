@@ -26,6 +26,15 @@ final class SalonService
         } catch (\DomainException) {
             $canManage = false;
         }
+        $canCreate = $canManage;
+        if ($canCreate) {
+            try {
+                $this->authorize($context,'salon.services.view');
+                $this->authorize($context,'salon.staff.view');
+            } catch (\DomainException) {
+                $canCreate = false;
+            }
+        }
         return [
             'industry' => 'salon',
             'subject_type' => 'salon_appointment',
@@ -44,7 +53,7 @@ final class SalonService
                 'note'=>['type'=>'string','label'=>'توضیحات','required'=>false],
             ],
             'can_manage' => $canManage,
-            'create_allowed' => $canManage,
+            'create_allowed' => $canCreate,
             'requires_code' => false,
         ];
     }
