@@ -62,7 +62,9 @@ final class OrderService
         }
 
         $order = Database::one(
-            'SELECT id,code,type,status,subtotal,total,placed_at,completed_at,table_id,customer_id
+            'SELECT id,code,type,status,subtotal,total,placed_at,completed_at,table_id,customer_id,
+                    (SELECT kt.id FROM hospitality_kitchen_tickets kt WHERE kt.tenant_id=orders.tenant_id AND kt.product_id=orders.saas_product_id AND kt.branch_id=orders.branch_id AND kt.order_id=orders.id LIMIT 1) AS kitchen_ticket_id,
+                    (SELECT kt.status FROM hospitality_kitchen_tickets kt WHERE kt.tenant_id=orders.tenant_id AND kt.product_id=orders.saas_product_id AND kt.branch_id=orders.branch_id AND kt.order_id=orders.id LIMIT 1) AS kitchen_ticket_status
              FROM orders WHERE id=? AND tenant_id=? AND saas_product_id=? AND branch_id=?',
             [$orderId, $context->tenantId, $context->productId, $context->branchId]
         );
