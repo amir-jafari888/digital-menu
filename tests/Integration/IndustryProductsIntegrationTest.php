@@ -826,7 +826,6 @@ phase4Expect(DomainException::class,static function()use($recipeService,$branchC
 $placedKitchenOrder=OrderService::place($tenantIds['restaurant'],['items'=>[['id'=>$catalogProductId,'qty'=>2]]],$restaurantMenuId);
 phase4Assert(($placedKitchenOrder['ok']??false)===true,'Restaurant menu order must be created through the public order service.');
 $orderId=(int)$placedKitchenOrder['order']['id'];
-Database::run('INSERT INTO order_items(order_id,product_id,name,unit_price,quantity,total) VALUES(?,?,?,?,?,?)',[$orderId,$catalogProductId,'Espresso CI Product',90000,2,180000]);
 $hospitality=new HospitalityService();
 $ticketId=$hospitality->createTicket($contexts['restaurant'],$orderId);
 $directKitchenOrderUpdate=OrderService::updateStatus($orderId,$tenantIds['restaurant'],'confirmed',$ownerId,$productIds['restaurant'],0);
