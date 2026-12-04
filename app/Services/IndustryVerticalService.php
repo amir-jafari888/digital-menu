@@ -69,6 +69,12 @@ final class IndustryVerticalService
 
         $definition = ['industry' => $industry] + self::DEFINITIONS[$industry];
         $this->authorize($context, $definition, 'view');
+        $canManage = true;
+        try {
+            $this->authorize($context, $definition, 'manage');
+        } catch (\\DomainException) {
+            $canManage = false;
+        }
 
         $labels = [
             'draft'=>'پیش‌نویس','active'=>'فعال','inactive'=>'غیرفعال','discontinued'=>'متوقف‌شده',
@@ -93,7 +99,7 @@ final class IndustryVerticalService
             'industry' => $industry,
             'subject_type' => $definition['table'],
             'statuses' => array_values($definition['statuses']),
-            'transitions' => $industry === 'travel-agency' ? [] : $definition['transitions'],
+            'transitions' => (!$canManage || $industry === 'travel-agency') ? [] : $definition['transitions'],
             'status_labels' => $statusLabels,
         ];
     }
