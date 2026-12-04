@@ -1,0 +1,93 @@
+{
+  "schema_version": 1,
+  "product": "car-wash-management",
+  "name": "داشبورد کارواش",
+  "layout": {
+    "sidebar": "right",
+    "header": true,
+    "content_width": "wide",
+    "responsive": true
+  },
+  "theme": {
+    "colors": {
+      "primary": "#2F7C8C",
+      "on_primary": "#FFFFFF",
+      "surface": "#F7F8F4",
+      "on_surface": "#202520",
+      "surface_variant": "#E8EEE7",
+      "outline": "#7A857B",
+      "danger": "#B3261E"
+    }
+  },
+  "navigation": [
+    {
+      "id": "overview",
+      "label": "نمای کلی",
+      "route": "/",
+      "permission": "reports.view",
+      "entitlement": "car-wash.operations.enabled"
+    },
+    {
+      "id": "records",
+      "label": "صف خدمات کارواش",
+      "route": "/records",
+      "permission": "industry.car-wash.view",
+      "entitlement": "car-wash.operations.enabled"
+    }
+  ],
+  "pages": [
+    {
+      "id": "overview",
+      "route": "/",
+      "title": "نمای کلی",
+      "permission": "reports.view",
+      "entitlement": "car-wash.operations.enabled",
+      "widgets": [
+        {
+          "id": "today-records",
+          "type": "stat",
+          "title": "تعداد صف خدمات کارواش امروز",
+          "permission": "industry.car-wash.view",
+          "entitlement": "car-wash.operations.enabled"
+        },
+        {
+          "id": "records-trend",
+          "type": "chart",
+          "title": "روند صف خدمات کارواش",
+          "permission": "reports.view",
+          "entitlement": "car-wash.operations.enabled"
+        },
+        {
+          "id": "recent-activity",
+          "type": "activity",
+          "title": "فعالیت‌های اخیر",
+          "permission": "reports.view",
+          "entitlement": "car-wash.operations.enabled"
+        },
+        {
+          "id": "records-table",
+          "type": "table",
+          "title": "آخرین صف خدمات کارواش",
+          "permission": "industry.car-wash.view",
+          "entitlement": "car-wash.operations.enabled"
+        }
+      ]
+    },
+    {
+      "id": "records",
+      "route": "/records",
+      "title": "صف خدمات کارواش",
+      "permission": "industry.car-wash.view",
+      "entitlement": "car-wash.operations.enabled",
+      "widgets": [
+        {
+          "id": "records-table",
+          "type": "table",
+          "title": "فهرست صف خدمات کارواش",
+          "permission": "industry.car-wash.view",
+          "entitlement": "car-wash.operations.enabled"
+        }
+      ]
+    }
+  ]
+}
