@@ -18,6 +18,7 @@ $assert($ok['valid']&&$ok['values']['count']===3,'Input normalization failed.');
 $bad=$v->validate($d,['count'=>9,'mode'=>'unsafe']);
 $assert(!$bad['valid']&&isset($bad['errors']['count'],$bad['errors']['mode']),'Range and enum constraints must be enforced.');
 $throws(static fn()=>$v->validate($d,['count'=>1,'untrusted'=>'x']));
+$throws(static fn()=>$v->validate($d,['label'=>str_repeat('x',70000)]));
 $throws(static fn()=>\App\Dashboard\DashboardActionDefinition::fromArray(['id'=>'bad','product'=>'education-management','title'=>'Bad','permission'=>'x','input_schema'=>[],'handler'=>'evil']));
 $throws(static fn()=>\App\Dashboard\DashboardActionDefinition::fromArray(['id'=>'bad','product'=>'education-management','title'=>'Bad','permission'=>'x','input_schema'=>[['name'=>'x','type'=>'enum']]]));
 $throws(static fn()=>\App\Dashboard\DashboardActionDefinition::fromArray(['id'=>'bad','product'=>'education-management','title'=>'Bad','permission'=>'x','input_schema'=>[['name'=>'x','type'=>'string','required'=>'yes']]]));
