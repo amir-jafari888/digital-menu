@@ -18,8 +18,11 @@ final class DashboardDataProviderRegistry
 
     public function fetch(string $product, TenantContext $context, DashboardDataQuery $query): DashboardDataResult
     {
-        if ($context->productId < 1 || $context->tenantId < 1 || $context->branchId < 1) {
-            throw new \DomainException('Dashboard data requires an authenticated tenant, product and selected branch.');
+        if ($context->productId < 1 || $context->tenantId < 1) {
+            throw new \DomainException('Dashboard data requires an authenticated tenant and product.');
+        }
+        if ($context->branchId < 1) {
+            return DashboardDataResult::unavailable('Select an accessible branch to view its dashboard data.');
         }
         foreach ($this->providers as $provider) {
             if ($provider->supports($product)) {
