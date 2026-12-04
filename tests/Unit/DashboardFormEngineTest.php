@@ -145,7 +145,7 @@ $assert($publicSchema['id'] === 'student-enrollment' && !isset($publicSchema['ha
 $catalog = \App\Dashboard\DashboardFormCatalog::build();
 $educationForms = $catalog['definitions']->forProduct('education-management');
 $assert(count($educationForms) === 1 && $educationForms[0]->id === 'student-create', 'The first real product form must be registered server-side.');
-$assert($educationForms[0]->supportsDrafts === false, 'Drafts must remain disabled until encrypted persistence and retention policy are available.');
+$assert($educationForms[0]->supportsDrafts === false, 'Drafts must remain opt-in until this form's data classification and product requirements explicitly enable them.');
 $assert($educationForms[0]->entitlement === 'education.operations.enabled', 'Education form must require the product operations entitlement.');
 
 $draftCipher = new \App\Dashboard\DashboardFormDraftCipher(str_repeat('test-key-', 5));
