@@ -37,9 +37,12 @@ Pull request: #21 (draft)
 - Uses the dedicated departure lifecycle; it does not expose generic IndustryVerticalService transitions for travel bookings.
 
 ### Education
-- Connects student creation to the Forms Engine.
-- Connects student update and archive to the Actions Engine; archive requires confirmation and idempotency.
-- Other Education service methods (courses, classes, enrollment, attendance, Resource linking and class transitions) still need Dashboard UI/catalog integration.
+- Connects student creation to the Forms Engine and student update/archive to the Actions Engine; archive requires confirmation and idempotency.
+- Registers Forms Engine workflows for course creation/publication/archive, class creation/lifecycle, classroom and instructor Resource linking, enrollment, attendance marking and enrollment transfer.
+- Builds select options from the selected branch's courses, classes, active students, Resources and enrollments; domain services revalidate every submitted identifier and invariant.
+- Uses the shared Resource Booking engine to reserve classroom and instructor availability before opening a class.
+- Lists courses, classes and enrollments through Education dashboard widgets.
+- Adds a branch-scoped attendance history table with localized attendance statuses; attendance marking and reading both use EducationService permission checks.
 
 ### Shared generic workflow engines
 - Generic vertical create forms and supported partial-edit forms are registered through the Forms Engine.
@@ -61,14 +64,14 @@ The PR's GitHub Actions pipeline runs:
 
 An initial CI run caught a namespace separator syntax issue; it was corrected. The latest code head `6f5b6b01028c308a8fba3d2cbe0ed140e2dc6fa8` passed all three workflow jobs: PHP 8.1 syntax/unit checks, MySQL 8.0 integration, and MariaDB 10.11 integration.
 
-## Known remaining work — do not mark Stage 4 complete yet
+## Remaining work — implementation vs acceptance
 
-1. Complete Education specialist workflows: courses, classes, enrollments, attendance, Resource linking, class booking and class lifecycle UI.
-2. Complete any additional specialist workflows found by the final capability audit that are not covered by the generic vertical, restaurant/cafe, salon, travel or Education student adapters.
-3. Add end-to-end browser coverage for representative workflows, including empty, loading, forbidden and failure states.
-4. Complete specialist negative tests for cross-tenant, cross-product, cross-branch, forged transitions, duplicate requests, concurrency and rollback.
-5. Verify all 21 product Preview pages and workflows in local XAMPP/browser. This environment has not been represented as locally tested.
-6. Record the final capability matrix and evidence for each of the 21 products.
+1. Complete a final 21-product capability/evidence matrix and confirm no additional specialist workflow is omitted. The current implementation covers the 16 generic vertical workflows plus restaurant, cafe, salon, travel agency and education adapters.
+2. Add browser-level end-to-end coverage for representative workflows, including empty, loading, forbidden and failure states. The repository currently has no Playwright/Cypress/Puppeteer browser-test harness; PHP integration and JavaScript syntax checks are not a substitute for browser acceptance.
+3. Run local XAMPP/browser acceptance for all 21 product Preview pages and representative workflow paths. This environment has not been represented as locally tested.
+4. Record screenshots or other reproducible evidence for the 21 Preview pages and explicitly mark any workflow that was not browser-tested.
+
+Backend workflow implementations and service-level integration tests should not be treated as blocked by these user-environment acceptance items.
 
 ## Acceptance rule
 
@@ -87,4 +90,4 @@ The generic vertical dashboard now uses the existing shared engines for common c
 - Dashboard create/edit submissions use the Forms Engine API. Generic vertical state transitions use the Actions Engine API, including authorization, rate-limit, audit and idempotency checks.
 - Domain services retain their own module permission, tenant/product/branch scope, transition and invariant checks. Module entitlements are enforced by the domain module-access boundary rather than an invented generic entitlement key.
 
-The shared-engine, Education, restaurant/cafe, salon and travel workflow changes are all included in the latest code head `6f5b6b01028c308a8fba3d2cbe0ed140e2dc6fa8`, which passed PHP 8.1 syntax/unit checks and both MySQL 8.0 and MariaDB 10.11 integration pipelines. Browser/XAMPP acceptance remains untested.
+The shared-engine, Education, restaurant/cafe, salon and travel workflow changes are included in this branch. Latest changes also add Education attendance history to the operations dashboard and tighten Forms Engine dropdown validation so required selects cannot silently submit their first option. CI results for the current head must be read before this implementation slice is considered green. Browser/XAMPP acceptance remains untested.
