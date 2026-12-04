@@ -13,6 +13,7 @@ $layout = $dashboard['layout'];
          data-sidebar="<?= e((string) $layout['sidebar']) ?>"
          data-content-width="<?= e((string) $layout['content_width']) ?>"
          dir="rtl">
+    <div class="dashboard-engine__content">
     <header class="dashboard-engine__heading">
         <div>
             <p class="dashboard-engine__eyebrow">داشبورد محصول</p>
@@ -89,4 +90,5 @@ $layout = $dashboard['layout'];
             <?php endforeach; ?>
         </div>
     <?php endif; ?>
+    </div>
 </section>
