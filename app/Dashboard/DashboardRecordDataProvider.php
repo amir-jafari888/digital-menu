@@ -58,12 +58,15 @@ final class DashboardRecordDataProvider implements DashboardDataProviderInterfac
             throw new \DomainException('A tenant, product and explicitly selected branch are required.');
         }
 
-        $range = ($query->from !== null && $query->to !== null)
-            ? DashboardDateRange::forDates($query->from, $query->to)
-            : DashboardDateRange::trailingDays(7);
-        $where = 'tenant_id=? AND ' . $config['product_column'] . '=? AND branch_id=? AND '
-            . $config['date_column'] . '>=? AND ' . $config['date_column'] . '<?';
-        $params = [$context->tenantId, $context->productId, $context->branchId, $range['start'], $range['end']];
+        $where = 'tenant_id=? AND ' . $config['product_column'] . '=? AND branch_id=?';
+        $params = [$context->tenantId, $context->productId, $context->branchId];
+        $range = null;
+        if ($query->from !== null && $query->to !== null) {
+            $range = DashboardDateRange::forDates($query->from, $query->to);
+            $where .= ' AND ' . $config['date_column'] . '>=? AND ' . $config['date_column'] . '<?';
+            $params[] = $range['start'];
+            $params[] = $range['end'];
+        }
 
         if (isset($query->filters['status']) && $query->filters['status'] !== '') {
             $where .= ' AND status=?';
@@ -92,8 +95,8 @@ final class DashboardRecordDataProvider implements DashboardDataProviderInterfac
             'per_page' => $limit,
             'total' => $total,
             'total_pages' => (int) ceil($total / $limit),
-            'from' => $range['start'],
-            'to_exclusive' => $range['end'],
+            'from' => $range['start'] ?? null,
+            'to_exclusive' => $range['end'] ?? null,
             'timezone' => DashboardDateRange::TIMEZONE,
             'unit' => $config['unit'],
             'branch_id' => $context->branchId,
