@@ -297,6 +297,11 @@ $createKey='actions-create-'.bin2hex(random_bytes(12));
 $createResult=$actionExecutor->execute($educationBranchContext,$createAction,$createInput,bin2hex(random_bytes(16)),$createKey);
 phase4Assert($createResult->status==='success'&&(int)($createResult->data['student_id']??0)>0,'Actions Engine must create a real Education student through its domain service.');
 $createdByAction=(int)$createResult->data['student_id'];
+$updateAction=$actionRegistry->get('education-management','student.update')['definition'];
+$updateResult=$actionExecutor->execute($educationBranchContext,$updateAction,['student_id'=>$createdByAction,'full_name'=>'Actions Engine Student Updated','student_code'=>'ACT-STU-01','phone'=>'09120001123','email'=>'updated-actions@example.test'],bin2hex(random_bytes(16)),'actions-update-'.bin2hex(random_bytes(12)));
+phase4Assert($updateResult->status==='success'&&($updateResult->data['updated']??false)===true,'Actions Engine must update a real Education student through its domain service and output contract.');
+phase4Assert((string)Database::scalar('SELECT full_name FROM education_students WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$createdByAction,$tenantIds['education'],$productIds['education'],$educationBranchId])==='Actions Engine Student Updated','Education action update must persist only in the selected branch.');
+
 $createReplay=$actionExecutor->execute($educationBranchContext,$createAction,$createInput,bin2hex(random_bytes(16)),$createKey);
 phase4Assert($createReplay->status==='success'&&(int)$createReplay->data['student_id']===$createdByAction,'Idempotent replay must return the original operation result without creating a duplicate.');
 $payloadConflict=$actionExecutor->execute($educationBranchContext,$createAction,array_merge($createInput,['full_name'=>'Different valid payload']),bin2hex(random_bytes(16)),$createKey);
@@ -317,7 +322,6 @@ phase4Assert($reusedConfirmation->status==='confirmation_required','A consumed c
 
 $educationOtherBranchId=(new BranchService())->create($tenantIds['education'],'Education action isolation branch','education-action-isolation');
 $educationOtherBranch=TenantContext::resolve($ownerId,$tenantIds['education'],$educationOtherBranchId,$productIds['education']);
-$updateAction=$actionRegistry->get('education-management','student.update')['definition'];
 $crossBranchUpdate=$actionExecutor->execute($educationOtherBranch,$updateAction,['student_id'=>$createdByAction,'full_name'=>'Cross Branch Attempt'],bin2hex(random_bytes(16)),'cross-branch-action-'.bin2hex(random_bytes(8)));
 phase4Assert($crossBranchUpdate->status==='conflict','Action handlers must preserve exact selected-branch isolation.');
 phase4Assert((string)Database::scalar('SELECT status FROM education_students WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$createdByAction,$tenantIds['education'],$productIds['education'],$educationBranchId])==='archived','A cross-branch action attempt must not mutate the source record.');
