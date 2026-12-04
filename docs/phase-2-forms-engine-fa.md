@@ -56,3 +56,18 @@ Draft persistence نیز تا آماده شدن لایه حفاظت داده ف�
 - چرخش کلید رمزنگاری با شناسه ذخیره‌شده در ستون `key_id` و Migration `033_dashboard_form_draft_key_rotation.sql` پشتیبانی می‌شود. هنگام بازنویسی یک Draft با کلید فعال رمزنگاری مجدد انجام می‌شود.
 - Create، Update و Archive هنرجو از Domain Service واقعی عبور می‌کنند؛ هر سه تغییر همراه با Audit Event در یک تراکنش ثبت می‌شوند.
 - دستور عملیاتی شمارش وابستگی کلیدها: `php bin/dashboard-form-drafts-key-usage.php`.
+
+## معیار تکمیل مرحله دوم
+
+هسته Forms Engine در این برش تکمیل شده است:
+
+- [x] قرارداد immutable و نسخه‌دار، ثبت فرم و نگاشت امن Action Handler
+- [x] اعتبارسنجی سمت سرور و تست منفی برای فیلدها، شرط‌ها، مراحل و گروه‌ها
+- [x] APIهای Schema، Validate، Create، Update و Soft Delete
+- [x] کنترل Tenant/Product/Branch، Permission، Entitlement، نشست و CSRF در مسیرهای عملیاتی
+- [x] Draft رمزنگاری‌شده با TTL، مالکیت، schema version، key rotation و پاکسازی
+- [x] اتصال end-to-end یک فرم واقعی به Domain Service آموزش، همراه با Audit و تست جداسازی شعبه
+- [x] تست واحد و Integration در CI برای MySQL 8 و MariaDB 10.11
+- [x] مستندات قرارداد، API، نگهداری Draft و چرخش کلید
+
+این تکمیل به معنی تولید فرم نمایشی برای تمام ۲۱ محصول نیست. هر فرم صنفی جدید باید هم‌زمان با وجود عملیات معتبر در Domain Service همان محصول ثبت شود؛ افزودن فرم بدون جریان دامنه‌ای واقعی، عمداً خارج از معیار پذیرش این مرحله است. Renderer، Stepper و تجربه نهایی مرورگر در فاز UI رودمپ قرار دارند و به این مرحله تعلق ندارند.
