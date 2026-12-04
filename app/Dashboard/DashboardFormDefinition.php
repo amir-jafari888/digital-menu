@@ -150,8 +150,9 @@ final class DashboardFormDefinition
             $normal['min_items'] = $minItems;
             $normal['max_items'] = $maxItems;
             $normal['fields'] = [];
+            $childIds = [];
             foreach ($field['fields'] as $child) {
-                $normal['fields'][] = self::normaliseField($child, $ids, $stepIds, $depth + 1);
+                $normal['fields'][] = self::normaliseField($child, $childIds, $stepIds, $depth + 1);
             }
         }
         return $normal;
