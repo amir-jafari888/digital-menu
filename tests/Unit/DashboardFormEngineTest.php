@@ -47,6 +47,8 @@ $definition = DashboardFormDefinition::fromArray([
 $validator = new DashboardFormValidator();
 $profile = $validator->validate($definition, ['full_name' => 'آزمایش', 'email' => 'bad-email'], 'profile');
 $assert(!$profile['valid'] && isset($profile['errors']['email']), 'Email format must be validated on the server.');
+$blankRequired = $validator->validate($definition, ['full_name' => '   '], 'profile');
+$assert(!$blankRequired['valid'] && isset($blankRequired['errors']['full_name']), 'Whitespace-only required values must be rejected.');
 $details = $validator->validate($definition, [
     'has_guardian' => true,
     'guardian_name' => 'سرپرست',
