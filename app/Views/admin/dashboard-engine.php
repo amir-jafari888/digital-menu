@@ -31,6 +31,10 @@ $workflowResource = match ((string) ($manifest['product'] ?? '')) {
          <?php if (($manifest['product'] ?? '') === 'travel-agency-management' && !empty($dashboardProductId)): ?>
          data-travel-api="<?= e(url('api/index.php/tenant/products/' . (int) $dashboardProductId . '/travel')) ?>"
          <?php endif; ?>
+         <?php if (!empty($dashboardProductId)): ?>
+         data-dashboard-actions-api="<?= e(url('api/index.php/tenant/products/' . (int) $dashboardProductId . '/actions')) ?>"
+         data-dashboard-forms-api="<?= e(url('api/index.php/tenant/products/' . (int) $dashboardProductId . '/forms')) ?>"
+         <?php endif; ?>
          <?php if (($manifest['product'] ?? '') === 'education-management' && !empty($dashboardProductId)): ?>
          data-education-actions-api="<?= e(url('api/index.php/tenant/products/' . (int) $dashboardProductId . '/actions')) ?>"
          data-education-forms-api="<?= e(url('api/index.php/tenant/products/' . (int) $dashboardProductId . '/forms')) ?>"
@@ -61,9 +65,7 @@ $workflowResource = match ((string) ($manifest['product'] ?? '')) {
             </form>
         <?php endif; ?>
     </header>
-    <?php if (($manifest['product'] ?? '') === 'education-management'): ?>
-        <div class="dashboard-engine__education-forms" data-education-forms></div>
-    <?php endif; ?>
+    <div class="dashboard-engine__education-forms" data-dashboard-forms></div>
 
     <?php if ($widgets === []): ?>
         <section class="dashboard-engine__state">
@@ -81,7 +83,7 @@ $workflowResource = match ((string) ($manifest['product'] ?? '')) {
                         <?php endif; ?>
                     </div>
                     <?php $workflow = $widget['workflow'] ?? null; ?>
-                    <?php if ($widget['type'] === 'table' && is_array($workflow) && !empty($workflow['create_allowed']) && is_array($workflow['fields'] ?? null)): ?>
+                    <?php if ($widget['type'] === 'table' && is_array($workflow) && ($workflow['industry'] ?? '') === 'salon' && !empty($workflow['create_allowed']) && is_array($workflow['fields'] ?? null)): ?>
                         <details class="dashboard-engine__workflow-create">
                             <summary>ثبت رکورد جدید</summary>
                             <form data-workflow-create-form data-workflow-form-id="<?= e((string) ($workflow['create_form_id'] ?? 'industry-record-create')) ?>">
