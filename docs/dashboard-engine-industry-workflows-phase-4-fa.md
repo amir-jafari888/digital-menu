@@ -59,7 +59,7 @@ The PR's GitHub Actions pipeline runs:
 - Integration tests against MySQL 8.0 and MariaDB 10.11.
 - Industry product and vertical integration suites.
 
-The first CI run caught a namespace separator syntax issue; it was corrected. Subsequent checks must be read from the latest PR head before this stage slice is considered green.
+An initial CI run caught a namespace separator syntax issue; it was corrected. The latest code head `6f5b6b01028c308a8fba3d2cbe0ed140e2dc6fa8` passed all three workflow jobs: PHP 8.1 syntax/unit checks, MySQL 8.0 integration, and MariaDB 10.11 integration.
 
 ## Known remaining work — do not mark Stage 4 complete yet
 
@@ -87,4 +87,4 @@ The generic vertical dashboard now uses the existing shared engines for common c
 - Dashboard create/edit submissions use the Forms Engine API. Generic vertical state transitions use the Actions Engine API, including authorization, rate-limit, audit and idempotency checks.
 - Domain services retain their own module permission, tenant/product/branch scope, transition and invariant checks. Module entitlements are enforced by the domain module-access boundary rather than an invented generic entitlement key.
 
-The shared-engine integration has passed PHP syntax, MySQL 8.0 and MariaDB 10.11 pipelines at commit `57f7f9c02bf56236a3bbfe1d2e537091bb217658`. Travel workflow UI and tests subsequently passed at commit `796be444fd3d405f10e81197506758eabbe4270e`. The latest CRM option-scoping test is pending its own CI result. Browser/XAMPP acceptance remains untested.
+The shared-engine, Education, restaurant/cafe, salon and travel workflow changes are all included in the latest code head `6f5b6b01028c308a8fba3d2cbe0ed140e2dc6fa8`, which passed PHP 8.1 syntax/unit checks and both MySQL 8.0 and MariaDB 10.11 integration pipelines. Browser/XAMPP acceptance remains untested.
