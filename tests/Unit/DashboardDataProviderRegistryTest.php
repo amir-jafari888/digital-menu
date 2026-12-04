@@ -29,4 +29,4 @@ $assert($result->state === 'unavailable', 'Unknown products must fail closed.');
 $noBranch = $registry->fetch('education-management', new TenantContext(1, 1, 1, 0, 9), DashboardDataQuery::fromArray([]));
 $assert($noBranch->state === 'unavailable', 'A dashboard without an explicitly selected branch must fail closed, never aggregate all branches.');
 
-echo "DashboardDataProviderRegistryTest: OK\\n";
+echo "DashboardDataProviderRegistryTest: OK\n";
