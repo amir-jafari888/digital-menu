@@ -19,12 +19,18 @@ final class SalonService
     /** @return array<string,mixed> */
     public function dashboardWorkflowDefinition(TenantContext $context): array
     {
-        $this->authorize($context,'salon.appointments.manage');
+        $this->authorize($context,'salon.appointments.view');
+        $canManage = true;
+        try {
+            $this->authorize($context,'salon.appointments.manage');
+        } catch (\\DomainException) {
+            $canManage = false;
+        }
         return [
             'industry' => 'salon',
             'subject_type' => 'salon_appointment',
             'statuses' => array_keys(self::APPOINTMENT_TRANSITIONS),
-            'transitions' => self::APPOINTMENT_TRANSITIONS,
+            'transitions' => $canManage ? self::APPOINTMENT_TRANSITIONS : [],
             'status_labels' => [
                 'pending'=>'در انتظار','confirmed'=>'تأییدشده','completed'=>'تکمیل‌شده',
                 'canceled'=>'لغوشده','no_show'=>'عدم مراجعه',
