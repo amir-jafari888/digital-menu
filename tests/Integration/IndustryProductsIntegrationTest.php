@@ -1068,7 +1068,7 @@ $education->linkStudentCustomer($contexts['education'],$studentId,$educationCust
 $courseId=$education->createCourse($contexts['education'],['code'=>'php-basics','title'=>'PHP Basics','duration_weeks'=>4,'price'=>2000000]);
 $education->setCourseStatus($contexts['education'],$courseId,'published');
 $classStart=(new DateTimeImmutable('+3 days'))->setTime(9,0,0);
-$classEnd=$classStart->modify('+14 days');
+$classEnd=$classStart->modify('+60 minutes');
 $classId=$education->createClass($contexts['education'],[
     'course_id'=>$courseId,'title'=>'PHP Basics - Group A','instructor_name'=>'Instructor',
     'starts_at'=>$classStart->format('Y-m-d H:i:s'),'ends_at'=>$classEnd->format('Y-m-d H:i:s'),'capacity'=>1
