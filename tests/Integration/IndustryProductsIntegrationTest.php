@@ -993,6 +993,18 @@ phase4Expect(DomainException::class,static function()use($salon,$salonBranchCont
 
 $education=new EducationService();
 $studentId=$education->createStudent($contexts['education'],['student_code'=>'STU-001','full_name'=>'Student One','phone'=>'09121111111']);
+$education->updateStudent($contexts['education'],$studentId,[
+    'student_code'=>'STU-001','full_name'=>'Student One Updated','phone'=>'09122222222','email'=>'student@example.test'
+]);
+phase4Assert(
+    (string)Database::scalar('SELECT full_name FROM education_students WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$studentId,$tenantIds['education'],$productIds['education'],0])==='Student One Updated'
+        && (int)Database::scalar("SELECT COUNT(*) FROM audit_events WHERE tenant_id=? AND actor_user_id=? AND event_key='education.student.updated' AND subject_id=?",[$tenantIds['education'],$ownerId,$studentId])===1,
+    'Education student update must be branch-scoped and atomically audited.'
+);
+phase4Expect(DomainException::class,static function()use($education,$educationBranchContext,$studentId):void{
+    $education->updateStudent($educationBranchContext,$studentId,['full_name'=>'Cross Branch','student_code'=>'STU-001','phone'=>'','email'=>'']);
+},'Education student update must reject records from another branch.');
+
 $educationDashboardProviders=DashboardWidgetProviderRegistry::create('education-management');
 $educationRecordsTable=$educationDashboardProviders->resolve(
     ['id'=>'records-table','type'=>'table','title'=>'Students'],
@@ -1034,6 +1046,16 @@ $classBooking=$education->linkClassBooking($contexts['education'],$classId,['cla
 phase4Assert((int)$classBooking['booking_id']>0,'Education class must reserve an actual classroom and instructor.');
 $enrollmentId=$education->enroll($contexts['education'],$classId,$studentId);
 $secondStudent=$education->createStudent($contexts['education'],['student_code'=>'STU-002','full_name'=>'Student Two']);
+$education->archiveStudent($contexts['education'],$secondStudent);
+phase4Assert(
+    (string)Database::scalar('SELECT status FROM education_students WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$secondStudent,$tenantIds['education'],$productIds['education'],0])==='archived'
+        && (int)Database::scalar("SELECT COUNT(*) FROM audit_events WHERE tenant_id=? AND actor_user_id=? AND event_key='education.student.archived' AND subject_id=?",[$tenantIds['education'],$ownerId,$secondStudent])===1,
+    'Education student archive must preserve the row and create an audit event.'
+);
+phase4Expect(DomainException::class,static function()use($education,$educationBranchContext,$secondStudent):void{
+    $education->archiveStudent($educationBranchContext,$secondStudent);
+},'Education student archive must reject records from another branch.');
+
 phase4Expect(DomainException::class,static function()use($education,$contexts,$classId,$secondStudent):void{
     $education->enroll($contexts['education'],$classId,$secondStudent);
 },'Class capacity must be enforced under a row lock.');
