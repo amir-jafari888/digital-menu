@@ -34,6 +34,11 @@ $workflowResource = match ((string) ($manifest['product'] ?? '')) {
          <?php if (!empty($dashboardProductId)): ?>
          data-dashboard-actions-api="<?= e(url('api/index.php/tenant/products/' . (int) $dashboardProductId . '/actions')) ?>"
          data-dashboard-forms-api="<?= e(url('api/index.php/tenant/products/' . (int) $dashboardProductId . '/forms')) ?>"
+         data-shared-workflow-forms-api="<?= e(url('api/index.php/tenant/products/' . (int) $dashboardProductId . '/forms')) ?>"
+         data-shared-workflow-actions-api="<?= e(url('api/index.php/tenant/products/' . (int) $dashboardProductId . '/actions')) ?>"
+         <?php if (!in_array((string) ($manifest['product'] ?? ''), ['restaurant-management', 'cafe-management', 'salon-management', 'travel-agency-management', 'education-management'], true)): ?>
+         data-shared-workflow-action-engine="1"
+         <?php endif; ?>
          <?php endif; ?>
          <?php if (($manifest['product'] ?? '') === 'education-management' && !empty($dashboardProductId)): ?>
          data-education-actions-api="<?= e(url('api/index.php/tenant/products/' . (int) $dashboardProductId . '/actions')) ?>"
@@ -86,7 +91,7 @@ $workflowResource = match ((string) ($manifest['product'] ?? '')) {
                     <?php if ($widget['type'] === 'table' && is_array($workflow) && ($workflow['industry'] ?? '') === 'salon' && !empty($workflow['create_allowed']) && is_array($workflow['fields'] ?? null)): ?>
                         <details class="dashboard-engine__workflow-create">
                             <summary>ثبت رکورد جدید</summary>
-                            <form data-workflow-create-form data-workflow-form-id="<?= e((string) ($workflow['create_form_id'] ?? 'industry-record-create')) ?>">
+                            <form data-workflow-create-form data-workflow-direct-endpoint="1" data-workflow-form-id="<?= e((string) ($workflow['create_form_id'] ?? 'industry-record-create')) ?>">
                                 <?php if (!empty($workflow['requires_code'])): ?>
                                     <label>کد یکتا
                                         <input type="text" name="code" minlength="2" maxlength="60" pattern="[A-Za-z0-9][A-Za-z0-9._-]{1,59}" required>
