@@ -8,6 +8,14 @@ use App\Core\TenantContext;
 
 final class HospitalityService
 {
+    private const TICKET_TRANSITIONS = [
+        'queued'=>['preparing','canceled'],
+        'preparing'=>['ready','canceled'],
+        'ready'=>['served','canceled'],
+        'served'=>[],
+        'canceled'=>[],
+    ];
+
     /** @return array<string,mixed> */
     public function dashboardTicketWorkflowDefinition(TenantContext $context): array
     {
@@ -15,16 +23,10 @@ final class HospitalityService
         $canManage = true;
         try {
             $this->authorize($context, 'hospitality.kitchen.manage');
-        } catch (\\DomainException) {
+        } catch (\DomainException) {
             $canManage = false;
         }
-        $transitions = [
-            'queued'=>['preparing','canceled'],
-            'preparing'=>['ready','canceled'],
-            'ready'=>['served','canceled'],
-            'served'=>[],
-            'canceled'=>[],
-        ];
+        $transitions = self::TICKET_TRANSITIONS;
         return [
             'statuses'=>array_keys($transitions),
             'transitions'=>$canManage ? $transitions : [],
@@ -145,13 +147,7 @@ final class HospitalityService
                 throw new \DomainException('Kitchen ticket not found in the selected scope.');
             }
             $current = (string) $ticket['status'];
-            $allowed = [
-                'queued'=>['preparing','canceled'],
-                'preparing'=>['ready','canceled'],
-                'ready'=>['served','canceled'],
-                'served'=>[],
-                'canceled'=>[],
-            ];
+            $allowed = self::TICKET_TRANSITIONS;
             if ($current === $nextStatus) {
                 $pdo->commit();
                 return;
