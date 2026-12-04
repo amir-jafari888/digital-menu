@@ -15,7 +15,7 @@ use App\Core\TenantContext;
 final class DashboardWidgetProviderRegistry
 {
     /**
-     * @var array<string,array{table:string,product_column:string,date_column:string,code_expression:string,unit:string}>
+     * @var array<string,array{table:string,product_column:string,date_column:string,code_expression:string,unit:string,date_label?:string}>
      */
     private const RECORD_CONFIG = [
         'cafe-management' => ['table' => 'orders', 'product_column' => 'saas_product_id', 'date_column' => 'placed_at', 'code_expression' => 'code', 'unit' => 'سفارش'],
