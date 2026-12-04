@@ -2366,6 +2366,20 @@ $router->post('/tenant/products/{productId}/industry-workflow/{recordId}/links/i
 });
 
 // Phase 4.4: explicit Trip/Departure capacity and Hotel room operations.
+$router->get('/tenant/products/{productId}/travel/resources', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+        Response::ok(['resources'=>(new BookingVerticalService())->dashboardDepartureResources($context)]);
+    } catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->get('/tenant/products/{productId}/travel/customers', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+        Response::ok(['customers'=>(new BookingVerticalService())->dashboardCustomers($context)]);
+    } catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
 $router->get('/tenant/products/{productId}/travel/trips', static function (array $params): void {
     if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
     try {
