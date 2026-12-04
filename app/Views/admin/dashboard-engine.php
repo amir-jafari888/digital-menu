@@ -7,13 +7,18 @@ $page = $dashboard['page'];
 $widgets = $dashboard['widgets'];
 $themeCss = (new \App\Dashboard\DashboardTheme())->cssVariables($dashboard['theme']);
 $layout = $dashboard['layout'];
+$workflowResource = match ((string) ($manifest['product'] ?? '')) {
+    'restaurant-management', 'cafe-management' => 'orders',
+    'salon-management' => 'salon/appointments',
+    default => 'industry-workflow',
+};
 ?>
 <style><?= $themeCss ?></style>
 <section class="dashboard-engine"
          data-sidebar="<?= e((string) $layout['sidebar']) ?>"
          data-content-width="<?= e((string) $layout['content_width']) ?>"
          <?php if (!empty($dashboardProductId)): ?>
-         data-workflow-api="<?= e(url('api/index.php/tenant/products/' . (int) $dashboardProductId . '/industry-workflow')) ?>"
+         data-workflow-api="<?= e(url('api/index.php/tenant/products/' . (int) $dashboardProductId . '/' . $workflowResource)) ?>"
          data-workflow-branch="<?= (int) ($dashboard['branch_id'] ?? 0) ?>"
          <?php endif; ?>
          dir="rtl">
@@ -102,7 +107,7 @@ $layout = $dashboard['layout'];
                                         <?php if (is_array($workflow)): ?>
                                             <?php
                                             $recordStatus = (string) ($row['status'] ?? '');
-                                            $availableTransitions = $workflow['transitions'][$recordStatus] ?? [];
+                                            $availableTransitions = !empty($row['has_kitchen_ticket']) ? [] : ($workflow['transitions'][$recordStatus] ?? []);
                                             $statusLabels = $workflow['status_labels'] ?? [];
                                             ?>
                                             <td class="dashboard-engine__workflow-actions">
@@ -116,7 +121,7 @@ $layout = $dashboard['layout'];
                                                     </select>
                                                     <button type="button" data-workflow-transition="<?= (int) ($row['id'] ?? 0) ?>">ثبت</button>
                                                 <?php else: ?>
-                                                    <span class="dashboard-engine__workflow-terminal">بدون اقدام بعدی</span>
+                                                    <span class="dashboard-engine__workflow-terminal"><?= !empty($row['has_kitchen_ticket']) ? 'از مسیر آشپزخانه' : 'بدون اقدام بعدی' ?></span>
                                                 <?php endif; ?>
                                             </td>
                                         <?php endif; ?>
