@@ -249,7 +249,7 @@ final class OrderService
             $pdo->commit();
         } catch (Throwable $e) {
             if ($pdo->inTransaction()) $pdo->rollBack();
-            if ($idempotencyKey !== '' && $e instanceof \\PDOException && ((string)$e->getCode()==='40001'||in_array((int)($e->errorInfo[1]??0),[1205,1213],true))) {
+            if ($idempotencyKey !== '' && $e instanceof \PDOException && ((string)$e->getCode()==='40001'||in_array((int)($e->errorInfo[1]??0),[1205,1213],true))) {
                 for($attempt=1;$attempt<=4;$attempt++){
                     usleep(25000*$attempt);
                     $concurrent=Database::one('SELECT id,request_hash FROM orders WHERE tenant_id=? AND saas_product_id=? AND idempotency_key=? LIMIT 1',[$tenantId,$menuProductId,$idempotencyKey]);
