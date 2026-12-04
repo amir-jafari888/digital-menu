@@ -266,14 +266,16 @@
                     input = element('select', '');
                     var placeholder = element('option', 'انتخاب کنید');
                     placeholder.value = '';
-                    placeholder.disabled = true;
-                    placeholder.selected = true;
                     input.appendChild(placeholder);
                     (Array.isArray(field.options) ? field.options : []).forEach(function (optionData) {
                         var option = element('option', optionData.label || optionData.value);
                         option.value = String(optionData.value);
                         input.appendChild(option);
                     });
+                    placeholder.disabled = true;
+                    placeholder.setAttribute('disabled', 'disabled');
+                    placeholder.selected = true;
+                    input.selectedIndex = 0;
                 } else if (field.type === 'textarea') {
                     input = element('textarea', '');
                 } else {
