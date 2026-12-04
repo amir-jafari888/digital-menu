@@ -287,6 +287,64 @@ $branchDashboard=$dashboardService->resolve('restaurant-management','/',$branchC
 // education branch and reject a mismatched product context.
 $educationBranchId=(new BranchService())->create($tenantIds['education'],'Education provider branch','education-provider-branch');
 $educationBranchContext=TenantContext::resolve($ownerId,$tenantIds['education'],$educationBranchId,$productIds['education']);
+$actionRegistry=\App\Dashboard\DashboardActionCatalog::build();
+$actionExecutor=new \App\Dashboard\DashboardActionExecutor($actionRegistry);
+$createAction=$actionRegistry->get('education-management','student.create')['definition'];
+$createInput=['full_name'=>'Actions Engine Student','student_code'=>'ACT-STU-01','phone'=>'09120001122','email'=>'actions@example.test'];
+$createKey='actions-create-'.bin2hex(random_bytes(12));
+$createResult=$actionExecutor->execute($educationBranchContext,$createAction,$createInput,bin2hex(random_bytes(16)),$createKey);
+phase4Assert($createResult->status==='success'&&(int)($createResult->data['student_id']??0)>0,'Actions Engine must create a real Education student through its domain service.');
+$createdByAction=(int)$createResult->data['student_id'];
+$createReplay=$actionExecutor->execute($educationBranchContext,$createAction,$createInput,bin2hex(random_bytes(16)),$createKey);
+phase4Assert($createReplay->status==='success'&&(int)$createReplay->data['student_id']===$createdByAction,'Idempotent replay must return the original operation result without creating a duplicate.');
+$payloadConflict=$actionExecutor->execute($educationBranchContext,$createAction,array_merge($createInput,['full_name'=>'Different valid payload']),bin2hex(random_bytes(16)),$createKey);
+phase4Assert($payloadConflict->status==='conflict','A reused idempotency key must reject a different valid payload.');
+$archiveAction=$actionRegistry->get('education-management','student.archive')['definition'];
+$archiveInput=['student_id'=>$createdByAction];$archiveKey='actions-archive-'.bin2hex(random_bytes(12));
+$missingConfirmation=$actionExecutor->execute($educationBranchContext,$archiveAction,$archiveInput,bin2hex(random_bytes(16)),$archiveKey);
+phase4Assert($missingConfirmation->status==='confirmation_required','Destructive actions must require a fresh confirmation token.');
+$confirmation=$actionExecutor->confirmation($educationBranchContext,$archiveAction,$archiveInput,bin2hex(random_bytes(16)));
+$archived=$actionExecutor->execute($educationBranchContext,$archiveAction,$archiveInput,bin2hex(random_bytes(16)),$archiveKey,$confirmation);
+phase4Assert($archived->status==='success'&&($archived->data['archived']??false)===true,'A confirmed destructive action must dispatch to the domain archive service.');
+$replayConfirmation=$actionExecutor->confirmation($educationBranchContext,$archiveAction,$archiveInput,bin2hex(random_bytes(16)));
+$archiveReplay=$actionExecutor->execute($educationBranchContext,$archiveAction,$archiveInput,bin2hex(random_bytes(16)),$archiveKey,$replayConfirmation);
+phase4Assert($archiveReplay->status==='success'&&(int)$archiveReplay->data['student_id']===$createdByAction,'A confirmed idempotent destructive replay must not repeat the domain mutation.');
+phase4Assert((string)Database::scalar('SELECT status FROM education_students WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$createdByAction,$tenantIds['education'],$productIds['education'],$educationBranchId])==='archived','Confirmed student archive must be branch-scoped and persisted.');
+$reusedConfirmation=$actionExecutor->execute($educationBranchContext,$archiveAction,$archiveInput,bin2hex(random_bytes(16)),'archive-replay-with-consumed-token-'.bin2hex(random_bytes(6)),$replayConfirmation);
+phase4Assert($reusedConfirmation->status==='confirmation_required','A consumed confirmation token must not be replayable under a different idempotency key.');
+
+$educationOtherBranchId=(new BranchService())->create($tenantIds['education'],'Education action isolation branch','education-action-isolation');
+$educationOtherBranch=TenantContext::resolve($ownerId,$tenantIds['education'],$educationOtherBranchId,$productIds['education']);
+$updateAction=$actionRegistry->get('education-management','student.update')['definition'];
+$crossBranchUpdate=$actionExecutor->execute($educationOtherBranch,$updateAction,['student_id'=>$createdByAction,'full_name'=>'Cross Branch Attempt'],bin2hex(random_bytes(16)),'cross-branch-action-'.bin2hex(random_bytes(8)));
+phase4Assert($crossBranchUpdate->status==='conflict','Action handlers must preserve exact selected-branch isolation.');
+phase4Assert((string)Database::scalar('SELECT status FROM education_students WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$createdByAction,$tenantIds['education'],$productIds['education'],$educationBranchId])==='archived','A cross-branch action attempt must not mutate the source record.');
+
+Database::pdo()->exec("CREATE TABLE IF NOT EXISTS test_dashboard_action_barriers (barrier_id VARCHAR(64) NOT NULL PRIMARY KEY,released TINYINT(1) NOT NULL DEFAULT 0) ENGINE=InnoDB");
+Database::pdo()->exec("CREATE TABLE IF NOT EXISTS test_dashboard_action_barrier_workers (barrier_id VARCHAR(64) NOT NULL,worker_key VARCHAR(100) NOT NULL,PRIMARY KEY(barrier_id,worker_key)) ENGINE=InnoDB");
+$actionBarrier=bin2hex(random_bytes(12));$concurrentActionId='test.concurrent';$concurrentKey='concurrent-action-'.$actionBarrier;$concurrentPayloadHash=hash('sha256','same-payload');
+Database::run('INSERT INTO test_dashboard_action_barriers(barrier_id,released) VALUES(?,0)',[$actionBarrier]);
+$actionProcesses=[];
+for($workerIndex=1;$workerIndex<=2;$workerIndex++){
+    $workerKey='worker-'.$workerIndex;
+    $command=[PHP_BINARY,__DIR__.'/DashboardActionIdempotencyWorker.php',(string)$educationBranchContext->tenantId,(string)$educationBranchContext->userId,(string)$educationBranchContext->membershipId,(string)$educationBranchContext->productId,(string)$educationBranchContext->branchId,$concurrentActionId,$concurrentKey,$concurrentPayloadHash,$actionBarrier,$workerKey];
+    $pipes=[];$process=proc_open($command,[0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']],$pipes,__DIR__);
+    if(!is_resource($process))throw new RuntimeException('Could not start Dashboard Action idempotency worker.');
+    fclose($pipes[0]);$actionProcesses[]=['process'=>$process,'pipes'=>$pipes];
+}
+$workerDeadline=microtime(true)+15;
+do{$ready=(int)Database::scalar('SELECT COUNT(*) FROM test_dashboard_action_barrier_workers WHERE barrier_id=?',[$actionBarrier]);if($ready===2)break;usleep(10000);}while(microtime(true)<$workerDeadline);
+phase4Assert($ready===2,'Both action idempotency workers must reach the synchronization barrier.');
+Database::run('UPDATE test_dashboard_action_barriers SET released=1 WHERE barrier_id=?',[$actionBarrier]);
+$workerStates=[];
+foreach($actionProcesses as $worker){$stdout=trim(stream_get_contents($worker['pipes'][1]));$stderr=trim(stream_get_contents($worker['pipes'][2]));fclose($worker['pipes'][1]);fclose($worker['pipes'][2]);$exitCode=proc_close($worker['process']);phase4Assert($exitCode===0&&$stderr==='','Action idempotency worker failed: '.$stderr);$workerStates[]=$stdout;}
+phase4Assert(count(array_filter($workerStates,static fn(string $state):bool=>$state==='started'))===1&&count(array_intersect($workerStates,['processing','replayed']))===1,'Concurrent requests sharing one idempotency key must produce exactly one execution owner.');
+phase4Assert((string)Database::scalar("SELECT status FROM dashboard_action_idempotency WHERE tenant_id=? AND product_id=? AND branch_id=? AND user_id=? AND action_id=? AND idempotency_key=?",[$educationBranchContext->tenantId,$educationBranchContext->productId,$educationBranchContext->branchId,$educationBranchContext->userId,$concurrentActionId,$concurrentKey])==='completed','The winning concurrent idempotency operation must persist its completed result.');
+Database::run('DELETE FROM dashboard_action_idempotency WHERE tenant_id=? AND product_id=? AND branch_id=? AND user_id=? AND action_id=? AND idempotency_key=?',[$educationBranchContext->tenantId,$educationBranchContext->productId,$educationBranchContext->branchId,$educationBranchContext->userId,$concurrentActionId,$concurrentKey]);
+Database::run('DELETE FROM test_dashboard_action_barrier_workers WHERE barrier_id=?',[$actionBarrier]);
+Database::run('DELETE FROM test_dashboard_action_barriers WHERE barrier_id=?',[$actionBarrier]);
+
+
 $formCatalog=DashboardFormCatalog::build();
 $studentFormDefinition=$formCatalog['definitions']->get('education-management','student-create');
 $formActions=new DashboardFormActionService($formCatalog['actions']);

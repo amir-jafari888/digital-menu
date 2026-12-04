@@ -7,7 +7,7 @@ Actions are immutable, versioned, server-registered definitions paired with serv
 - `DashboardActionDefinition`: product/action identity, version, input/output metadata, permission, optional entitlement, sensitivity, confirmation, idempotency, retry policy, timeout metadata, rate limit and active state.
 - `DashboardActionRegistry`: duplicate-safe exact Product + Action lookup.
 - `DashboardActionContext`: immutable identity derived from the authenticated `TenantContext`, including exact selected branch and request ID.
-- `DashboardActionValidator`: strict allow-listed input fields, bounded payload and type/range/enum/date checks.
+- `DashboardActionValidator`: strict allow-listed input/output fields, bounded payload and recursive bounded array/object schemas, with type/range/enum/date checks.
 - `DashboardActionExecutor`: rechecks published product/subscription, permission and entitlement at execution; applies rate limiting, confirmation and idempotency; standardizes results and logs failures without exposing exceptions.
 
 ## HTTP API
@@ -28,5 +28,5 @@ Idempotency and confirmation payload hashes include the action schema version so
 Definitions carry timeout and retry metadata; handlers are synchronous and no queue is implied. PHP request execution limits remain controlled by hosting configuration; the executor does not pretend to provide hard preemption. A future asynchronous action must add a real durable worker before enabling async status or retry semantics. Add product actions only with a real domain service and matching integration tests.
 
 ## Verification
-Run `php tests/Unit/DashboardActionEngineTest.php` and the existing Dashboard/Form suites. Full database integration must apply migrations on MySQL 8 and MariaDB 10.11. Browser/XAMPP acceptance is environment-specific and must be performed against the local deployment.
+Run `php tests/Unit/DashboardActionEngineTest.php` and the existing Dashboard/Form suites. The industry integration suite also exercises real Education create/archive dispatch, replay and payload-mismatch handling, one-time confirmation, cross-branch rejection and a two-process idempotency race. Full database integration must apply migrations on MySQL 8 and MariaDB 10.11. Browser/XAMPP acceptance is environment-specific and must be performed against the local deployment.
 \n## Housekeeping\n\nRun `php bin/dashboard-actions-prune.php 500` periodically to remove expired idempotency results and stale confirmation tokens. Rows left in `processing` are intentionally excluded because the engine cannot prove whether an external/domain mutation committed before an unexpected failure.\n
