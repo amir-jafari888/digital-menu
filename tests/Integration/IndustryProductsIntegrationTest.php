@@ -1152,6 +1152,22 @@ $menuService->assignExisting($contexts['restaurant'],$legacy);
 phase4Assert((int)Database::scalar('SELECT saas_product_id FROM menus WHERE id=?',[$legacy])===$productIds['restaurant'],'Explicit legacy assignment must persist selected product.');
 phase4Expect(DomainException::class,static function()use($menuService,$contexts,$legacy):void{$menuService->assignExisting($contexts['cafe'],$legacy);},'Menu ownership cannot move across SaaS products.');
 
+$otherBranchId=(new BranchService())->create($tenantIds['restaurant'],'Restricted branch','restricted-branch');
+$branchService=new BranchService();
+$branchService->grantScope($tenantIds['restaurant'],$contexts['restaurant']->membershipId,[$branchId]);
+$restrictedBranchContext=TenantContext::resolve($ownerId,$tenantIds['restaurant'],$branchId,$productIds['restaurant']);
+$restrictedBranchOptions=$branchService->accessibleFor($restrictedBranchContext);
+$restrictedBranchIds=array_map(static fn(array $branch):int=>(int)$branch['id'],$restrictedBranchOptions);
+phase4Assert(
+    in_array(0,$restrictedBranchIds,true)
+        && in_array($branchId,$restrictedBranchIds,true)
+        && !in_array($otherBranchId,$restrictedBranchIds,true),
+    'Branch selector options must respect selected membership scopes and never expose another branch.'
+);
+phase4Expect(DomainException::class,static function()use($ownerId,$tenantIds,$otherBranchId,$productIds):void{
+    TenantContext::resolve($ownerId,$tenantIds['restaurant'],$otherBranchId,$productIds['restaurant']);
+},'Selected branch scope must be enforced again when the submitted branch id is resolved.');
+
 Database::pdo()->exec('DROP TABLE IF EXISTS test_inventory_concurrency_workers');
 Database::pdo()->exec('DROP TABLE IF EXISTS test_inventory_concurrency_barriers');
 
