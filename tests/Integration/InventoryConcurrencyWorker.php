@@ -44,8 +44,16 @@ try {
     if($action==='production') {
         $recipeId=(int)$targetId;
         $batchCode='RACE-'.strtoupper(substr(hash('sha256',$workerKey),0,16));
-        (new InventoryProductionService())->produce($context,$recipeId,'1.000',$batchCode,$workerKey);
-        exit(0);
+        $service=new InventoryProductionService();
+        for($attempt=1;$attempt<=4;$attempt++){
+            try{$service->produce($context,$recipeId,'1.000',$batchCode,$workerKey);exit(0);}
+            catch(PDOException $error){
+                $deadlock=(string)$error->getCode()==='40001'||(int)($error->errorInfo[1]??0)===1213;
+                if(!$deadlock||$attempt===4)throw $error;
+                usleep(50000*$attempt);
+            }
+        }
+        exit(1);
     }
     if($action==='booking') {
         $startsAt=(string)($argv[9]??'');
