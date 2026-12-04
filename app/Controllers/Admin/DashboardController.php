@@ -53,9 +53,8 @@ final class DashboardController extends BaseAdminController
                         Request::int('branch_id'),
                         $productId
                     );
-                    $access = (new ProductAccessService())->assertOperational($context);
                     $dashboard = (new DashboardPageService())->resolve(
-                        (string) $access['product']['slug'],
+                        $productSlug,
                         '/',
                         $context
                     );
