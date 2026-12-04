@@ -31,9 +31,9 @@ final class EducationService
         $phone=trim((string)($input['phone']??''));
         $email=trim((string)($input['email']??''));
         if($name===''||mb_strlen($name)>160||mb_strlen($code)>60||mb_strlen($phone)>20||mb_strlen($email)>190){
-            throw new \\InvalidArgumentException('Invalid student details.');
+            throw new \InvalidArgumentException('Invalid student details.');
         }
-        if($email!==''&&!filter_var($email,FILTER_VALIDATE_EMAIL))throw new \\InvalidArgumentException('Invalid student email.');
+        if($email!==''&&!filter_var($email,FILTER_VALIDATE_EMAIL))throw new \InvalidArgumentException('Invalid student email.');
         $pdo=Database::pdo();
         $pdo->beginTransaction();
         try {
@@ -49,7 +49,7 @@ final class EducationService
             );
             $pdo->commit();
             return $id;
-        } catch (\\Throwable $e) {
+        } catch (\Throwable $e) {
             if($pdo->inTransaction())$pdo->rollBack();
             throw $e;
         }
