@@ -93,7 +93,7 @@ final class IndustryVerticalService
             'industry' => $industry,
             'subject_type' => $definition['table'],
             'statuses' => array_values($definition['statuses']),
-            'transitions' => $definition['transitions'],
+            'transitions' => $industry === 'travel-agency' ? [] : $definition['transitions'],
             'status_labels' => $statusLabels,
         ];
     }
