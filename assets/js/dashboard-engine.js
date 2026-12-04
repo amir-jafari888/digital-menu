@@ -110,6 +110,34 @@
         if (dialog && !dialog.open) dialog.showModal();
     }
 
+    root.addEventListener('submit', function (event) {
+        var form = event.target.closest('[data-workflow-create-form]');
+        if (!form) return;
+        event.preventDefault();
+        var submitButton = form.querySelector('button[type="submit"]');
+        var errorTarget = form.querySelector('[data-workflow-create-error]');
+        var payload = {};
+        new FormData(form).forEach(function (value, key) {
+            if (value === '') return;
+            var input = form.elements.namedItem(key);
+            var fieldType = input && input.getAttribute ? input.getAttribute('data-workflow-field-type') : '';
+            if (fieldType === 'datetime') value = String(value).replace('T', ' ') + ':00';
+            payload[key] = value;
+        });
+        if (errorTarget) errorTarget.textContent = '';
+        if (submitButton) submitButton.disabled = true;
+        request(apiBase, 'POST', payload).then(function () {
+            global.location.reload();
+        }).catch(function (error) {
+            if (errorTarget) {
+                errorTarget.textContent = error && error.payload && error.payload.error
+                    ? String(error.payload.error)
+                    : (error && error.message ? error.message : 'ثبت رکورد انجام نشد.');
+            }
+            if (submitButton) submitButton.disabled = false;
+        });
+    });
+
     root.addEventListener('click', function (event) {
         var detailButton = event.target.closest('[data-workflow-detail]');
         if (detailButton) {
