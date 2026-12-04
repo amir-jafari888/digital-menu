@@ -26,6 +26,8 @@ use App\Core\Session;
 use App\Core\Validator;
 use App\Dashboard\DashboardConfigException;
 use App\Dashboard\DashboardEngine;
+use App\Dashboard\DashboardFormCatalog;
+use App\Dashboard\DashboardFormActionService;
 use App\Models\Campaign;
 use App\Models\Category;
 use App\Models\ContactMessage;
@@ -161,6 +163,47 @@ $router->get('/tenant/products/{productId}/dashboard', static function (array $p
     }
 
     Response::ok(['dashboard' => $manifest]);
+});
+
+
+// Schema-driven Dashboard Forms: only trusted server catalog entries are exposed.
+$router->get('/tenant/products/{productId}/forms', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    $productId = (int) $params['productId'];
+    $context = current_tenant_product_context($productId, Request::int('branch_id'));
+    $productSlug = (string) Database::scalar('SELECT slug FROM saas_products WHERE id=?', [$productId]);
+    $catalog = DashboardFormCatalog::build();
+    $forms = [];
+    foreach ($catalog['definitions']->forProduct($productSlug) as $definition) {
+        if (!(new AuthorizationService())->allows($context, $definition->permission)) continue;
+        if ($definition->entitlement !== null && !(new \App\Services\EntitlementService())->allows($context, $definition->entitlement)) continue;
+        $forms[] = $definition->toArray();
+    }
+    Response::ok(['forms' => $forms]);
+});
+
+$router->post('/tenant/products/{productId}/forms/{formId}/records', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $productId = (int) $params['productId'];
+    $context = current_tenant_product_context($productId, Request::int('branch_id'));
+    if ($context->branchId < 1) Response::error('ابتدا شعبه فعال را انتخاب کن.',409);
+    $productSlug = (string) Database::scalar('SELECT slug FROM saas_products WHERE id=?', [$productId]);
+    $catalog = DashboardFormCatalog::build();
+    try {
+        $definition = $catalog['definitions']->get($productSlug, (string) $params['formId']);
+        $result = (new DashboardFormActionService($catalog['actions']))->create($context, $definition, Request::all());
+        if (($result['state'] ?? null) === 'invalid') Response::error('اطلاعات فرم معتبر نیست.',422,['errors'=>$result['errors']]);
+        Response::ok(['result'=>$result],201);
+    } catch (InvalidArgumentException $e) {
+        Response::error($e->getMessage(),422);
+    } catch (OutOfBoundsException $e) {
+        Response::error('فرم مورد نظر پیدا نشد.',404);
+    } catch (DomainException $e) {
+        Response::error($e->getMessage(),403);
+    } catch (PDOException $e) {
+        Response::error('ثبت اطلاعات با محدودیت داده مواجه شد.',409);
+    }
 });
 
 
