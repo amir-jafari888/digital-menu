@@ -293,17 +293,6 @@ final class OrderService
                 );
             }
 
-            if ($context !== null) {
-                (new WorkflowReportingService())->recordTransition(
-                    $context,
-                    'order',
-                    $orderId,
-                    'status.changed',
-                    $current,
-                    $status,
-                    ''
-                );
-            }
             $pdo->commit();
         } catch (Throwable $e) {
             if ($pdo->inTransaction()) $pdo->rollBack();
@@ -515,10 +504,21 @@ final class OrderService
                     (int) $order['total']
                 );
                 if ($points > 0) {
-                    Database::run('UPDATE orders SET points_earned = ? WHERE id = ?', [$points, $orderId]);
+                    Database::run('UPDATE orders SET points_earned = ? WHERE id = ?', [$points]);
                 }
             }
 
+            if ($context !== null) {
+                (new WorkflowReportingService())->recordTransition(
+                    $context,
+                    'order',
+                    $orderId,
+                    'status.changed',
+                    $current,
+                    $status,
+                    ''
+                );
+            }
             $pdo->commit();
         } catch (Throwable $e) {
             $pdo->rollBack();
