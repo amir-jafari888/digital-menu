@@ -82,10 +82,10 @@ $dashboardManifest = $dashboardManifest ?? null;
 if (is_array($dashboardManifest)) {
     // Only link to routes that are actually registered in the admin front controller.
     $routeMap = [
-        '/' => ['key' => 'dashboard', 'href' => admin_url(), 'icon' => 'dashboard'],
-        '/orders' => ['key' => 'orders', 'href' => admin_url('orders'), 'icon' => 'orders'],
-        '/products' => ['key' => 'products', 'href' => admin_url('products'), 'icon' => 'products'],
-        '/customers' => ['key' => 'customers', 'href' => admin_url('customers'), 'icon' => 'customers'],
+        '/' => ['key' => 'dashboard', 'href' => admin_url(), 'icon' => 'dashboard', 'ability' => null],
+        '/orders' => ['key' => 'orders', 'href' => admin_url('orders'), 'icon' => 'orders', 'ability' => 'orders.view'],
+        '/products' => ['key' => 'products', 'href' => admin_url('products'), 'icon' => 'products', 'ability' => 'products.view'],
+        '/customers' => ['key' => 'customers', 'href' => admin_url('customers'), 'icon' => 'customers', 'ability' => 'customers.view'],
     ];
     $productItems = [];
     foreach (($dashboardManifest['navigation'] ?? []) as $navItem) {
@@ -99,7 +99,7 @@ if (is_array($dashboardManifest)) {
             'label' => (string) ($navItem['label'] ?? ''),
             'href' => $target['href'],
             'icon' => $target['icon'],
-            'ability' => null,
+            'ability' => $target['ability'],
         ];
     }
 
