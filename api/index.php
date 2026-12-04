@@ -170,7 +170,8 @@ $router->get('/tenant/products/{productId}/dashboard', static function (array $p
 $router->get('/tenant/products/{productId}/forms', static function (array $params): void {
     if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
     $productId = (int) $params['productId'];
-    $context = current_tenant_product_context($productId, Request::int('branch_id'));
+    $context = current_tenant_product_context($productId, (int) Request::query('branch_id','0'));
+    if ($context->branchId < 1) Response::error('ابتدا شعبه فعال را انتخاب کن.',409);
     $productSlug = (string) Database::scalar('SELECT slug FROM saas_products WHERE id=?', [$productId]);
     $catalog = DashboardFormCatalog::build();
     $forms = [];
@@ -235,7 +236,7 @@ $router->post('/tenant/products/{productId}/forms/{formId}/drafts', static funct
         $definition = $catalog['definitions']->get($productSlug, (string) $params['formId']);
         $values = Request::input('values', []);
         if (!is_array($values)) Response::error('ساختار پیش‌نویس معتبر نیست.',422);
-        $draftId = (new \\App\\Dashboard\\DashboardFormDraftService())->save($context, $definition, $values, Request::string('draft_id') ?: null);
+        $draftId = (new \App\Dashboard\\DashboardFormDraftService())->save($context, $definition, $values, Request::string('draft_id') ?: null);
         Response::ok(['draft_id'=>$draftId],201);
     } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
     catch (OutOfBoundsException $e) { Response::error('فرم مورد نظر پیدا نشد.',404); }
@@ -250,7 +251,7 @@ $router->get('/tenant/products/{productId}/forms/{formId}/drafts/{draftId}', sta
     $catalog = DashboardFormCatalog::build();
     try {
         $definition = $catalog['definitions']->get($productSlug, (string) $params['formId']);
-        $values = (new \\App\\Dashboard\\DashboardFormDraftService())->load($context, $definition, (string) $params['draftId']);
+        $values = (new \App\Dashboard\\DashboardFormDraftService())->load($context, $definition, (string) $params['draftId']);
         Response::ok(['values'=>$values]);
     } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
     catch (OutOfBoundsException $e) { Response::error('پیش‌نویس پیدا نشد یا منقضی شده است.',404); }
@@ -266,7 +267,7 @@ $router->delete('/tenant/products/{productId}/forms/{formId}/drafts/{draftId}', 
     $catalog = DashboardFormCatalog::build();
     try {
         $definition = $catalog['definitions']->get($productSlug, (string) $params['formId']);
-        (new \\App\\Dashboard\\DashboardFormDraftService())->delete($context, $definition, (string) $params['draftId']);
+        (new \App\Dashboard\\DashboardFormDraftService())->delete($context, $definition, (string) $params['draftId']);
         Response::ok(['deleted'=>true]);
     } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
     catch (OutOfBoundsException $e) { Response::error('فرم مورد نظر پیدا نشد.',404); }
