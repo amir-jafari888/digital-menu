@@ -393,6 +393,26 @@
             return;
         }
 
+        var rescheduleForm = event.target.closest('[data-travel-reschedule-form]');
+        if (rescheduleForm && travelApiBase) {
+            event.preventDefault();
+            var rescheduleId = rescheduleForm.getAttribute('data-travel-reschedule-form');
+            var reschedulePayload = {};
+            new FormData(rescheduleForm).forEach(function (value, key) {
+                if (value !== '') reschedulePayload[key] = String(value).replace('T', ' ') + ':00';
+            });
+            var rescheduleSubmit = rescheduleForm.querySelector('button[type="submit"]');
+            if (rescheduleSubmit) rescheduleSubmit.disabled = true;
+            request(travelApiBase + '/departures/' + encodeURIComponent(rescheduleId) + '/reschedule', 'POST', reschedulePayload)
+                .then(function () { global.location.reload(); })
+                .catch(function (error) {
+                    var target = rescheduleForm.querySelector('[data-travel-form-error]');
+                    if (target) target.textContent = error && error.payload && error.payload.error ? error.payload.error : (error.message || 'تغییر زمان انجام نشد.');
+                    if (rescheduleSubmit) rescheduleSubmit.disabled = false;
+                });
+            return;
+        }
+
         var travelBookingForm = event.target.closest('[data-travel-booking-form]');
         if (travelBookingForm && travelApiBase) {
             event.preventDefault();
@@ -455,6 +475,37 @@
     });
 
     root.addEventListener('click', function (event) {
+        var rescheduleButton = event.target.closest('[data-travel-reschedule]');
+        if (rescheduleButton && travelApiBase) {
+            var departureId = rescheduleButton.getAttribute('data-travel-reschedule');
+            var form = element('form', '');
+            form.setAttribute('data-travel-reschedule-form', departureId);
+            [
+                {name:'departure_at',label:'زمان حرکت',value:rescheduleButton.getAttribute('data-departure-at')},
+                {name:'arrival_at',label:'زمان رسیدن',value:rescheduleButton.getAttribute('data-arrival-at')}
+            ].forEach(function (field) {
+                var label = element('label', field.label);
+                var input = element('input', '');
+                input.type = 'datetime-local';
+                input.name = field.name;
+                input.required = true;
+                input.value = String(field.value || '').replace(' ', 'T').slice(0, 16);
+                label.appendChild(input);
+                form.appendChild(label);
+            });
+            var error = element('p', '');
+            error.className = 'dashboard-engine__workflow-form-error';
+            error.setAttribute('data-travel-form-error', '');
+            error.setAttribute('role', 'alert');
+            form.appendChild(error);
+            var submit = element('button', 'ثبت زمان جدید');
+            submit.type = 'submit';
+            form.appendChild(submit);
+            detailContent.replaceChildren(element('h4', 'تغییر زمان حرکت'), form);
+            if (dialog && !dialog.open) dialog.showModal();
+            return;
+        }
+
         var cancelPassengerButton = event.target.closest('[data-travel-booking-cancel]');
         if (cancelPassengerButton && travelApiBase) {
             var passengerBookingId = cancelPassengerButton.getAttribute('data-travel-booking-cancel');
