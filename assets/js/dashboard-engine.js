@@ -105,6 +105,13 @@
             kitchenApiBase = null;
         }
     }
+    var travelApiBase = null;
+    if (root.getAttribute('data-travel-api')) {
+        try { travelApiBase = new URL(root.getAttribute('data-travel-api'), global.location.href).pathname; } catch (_) { travelApiBase = null; }
+    }
+    var travelTrips = [];
+    var travelResources = [];
+    var travelCustomers = [];
     var educationActionsBase = null;
     var educationFormsBase = null;
     try {
@@ -173,6 +180,56 @@
         if (global.crypto && typeof global.crypto.randomUUID === 'function') return global.crypto.randomUUID();
         return 'dashboard-' + Date.now() + '-' + Math.random().toString(16).slice(2);
     }
+
+    function populateSelect(select, items, valueKey, labelFactory) {
+        if (!select) return;
+        select.replaceChildren();
+        var placeholder = element('option', items.length ? 'انتخاب کنید' : 'موردی ثبت نشده است');
+        placeholder.value = '';
+        select.appendChild(placeholder);
+        items.forEach(function (item) {
+            var option = element('option', labelFactory(item));
+            option.value = String(item[valueKey]);
+            if (item.capacity_units != null) option.dataset.capacity = String(item.capacity_units);
+            if (item.display_name != null) option.dataset.customerName = String(item.display_name);
+            if (item.phone != null) option.dataset.customerPhone = String(item.phone);
+            select.appendChild(option);
+        });
+    }
+
+    if (travelApiBase) {
+        request(travelApiBase + '/trips', 'GET').then(function (payload) {
+            travelTrips = payload && Array.isArray(payload.trips) ? payload.trips : [];
+            root.querySelectorAll('[data-travel-trips]').forEach(function (select) {
+                populateSelect(select, travelTrips, 'id', function (item) { return String(item.title || item.code || item.id); });
+            });
+        }).catch(function () {});
+        request(travelApiBase + '/resources', 'GET').then(function (payload) {
+            travelResources = payload && Array.isArray(payload.resources) ? payload.resources : [];
+            root.querySelectorAll('[data-travel-resources]').forEach(function (select) {
+                populateSelect(select, travelResources, 'id', function (item) {
+                    return String(item.code || item.name || item.id) + ' — ظرفیت ' + String(item.capacity_units || 0);
+                });
+            });
+        }).catch(function () {});
+        request(travelApiBase + '/customers', 'GET').then(function (payload) {
+            travelCustomers = payload && Array.isArray(payload.customers) ? payload.customers : [];
+            if (!travelCustomers.length) {
+                root.querySelectorAll('[data-travel-booking]').forEach(function (button) { button.disabled = true; button.title = 'مشتری فعال در CRM موجود نیست.'; });
+            }
+        }).catch(function () {
+            root.querySelectorAll('[data-travel-booking]').forEach(function (button) { button.disabled = true; });
+        });
+    }
+
+    root.addEventListener('change', function (event) {
+        var resourceSelect = event.target.closest('[data-travel-resources]');
+        if (resourceSelect) {
+            var selected = resourceSelect.options[resourceSelect.selectedIndex];
+            var capacity = resourceSelect.form ? resourceSelect.form.querySelector('[data-travel-capacity]') : null;
+            if (capacity) capacity.value = selected && selected.dataset.capacity ? selected.dataset.capacity : '';
+        }
+    });
 
     function setFormError(form, error) {
         var target = form.querySelector('[data-education-form-error]');
