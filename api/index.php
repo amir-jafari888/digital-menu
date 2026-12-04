@@ -208,6 +208,39 @@ $router->post('/tenant/products/{productId}/forms/{formId}/records', static func
 });
 
 
+$router->put('/tenant/products/{productId}/forms/{formId}/records/{recordId}', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context = current_tenant_product_context((int) $params['productId'], Request::int('branch_id'));
+    $catalog = DashboardFormCatalog::build();
+    $productSlug = (string) Database::scalar('SELECT slug FROM saas_products WHERE id=?', [$context->productId]);
+    try {
+        $definition = $catalog['definitions']->get($productSlug, (string) $params['formId']);
+        $result = (new DashboardFormActionService($catalog['actions']))->update($context, $definition, (int) $params['recordId'], Request::all());
+        if (($result['state'] ?? null) === 'invalid') Response::error('اطلاعات فرم معتبر نیست.',422,['errors'=>$result['errors']]);
+        Response::ok(['result'=>$result]);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (OutOfBoundsException $e) { Response::error('فرم مورد نظر پیدا نشد.',404); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+    catch (PDOException $e) { Response::error('ویرایش اطلاعات با محدودیت داده مواجه شد.',409); }
+});
+
+$router->delete('/tenant/products/{productId}/forms/{formId}/records/{recordId}', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    Csrf::assert();
+    $context = current_tenant_product_context((int) $params['productId'], Request::int('branch_id'));
+    $catalog = DashboardFormCatalog::build();
+    $productSlug = (string) Database::scalar('SELECT slug FROM saas_products WHERE id=?', [$context->productId]);
+    try {
+        $definition = $catalog['definitions']->get($productSlug, (string) $params['formId']);
+        (new DashboardFormActionService($catalog['actions']))->delete($context, $definition, (int) $params['recordId']);
+        Response::ok(['deleted'=>true,'archived'=>true]);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (OutOfBoundsException $e) { Response::error('فرم مورد نظر پیدا نشد.',404); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+
+
 $router->post('/tenant/products/{productId}/forms/{formId}/validate', static function (array $params): void {
     if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
     Csrf::assert();
