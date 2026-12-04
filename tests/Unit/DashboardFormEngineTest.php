@@ -34,7 +34,7 @@ $definition = DashboardFormDefinition::fromArray([
             ['value' => 'web', 'label' => 'طراحی وب'],
             ['value' => 'math', 'label' => 'ریاضی'],
         ]],
-        ['name' => 'contacts', 'type' => 'group', 'label' => 'راه‌های تماس', 'repeat' => true, 'min_items' => 1, 'max_items' => 3, 'fields' => [
+        ['name' => 'contacts', 'type' => 'group', 'label' => 'راه‌های تماس', 'step' => 'details', 'repeat' => true, 'min_items' => 1, 'max_items' => 3, 'fields' => [
             ['name' => 'kind', 'type' => 'select', 'label' => 'نوع', 'required' => true, 'options' => [
                 ['value' => 'phone', 'label' => 'تلفن'],
                 ['value' => 'email', 'label' => 'ایمیل'],
@@ -47,6 +47,25 @@ $definition = DashboardFormDefinition::fromArray([
 $validator = new DashboardFormValidator();
 $profile = $validator->validate($definition, ['full_name' => 'آزمایش', 'email' => 'bad-email'], 'profile');
 $assert(!$profile['valid'] && isset($profile['errors']['email']), 'Email format must be validated on the server.');
+
+$throws(static fn () => $validator->validate($definition, ['full_name' => 'نام', 'course' => 'web'], 'profile'),
+    'A multi-step submission must reject values belonging to a later step.');
+$throws(static fn () => DashboardFormDefinition::fromArray([
+    'id' => 'unsafe-props', 'product' => 'education-management', 'title' => 'Unsafe',
+    'permission' => 'education.students.manage', 'client_callback' => 'run',
+    'fields' => [['name' => 'x', 'type' => 'text', 'label' => 'X']],
+]), 'Unknown form definition properties must be rejected.');
+$throws(static fn () => DashboardFormDefinition::fromArray([
+    'id' => 'unsafe-field', 'product' => 'education-management', 'title' => 'Unsafe',
+    'permission' => 'education.students.manage',
+    'fields' => [['name' => 'x', 'type' => 'text', 'label' => 'X', 'on_change' => 'execute']],
+]), 'Unknown field properties must be rejected.');
+$throws(static fn () => DashboardFormDefinition::fromArray([
+    'id' => 'invalid-constraint', 'product' => 'education-management', 'title' => 'Invalid',
+    'permission' => 'education.students.manage',
+    'fields' => [['name' => 'x', 'type' => 'text', 'label' => 'X', 'min' => 1]],
+]), 'Numeric constraints must not be accepted on text fields.');
+
 $blankRequired = $validator->validate($definition, ['full_name' => '   '], 'profile');
 $assert(!$blankRequired['valid'] && isset($blankRequired['errors']['full_name']), 'Whitespace-only required values must be rejected.');
 $details = $validator->validate($definition, [
