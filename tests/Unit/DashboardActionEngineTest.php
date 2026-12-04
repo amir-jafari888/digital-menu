@@ -22,6 +22,7 @@ $throws(static fn()=>\App\Dashboard\DashboardActionDefinition::fromArray(['id'=>
 $throws(static fn()=>\App\Dashboard\DashboardActionDefinition::fromArray(['id'=>'bad','product'=>'education-management','title'=>'Bad','permission'=>'x','input_schema'=>[['name'=>'x','type'=>'enum']]]));
 $throws(static fn()=>\App\Dashboard\DashboardActionDefinition::fromArray(['id'=>'bad','product'=>'education-management','title'=>'Bad','permission'=>'x','input_schema'=>[['name'=>'x','type'=>'string','required'=>'yes']]]));
 $throws(static fn()=>\App\Dashboard\DashboardActionDefinition::fromArray(['id'=>'bad','product'=>'education-management','title'=>'Bad','permission'=>'x','input_schema'=>[],'sensitivity'=>'destructive','confirmation'=>false]));
+$throws(static fn()=>\App\Dashboard\DashboardActionDefinition::fromArray(['id'=>'bad','product'=>'education-management','title'=>'Bad','permission'=>'x','input_schema'=>[],'sensitivity'=>'sensitive','confirmation'=>false]));
 $r=new \App\Dashboard\DashboardActionRegistry();
 $handler=new class implements \App\Dashboard\DashboardActionHandlerInterface{public function execute(\App\Dashboard\DashboardActionContext $c,array $i):array{return ['ok'=>true];}};
 $r->register($d,$handler);
