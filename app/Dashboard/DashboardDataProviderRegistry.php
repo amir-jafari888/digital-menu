@@ -26,7 +26,17 @@ final class DashboardDataProviderRegistry
         }
         foreach ($this->providers as $provider) {
             if ($provider->supports($product)) {
-                return $provider->fetch($product, $context, $query);
+                try {
+                    return $provider->fetch($product, $context, $query);
+                } catch (\\InvalidArgumentException|\\DomainException $error) {
+                    throw $error;
+                } catch (\\Throwable $error) {
+                    Logger::error('Dashboard data provider failed', [
+                        'product' => $product,
+                        'exception' => $error::class,
+                    ]);
+                    return DashboardDataResult::error();
+                }
             }
         }
         return DashboardDataResult::unavailable('No dashboard data provider is registered for this product.');
