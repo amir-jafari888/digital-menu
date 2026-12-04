@@ -17,6 +17,7 @@ final class DashboardFormCatalog
             'product' => 'education-management',
             'title' => 'ثبت هنرجوی جدید',
             'permission' => 'education.students.manage',
+            'entitlement' => 'education.operations.enabled',
             'fields' => [
                 ['name' => 'full_name', 'type' => 'text', 'label' => 'نام کامل', 'required' => true, 'max_length' => 160],
                 ['name' => 'student_code', 'type' => 'text', 'label' => 'کد هنرجو', 'required' => false, 'max_length' => 60],
