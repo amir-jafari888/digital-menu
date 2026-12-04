@@ -28,6 +28,9 @@ $workflowResource = match ((string) ($manifest['product'] ?? '')) {
          data-kitchen-api="<?= e(url('api/index.php/tenant/products/' . (int) $dashboardProductId . '/kitchen')) ?>"
          <?php endif; ?>
          <?php endif; ?>
+         <?php if (($manifest['product'] ?? '') === 'travel-agency-management' && !empty($dashboardProductId)): ?>
+         data-travel-api="<?= e(url('api/index.php/tenant/products/' . (int) $dashboardProductId . '/travel')) ?>"
+         <?php endif; ?>
          <?php if (($manifest['product'] ?? '') === 'education-management' && !empty($dashboardProductId)): ?>
          data-education-actions-api="<?= e(url('api/index.php/tenant/products/' . (int) $dashboardProductId . '/actions')) ?>"
          data-education-forms-api="<?= e(url('api/index.php/tenant/products/' . (int) $dashboardProductId . '/forms')) ?>"
@@ -130,6 +133,36 @@ $workflowResource = match ((string) ($manifest['product'] ?? '')) {
                         </details>
                     <?php endif; ?>
 
+                    <?php if (($manifest['product'] ?? '') === 'travel-agency-management' && is_array($workflow) && !empty($workflow['can_manage'])): ?>
+                        <details class="dashboard-engine__workflow-create">
+                            <summary>تعریف سفر جدید</summary>
+                            <form data-travel-trip-form>
+                                <label>کد سفر<input name="code" type="text" minlength="2" maxlength="60" required></label>
+                                <label>عنوان سفر<input name="title" type="text" maxlength="160" required></label>
+                                <label>توضیحات<textarea name="description" rows="2"></textarea></label>
+                                <p class="dashboard-engine__workflow-form-error" data-travel-form-error role="alert"></p>
+                                <button type="submit">ثبت سفر</button>
+                            </form>
+                        </details>
+                        <details class="dashboard-engine__workflow-create">
+                            <summary>تعریف حرکت جدید</summary>
+                            <form data-travel-departure-form>
+                                <label>سفر
+                                    <select name="trip_id" data-travel-trips required><option value="">در حال دریافت سفرها…</option></select>
+                                </label>
+                                <label>منبع ظرفیت
+                                    <select name="resource_id" data-travel-resources required><option value="">در حال دریافت منابع…</option></select>
+                                </label>
+                                <label>کد حرکت<input name="code" type="text" minlength="2" maxlength="60" required></label>
+                                <label>زمان حرکت<input name="departure_at" type="datetime-local" required></label>
+                                <label>زمان رسیدن<input name="arrival_at" type="datetime-local" required></label>
+                                <label>ظرفیت<input name="capacity" type="number" min="1" step="1" data-travel-capacity readonly required></label>
+                                <p class="dashboard-engine__workflow-form-error" data-travel-form-error role="alert"></p>
+                                <button type="submit">ثبت حرکت</button>
+                            </form>
+                        </details>
+                    <?php endif; ?>
+
                     <?php if ($widget['state'] !== 'ready'): ?>
                         <div class="dashboard-engine__state dashboard-engine__state--<?= e((string) $widget['state']) ?>">
                             <strong>
@@ -198,6 +231,9 @@ $workflowResource = match ((string) ($manifest['product'] ?? '')) {
                                                         <span class="dashboard-engine__workflow-terminal">بدون اقدام بعدی</span>
                                                     <?php else: ?>
                                                         <span class="dashboard-engine__workflow-terminal">در گردش آشپزخانه</span>
+                                                    <?php endif; ?>
+                                                    <?php if (($workflow['industry'] ?? '') === 'travel-agency' && !empty($workflow['can_manage'])): ?>
+                                                        <button type="button" data-travel-booking="<?= (int) ($row['id'] ?? 0) ?>">رزرو مسافر</button>
                                                     <?php endif; ?>
                                                     <?php if (is_array($kitchen)): ?>
                                                         <?php if ($ticketId > 0): ?>
