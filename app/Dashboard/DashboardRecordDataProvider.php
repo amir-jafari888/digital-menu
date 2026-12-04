@@ -21,7 +21,7 @@ final class DashboardRecordDataProvider implements DashboardDataProviderInterfac
         'clinic-management' => ['table'=>'clinic_appointments','product_column'=>'product_id','date_column'=>'starts_at','code_expression'=>'code','unit'=>'نوبت'],
         'apparel-management' => ['table'=>'apparel_variants','product_column'=>'product_id','date_column'=>'created_at','code_expression'=>'code','unit'=>'تنوع کالا'],
         'real-estate-management' => ['table'=>'real_estate_listings','product_column'=>'product_id','date_column'=>'created_at','code_expression'=>'code','unit'=>'فایل'],
-        'travel-agency-management' => ['table'=>'travel_bookings','product_column'=>'product_id','date_column'=>'created_at','code_expression'=>'code','unit'=>'رزرو'],
+        'travel-agency-management' => ['table'=>'travel_departures','product_column'=>'product_id','date_column'=>'departure_at','code_expression'=>'code','unit'=>'حرکت'],
         'hotel-management' => ['table'=>'hotel_reservations','product_column'=>'product_id','date_column'=>'created_at','code_expression'=>'code','unit'=>'رزرو'],
         'auto-repair-management' => ['table'=>'auto_repair_work_orders','product_column'=>'product_id','date_column'=>'created_at','code_expression'=>'code','unit'=>'دستورکار'],
         'car-wash-management' => ['table'=>'car_wash_queue','product_column'=>'product_id','date_column'=>'created_at','code_expression'=>'code','unit'=>'خودرو'],
@@ -94,6 +94,9 @@ final class DashboardRecordDataProvider implements DashboardDataProviderInterfac
                 . ',(SELECT kt.status FROM hospitality_kitchen_tickets kt WHERE kt.tenant_id=' . $config['table'] . '.tenant_id AND kt.product_id=' . $config['table'] . '.saas_product_id AND kt.branch_id=' . $config['table'] . '.branch_id AND kt.order_id=' . $config['table'] . '.id LIMIT 1) AS kitchen_ticket_status'
                 . ',EXISTS(SELECT 1 FROM hospitality_kitchen_tickets kt WHERE kt.tenant_id=' . $config['table'] . '.tenant_id AND kt.product_id=' . $config['table'] . '.saas_product_id AND kt.branch_id=' . $config['table'] . '.branch_id AND kt.order_id=' . $config['table'] . '.id) AS has_kitchen_ticket',
             'education-management' => ',full_name,phone,email',
+            'travel-agency-management' => ',departure_at,arrival_at,capacity'
+                . ',(SELECT t.title FROM travel_trips t WHERE t.id=travel_departures.trip_id AND t.tenant_id=travel_departures.tenant_id AND t.product_id=travel_departures.product_id AND t.branch_id=travel_departures.branch_id) AS trip_title'
+                . ',(SELECT COALESCE(SUM(br.capacity_units),0) FROM booking_resources br JOIN bookings b ON b.id=br.booking_id WHERE br.resource_id=travel_departures.resource_id AND br.tenant_id=travel_departures.tenant_id AND br.product_id=travel_departures.product_id AND b.status IN (\'pending\',\'confirmed\')) AS allocated_capacity',
             default => '',
         };
         $rows = Database::all(
