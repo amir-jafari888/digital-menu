@@ -12,6 +12,10 @@ $layout = $dashboard['layout'];
 <section class="dashboard-engine"
          data-sidebar="<?= e((string) $layout['sidebar']) ?>"
          data-content-width="<?= e((string) $layout['content_width']) ?>"
+         <?php if (!empty($dashboardProductId)): ?>
+         data-workflow-api="<?= e(url('api/index.php/tenant/products/' . (int) $dashboardProductId . '/industry-workflow')) ?>"
+         data-workflow-branch="<?= (int) ($dashboard['branch_id'] ?? 0) ?>"
+         <?php endif; ?>
          dir="rtl">
     <div class="dashboard-engine__content">
     <header class="dashboard-engine__heading">
@@ -85,15 +89,37 @@ $layout = $dashboard['layout'];
                     <?php elseif ($widget['type'] === 'table'): ?>
                         <?php $columns = $widget['data']['columns'] ?? []; ?>
                         <?php $rows = $widget['data']['rows'] ?? []; ?>
+                        <?php $workflow = $widget['workflow'] ?? null; ?>
                         <div class="dashboard-engine__table-wrap">
                             <table class="dashboard-engine__table">
-                                <thead><tr><?php foreach ($columns as $label): ?><th><?= e((string) $label) ?></th><?php endforeach; ?></tr></thead>
+                                <thead><tr><?php foreach ($columns as $label): ?><th><?= e((string) $label) ?></th><?php endforeach; ?><?php if (is_array($workflow)): ?><th>عملیات</th><?php endif; ?></tr></thead>
                                 <tbody>
                                 <?php foreach ($rows as $row): ?>
                                     <tr>
                                         <?php foreach (array_keys($columns) as $key): ?>
                                             <td><?= e((string) ($row[$key] ?? '')) ?></td>
                                         <?php endforeach; ?>
+                                        <?php if (is_array($workflow)): ?>
+                                            <?php
+                                            $recordStatus = (string) ($row['status'] ?? '');
+                                            $availableTransitions = $workflow['transitions'][$recordStatus] ?? [];
+                                            $statusLabels = $workflow['status_labels'] ?? [];
+                                            ?>
+                                            <td class="dashboard-engine__workflow-actions">
+                                                <button type="button" class="dashboard-engine__workflow-detail" data-workflow-detail="<?= (int) ($row['id'] ?? 0) ?>">جزئیات</button>
+                                                <?php if ($availableTransitions !== []): ?>
+                                                    <select aria-label="وضعیت بعدی رکورد <?= (int) ($row['id'] ?? 0) ?>" data-workflow-next>
+                                                        <option value="">تغییر وضعیت…</option>
+                                                        <?php foreach ($availableTransitions as $nextStatus): ?>
+                                                            <option value="<?= e((string) $nextStatus) ?>"><?= e((string) ($statusLabels[$nextStatus] ?? $nextStatus)) ?></option>
+                                                        <?php endforeach; ?>
+                                                    </select>
+                                                    <button type="button" data-workflow-transition="<?= (int) ($row['id'] ?? 0) ?>">ثبت</button>
+                                                <?php else: ?>
+                                                    <span class="dashboard-engine__workflow-terminal">بدون اقدام بعدی</span>
+                                                <?php endif; ?>
+                                            </td>
+                                        <?php endif; ?>
                                     </tr>
                                 <?php endforeach; ?>
                                 </tbody>
@@ -107,4 +133,13 @@ $layout = $dashboard['layout'];
         </div>
     <?php endif; ?>
     </div>
+    <dialog class="dashboard-engine__workflow-dialog" data-workflow-dialog aria-labelledby="dashboard-workflow-dialog-title">
+        <div class="dashboard-engine__workflow-dialog-head">
+            <h3 id="dashboard-workflow-dialog-title">جزئیات جریان عملیاتی</h3>
+            <button type="button" data-workflow-close aria-label="بستن">بستن</button>
+        </div>
+        <div data-workflow-detail-content aria-live="polite">
+            <p>برای مشاهده جزئیات، یک رکورد را انتخاب کنید.</p>
+        </div>
+    </dialog>
 </section>
