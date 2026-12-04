@@ -56,7 +56,7 @@ final class IndustryVerticalService
     public function dashboardDefinition(TenantContext $context): ?array
     {
         if ($context->productId < 1) {
-            throw new \\DomainException('Product context is required.');
+            throw new \DomainException('Product context is required.');
         }
 
         $industry = (string) Database::scalar(
