@@ -68,9 +68,11 @@ $workflowResource = match ((string) ($manifest['product'] ?? '')) {
                         <details class="dashboard-engine__workflow-create">
                             <summary>ثبت رکورد جدید</summary>
                             <form data-workflow-create-form>
-                                <label>کد یکتا
-                                    <input type="text" name="code" minlength="2" maxlength="60" pattern="[A-Za-z0-9][A-Za-z0-9._-]{1,59}" required>
-                                </label>
+                                <?php if (!empty($workflow['requires_code'])): ?>
+                                    <label>کد یکتا
+                                        <input type="text" name="code" minlength="2" maxlength="60" pattern="[A-Za-z0-9][A-Za-z0-9._-]{1,59}" required>
+                                    </label>
+                                <?php endif; ?>
                                 <div class="dashboard-engine__workflow-form-grid">
                                     <?php foreach ($workflow['fields'] as $fieldName => $field): ?>
                                         <?php
@@ -78,19 +80,33 @@ $workflowResource = match ((string) ($manifest['product'] ?? '')) {
                                             'int', 'decimal' => 'number',
                                             'date' => 'date',
                                             'datetime' => 'datetime-local',
+                                            'select' => 'select',
                                             default => 'text',
                                         };
                                         ?>
                                         <label><?= e((string) ($field['label'] ?? $fieldName)) ?>
-                                            <input
-                                                type="<?= e($fieldInputType) ?>"
-                                                name="<?= e((string) $fieldName) ?>"
-                                                data-workflow-field-type="<?= e((string) ($field['type'] ?? 'string')) ?>"
-                                                <?= !empty($field['required']) ? 'required' : '' ?>
-                                                <?= ($field['type'] ?? '') === 'int' ? 'step="1"' : '' ?>
-                                                <?= ($field['type'] ?? '') === 'decimal' ? 'step="0.001"' : '' ?>
-                                                <?= ($field['type'] ?? '') === 'string' ? 'maxlength="500"' : '' ?>
-                                            >
+                                            <?php if (($field['type'] ?? '') === 'select'): ?>
+                                                <select
+                                                    name="<?= e((string) $fieldName) ?>"
+                                                    data-workflow-field-type="select"
+                                                    data-workflow-options-path="<?= e(url('api/index.php/tenant/products/' . (int) $dashboardProductId . '/' . (string) $field['options_resource'])) ?>"
+                                                    data-workflow-options-key="<?= e((string) $field['options_key']) ?>"
+                                                    data-workflow-option-label="<?= e((string) $field['option_label']) ?>"
+                                                    <?= !empty($field['required']) ? 'required' : '' ?>
+                                                >
+                                                    <option value="">در حال دریافت فهرست…</option>
+                                                </select>
+                                            <?php else: ?>
+                                                <input
+                                                    type="<?= e($fieldInputType) ?>"
+                                                    name="<?= e((string) $fieldName) ?>"
+                                                    data-workflow-field-type="<?= e((string) ($field['type'] ?? 'string')) ?>"
+                                                    <?= !empty($field['required']) ? 'required' : '' ?>
+                                                    <?= ($field['type'] ?? '') === 'int' ? 'step="1"' : '' ?>
+                                                    <?= ($field['type'] ?? '') === 'decimal' ? 'step="0.001"' : '' ?>
+                                                    <?= ($field['type'] ?? '') === 'string' ? 'maxlength="500"' : '' ?>
+                                                >
+                                            <?php endif; ?>
                                         </label>
                                     <?php endforeach; ?>
                                 </div>
