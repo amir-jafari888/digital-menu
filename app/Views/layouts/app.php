@@ -77,6 +77,44 @@ if (Auth::isSuperAdmin()) {
         ],
     ];
 }
+
+$dashboardManifest = $dashboardManifest ?? null;
+if (is_array($dashboardManifest)) {
+    // Only link to routes that are actually registered in the admin front controller.
+    $routeMap = [
+        '/' => ['key' => 'dashboard', 'href' => admin_url(), 'icon' => 'dashboard'],
+        '/orders' => ['key' => 'orders', 'href' => admin_url('orders'), 'icon' => 'orders'],
+        '/products' => ['key' => 'products', 'href' => admin_url('products'), 'icon' => 'products'],
+        '/customers' => ['key' => 'customers', 'href' => admin_url('customers'), 'icon' => 'customers'],
+    ];
+    $productItems = [];
+    foreach (($dashboardManifest['navigation'] ?? []) as $navItem) {
+        $route = (string) ($navItem['route'] ?? '');
+        if (!isset($routeMap[$route])) {
+            continue;
+        }
+        $target = $routeMap[$route];
+        $productItems[] = [
+            'key' => $target['key'],
+            'label' => (string) ($navItem['label'] ?? ''),
+            'href' => $target['href'],
+            'icon' => $target['icon'],
+            'ability' => null,
+        ];
+    }
+
+    $groups = [];
+    if ($productItems !== []) {
+        $groups[] = ['label' => 'مدیریت محصول', 'items' => $productItems];
+    }
+    $groups[] = [
+        'label' => 'مدیریت حساب',
+        'items' => [
+            ['key' => 'settings', 'label' => 'تنظیمات', 'href' => admin_url('settings'), 'icon' => 'settings', 'ability' => null],
+            ['key' => 'users', 'label' => 'کاربران', 'href' => admin_url('users'), 'icon' => 'users', 'ability' => 'users.view'],
+        ],
+    ];
+}
 ?>
 <!doctype html>
 <html lang="fa" dir="rtl">
