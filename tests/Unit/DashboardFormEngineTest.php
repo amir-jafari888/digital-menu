@@ -124,6 +124,18 @@ $duplicate = false;
 try { $registry->register($definition); } catch (LogicException) { $duplicate = true; }
 $assert($duplicate, 'Duplicate form definitions must be rejected.');
 
+$versionedDefinition = DashboardFormDefinition::fromArray([
+    'id' => 'versioned-form', 'version' => 3, 'product' => 'education-management',
+    'title' => 'Versioned', 'permission' => 'education.students.manage',
+    'fields' => [['name' => 'value', 'type' => 'text', 'label' => 'Value']],
+]);
+$assert($versionedDefinition->version === 3 && $versionedDefinition->toArray()['version'] === 3, 'Form schema version must be explicit and serializable.');
+$throws(static fn () => DashboardFormDefinition::fromArray([
+    'id' => 'invalid-version', 'version' => '2', 'product' => 'education-management',
+    'title' => 'Invalid', 'permission' => 'education.students.manage',
+    'fields' => [['name' => 'value', 'type' => 'text', 'label' => 'Value']],
+]), 'Form schema version must be a bounded integer.');
+
 $publicSchema = $definition->toArray();
 $assert($publicSchema['id'] === 'student-enrollment' && !isset($publicSchema['handler']), 'Client schema serialization must expose data only.');
 $catalog = \App\Dashboard\DashboardFormCatalog::build();
