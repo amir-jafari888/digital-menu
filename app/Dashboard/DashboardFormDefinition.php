@@ -14,6 +14,7 @@ final class DashboardFormDefinition
         public readonly string $product,
         public readonly string $title,
         public readonly string $permission,
+        public readonly ?string $entitlement,
         public readonly array $fields,
         public readonly array $steps,
         public readonly bool $supportsDrafts
@@ -28,11 +29,13 @@ final class DashboardFormDefinition
         $title = $input['title'] ?? null;
         $permission = $input['permission'] ?? null;
         $fields = $input['fields'] ?? null;
+        $entitlement = $input['entitlement'] ?? null;
         $steps = $input['steps'] ?? [];
         if (!is_string($id) || preg_match('/^[a-z][a-z0-9_-]{1,48}$/', $id) !== 1
             || !is_string($product) || preg_match('/^[a-z][a-z0-9-]{1,48}$/', $product) !== 1
             || !is_string($title) || trim($title) === '' || mb_strlen($title) > 120
             || !is_string($permission) || preg_match('/^[a-z][a-z0-9._-]{1,119}$/', $permission) !== 1
+            || ($entitlement !== null && (!is_string($entitlement) || preg_match('/^[a-z][a-z0-9._-]{1,119}$/', $entitlement) !== 1))
             || !is_array($fields) || count($fields) < 1 || count($fields) > 80
             || !is_array($steps) || count($steps) > 20) {
             throw new \InvalidArgumentException('Form definition metadata is invalid.');
@@ -57,7 +60,7 @@ final class DashboardFormDefinition
         }
         self::validateConditions($normalFields);
 
-        return new self($id, $product, trim($title), $permission, $normalFields, $normalSteps, ($input['supports_drafts'] ?? false) === true);
+        return new self($id, $product, trim($title), $permission, $entitlement, $normalFields, $normalSteps, ($input['supports_drafts'] ?? false) === true);
     }
 
     /** @param array<string,bool> $ids @param array<string,bool> $stepIds */
