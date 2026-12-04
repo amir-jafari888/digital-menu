@@ -10,6 +10,9 @@ Actions are immutable, versioned, server-registered definitions paired with serv
 - `DashboardActionValidator`: strict allow-listed input/output fields, bounded payload and recursive bounded array/object schemas, with type/range/enum/date checks.
 - `DashboardActionExecutor`: rechecks published product/subscription, permission and entitlement at execution; applies rate limiting, confirmation and idempotency; standardizes results and logs failures without exposing exceptions.
 
+- ورودی هر Action حداکثر ۶۴ کیلوبایت است؛ آرایه‌های تو‌در‌تو باید ساختار لیستی JSON داشته باشند. Executor فقط همان شیء Canonical ثبت‌شده برای Product/Action را می‌پذیرد.
+- Retry خودکار در این نسخه هم‌زمان غیرفعال است؛ تا زمان وجود Worker پایدار و قرارداد Retry ایمن، مقدار `retryable` باید `false` بماند.
+
 ## HTTP API
 All routes are under `/api/tenant/products/{productId}/actions`:
 - `GET /`: actions visible to the current membership and entitlement.
