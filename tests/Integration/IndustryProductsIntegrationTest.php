@@ -277,6 +277,28 @@ phase4Expect(DomainException::class,static function()use($inventory,$otherContex
 $branchId=(new BranchService())->create($tenantIds['restaurant'],'Branch scoped stock','branch-scoped-stock');
 $branchContext=TenantContext::resolve($ownerId,$tenantIds['restaurant'],$branchId,$productIds['restaurant']);
 $branchDashboard=$dashboardService->resolve('restaurant-management','/',$branchContext);
+
+// The shared provider registry must execute a real read for the selected
+// education branch and reject a mismatched product context.
+$educationBranchId=(new BranchService())->create($tenantIds['education'],'Education provider branch','education-provider-branch');
+$educationBranchContext=TenantContext::resolve($ownerId,$tenantIds['education'],$educationBranchId,$productIds['education']);
+$educationProviderResult=\\App\\Dashboard\\DashboardDataProviderRegistry::withDefaultProviders()->fetch(
+    'education-management',
+    $educationBranchContext,
+    \\App\\Dashboard\\DashboardDataQuery::fromArray([])
+);
+phase4Assert(
+    $educationProviderResult->state==='empty'
+        && (int)($educationProviderResult->meta['branch_id']??0)===$educationBranchId,
+    'Generic Dashboard Data Provider must query only the explicitly selected education branch.'
+);
+phase4Expect(DomainException::class,static function()use($educationBranchContext):void{
+    \\App\\Dashboard\\DashboardDataProviderRegistry::withDefaultProviders()->fetch(
+        'cafe-management',
+        $educationBranchContext,
+        \\App\\Dashboard\\DashboardDataQuery::fromArray([])
+    );
+},'Dashboard Data Provider must reject a product slug that does not match the authorized TenantContext.');
 $branchOptionIds=array_map(static fn(array $branch):int=>(int)$branch['id'],$branchDashboard['branches']??[]);
 phase4Assert(
     (int)($branchDashboard['branch_id']??0)===$branchId
