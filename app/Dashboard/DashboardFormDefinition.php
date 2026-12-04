@@ -212,6 +212,22 @@ final class DashboardFormDefinition
         }
     }
 
+
+    /** Safe client-facing schema; contains no executable callbacks or classes. */
+    public function toArray(): array
+    {
+        return [
+            'id' => $this->id,
+            'product' => $this->product,
+            'title' => $this->title,
+            'permission' => $this->permission,
+            'entitlement' => $this->entitlement,
+            'fields' => $this->fields,
+            'steps' => $this->steps,
+            'supports_drafts' => $this->supportsDrafts,
+        ];
+    }
+
     private static function validIdentifier(mixed $value): bool
     {
         return is_string($value) && preg_match('/^[a-z][a-z0-9_]{0,48}$/', $value) === 1;
