@@ -2195,6 +2195,27 @@ $router->post('/tenant/products/{productId}/gym/memberships/{membershipId}/check
     catch (PDOException $e) { Response::error('Gym check-out conflicts with current membership state.',409); }
 });
 
+$router->get('/tenant/products/{productId}/industry-workflow/{recordId}/history', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+        $definition=(new IndustryVerticalService())->dashboardDefinition($context);
+        if ($definition === null) {
+            Response::error('جریان عملیاتی برای این محصول تعریف نشده است.',404);
+            return;
+        }
+        $history=(new \\App\\Services\\WorkflowReportingService())->historyPage(
+            $context,
+            (string)$definition['subject_type'],
+            (int)$params['recordId'],
+            25,
+            Request::int('before_id',0)
+        );
+        Response::ok(['history'=>$history]);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error('دسترسی به تاریخچه مجاز نیست.',403); }
+});
+
 $router->get('/tenant/products/{productId}/industry-workflow/{recordId}', static function (array $params): void {
     if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
     try {
