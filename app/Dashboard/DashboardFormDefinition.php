@@ -187,9 +187,9 @@ final class DashboardFormDefinition
                 || !is_array($field['fields'] ?? null) || count($field['fields']) < 1 || count($field['fields']) > 30) {
                 throw new \InvalidArgumentException('Repeating groups must contain 1-30 fields and cannot be nested.');
             }
-            $minItems = filter_var($field['min_items'] ?? 0, FILTER_VALIDATE_INT);
+            $minItems = filter_var($field['min_items'] ?? (($field['required'] ?? false) ? 1 : 0), FILTER_VALIDATE_INT);
             $maxItems = filter_var($field['max_items'] ?? 10, FILTER_VALIDATE_INT);
-            if ($minItems === false || $maxItems === false || $minItems < 0 || $maxItems < 1 || $maxItems > 50 || $minItems > $maxItems) {
+            if ($minItems === false || $maxItems === false || $minItems < 0 || $maxItems < 1 || $maxItems > 50 || $minItems > $maxItems || (($field['required'] ?? false) && $minItems < 1)) {
                 throw new \InvalidArgumentException('Repeating group limits are invalid.');
             }
             $normal['repeat'] = true;
