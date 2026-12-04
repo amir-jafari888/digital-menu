@@ -1162,7 +1162,7 @@ $router->get('/tenant/products/{productId}/orders/{orderId}/history', static fun
     if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
     try {
         $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
-        $history=(new \\App\\Services\\WorkflowReportingService())->historyPage($context,'order',(int)$params['orderId'],25,Request::int('before_id',0));
+        $history=(new \App\Services\WorkflowReportingService())->historyPage($context,'order',(int)$params['orderId'],25,Request::int('before_id',0));
         Response::ok(['history'=>$history]);
     } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
     catch (DomainException $e) { Response::error('دسترسی به تاریخچه مجاز نیست.',403); }
