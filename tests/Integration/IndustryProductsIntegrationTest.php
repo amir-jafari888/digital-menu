@@ -992,8 +992,9 @@ phase4Expect(DomainException::class,static function()use($salon,$salonBranchCont
 },'Tenant-wide salon staff must not receive overlapping appointments across branches.');
 
 $education=new EducationService();
-$studentId=$education->createStudent($contexts['education'],['student_code'=>'STU-001','full_name'=>'Student One','phone'=>'09121111111']);
-$education->updateStudent($contexts['education'],$studentId,[
+$studentFormHandler=new \\App\\Dashboard\\EducationStudentCreateFormHandler();
+$studentId=(int)$studentFormHandler->create($contexts['education'],['student_code'=>'STU-001','full_name'=>'Student One','phone'=>'09121111111'])['id'];
+$studentFormHandler->update($contexts['education'],$studentId,[
     'student_code'=>'STU-001','full_name'=>'Student One Updated','phone'=>'09122222222','email'=>'student@example.test'
 ]);
 phase4Assert(
@@ -1052,9 +1053,6 @@ phase4Assert(
         && (int)Database::scalar("SELECT COUNT(*) FROM audit_events WHERE tenant_id=? AND actor_user_id=? AND event_key='education.student.archived' AND subject_id=?",[$tenantIds['education'],$ownerId,$secondStudent])===1,
     'Education student archive must preserve the row and create an audit event.'
 );
-phase4Expect(DomainException::class,static function()use($education,$educationBranchContext,$secondStudent):void{
-    $education->archiveStudent($educationBranchContext,$secondStudent);
-},'Education student archive must reject records from another branch.');
 
 phase4Expect(DomainException::class,static function()use($education,$contexts,$classId,$secondStudent):void{
     $education->enroll($contexts['education'],$classId,$secondStudent);
@@ -1211,6 +1209,20 @@ phase4Assert(
 phase4Expect(DomainException::class,static function()use($ownerId,$tenantIds,$otherBranchId,$productIds):void{
     TenantContext::resolve($ownerId,$tenantIds['restaurant'],$otherBranchId,$productIds['restaurant']);
 },'Selected branch scope must be enforced again when the submitted branch id is resolved.');
+
+phase4Expect(DomainException::class,static function()use($studentFormHandler,$educationBranchContext,$studentId):void{
+    $studentFormHandler->delete($educationBranchContext,$studentId);
+},'Education form archive must reject records from another branch.');
+phase4Assert(
+    (string)Database::scalar('SELECT status FROM education_students WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$studentId,$tenantIds['education'],$productIds['education'],0])!=='archived',
+    'A rejected cross-branch archive must leave the source student unchanged.'
+);
+$studentFormHandler->delete($contexts['education'],$studentId);
+phase4Assert(
+    (string)Database::scalar('SELECT status FROM education_students WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$studentId,$tenantIds['education'],$productIds['education'],0])==='archived'
+        && (int)Database::scalar("SELECT COUNT(*) FROM audit_events WHERE tenant_id=? AND actor_user_id=? AND event_key='education.student.archived' AND subject_id=?",[$tenantIds['education'],$ownerId,$studentId])===1,
+    'Education form archive must soft-delete and audit the record after all linked workflows are complete.'
+);
 
 Database::pdo()->exec('DROP TABLE IF EXISTS test_inventory_concurrency_workers');
 Database::pdo()->exec('DROP TABLE IF EXISTS test_inventory_concurrency_barriers');
