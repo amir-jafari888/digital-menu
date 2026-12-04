@@ -17,7 +17,7 @@
 - **Preview Data Boundary:** مقادیر نمودار، آمار، فعالیت و جدول در این رابط صرفاً Fixture ثابت هستند؛ این صفحه هیچ داده Tenant/Branch یا سرویس عملیاتی را نمی‌خواند و جایگزین داشبورد احراز هویت‌شده نیست.
 - **Preview Test:** تست `tests/Unit/DashboardPreviewViewTest.php` ساختار RTL، بارگذاری CSS، عنوان صفحه و برچسب داده آزمایشی را بررسی می‌کند.
 - **Authenticated Admin Rendering (partial):** داشبورد اصلی کاربران Tenant برای محصولات غیر legacy از `ProductAccessService`، `TenantContext`، Manifest مجازشده و `DashboardPageService` استفاده می‌کند؛ محصول generic قدیمی `menuchi-core` روی داشبورد سازگاری قبلی باقی می‌ماند.
-- **Operational Widget Providers (pilot):** آمار سفارش و جدول سفارش Restaurant و آمار نوبت، روند نوبت و جدول نوبت Salon با فیلتر دقیق Tenant + Product + Branch اجرا می‌شوند. Provider مالی و Activity تا تصویب قرارداد مالی و اتصال منبع رخداد، صریحاً unavailable برمی‌گردانند.
+- **Operational Widget Providers:** Restaurant و Salon Providerهای تخصصی سفارش/نوبت دارند. برای ۱۹ محصول دیگر نیز Provider مشترک و whitelist‌شده برای شمارش ثبت‌های امروز، روند هفت‌روزه و جدول رکوردها اضافه شده است؛ همه Queryها دقیقاً Tenant + Product + Branch را فیلتر می‌کنند و فقط شناسه، وضعیت و زمان را می‌خوانند. Provider مالی و Activity همچنان تا تصویب قرارداد مالی و اتصال منبع رخداد، صریحاً unavailable برمی‌گردانند.
 - **Navigation Safety:** هر آیتم Sidebar فقط وقتی نمایش داده می‌شود که `id` آن به یک Page مجاز در همان Manifest وصل باشد؛ لینک‌ها از Route مشترک `/dashboard/{pageId}` عبور می‌کنند و به Controllerهای legacy با scope گسترده متصل نمی‌شوند. `branch_id` انتخاب‌شده نیز بین صفحات Dashboard حفظ و در هر درخواست دوباره اعتبارسنجی می‌شود.
 - **Widget State Contract:** Provider می‌تواند وضعیت `empty` یا `unavailable` را همراه پیام امن برگرداند؛ خطای داخلی Provider به Tenant افشا نمی‌شود.
 - **Manifest Coverage:** برای هر ۲۱ محصول Manifest مستقل با permission، entitlement، Navigation، Overview و صفحه دامنه‌ای اولیه ثبت شده است. این پوشش فقط قرارداد UI/دسترسی و Preview را فراهم می‌کند؛ Provider عملیاتی برای ۱۹ محصول جدید هنوز ثبت نشده است.
@@ -42,7 +42,7 @@
 ## موارد باقی‌مانده برای پذیرش کامل فاز
 
 1. تکمیل عملیات صفحات Manifest؛ مسیر مشترک `/dashboard/{pageId}` و رندر صفحه‌های موجود پیاده شده، اما جدول‌ها فعلاً read-only هستند و فرم‌ها/Mutationهای CRUD باید به APIهای Product/Branch-scoped متصل شوند.
-2. گسترش Providerهای واقعی از Restaurant/Salon به سایر محصولات؛ شاخص‌های مالی و Activity تا تعیین قرارداد/منبع معتبر unavailable می‌مانند.
+2. تکمیل Providerهای تخصصی هر صنف، Activity stream و قرارداد KPIهای مالی؛ Providerهای عمومی ۱۹ محصول اکنون فقط رکوردهای پایه را می‌خوانند و جایگزین گزارش‌های تخصصی یا عملیات CRUD نیستند.
 3. پیاده‌سازی و تست Data Providerهای ۱۹ محصول باقی‌مانده؛ Manifestهای آن‌ها برای Preview موجودند، اما داده عملیاتی هنوز به Widgetها وصل نشده است.
 4. تست مرورگر در محیط اجرایی PHP/MySQL برای RTL، Responsive، Loading، Empty، Error و Success و کنترل Branch selector.
 5. اجرای موفق کامل Workflowهای PHP lint و Integration روی MySQL/MariaDB و رفع خطاهای احتمالی پیش از پذیرش.
