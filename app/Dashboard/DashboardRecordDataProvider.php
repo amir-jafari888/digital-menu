@@ -41,9 +41,15 @@ final class DashboardRecordDataProvider implements DashboardDataProviderInterfac
         return isset(self::CONFIG[$product]);
     }
 
-    public function fetch(TenantContext $context, DashboardDataQuery $query): DashboardDataResult
+    public function fetch(string $product, TenantContext $context, DashboardDataQuery $query): DashboardDataResult
     {
-        $product = $this->productSlugForContext($context);
+        if (!$this->supports($product)) {
+            return DashboardDataResult::unavailable('No generic record provider is registered for this product.');
+        }
+        $contextProduct = $this->productSlugForContext($context);
+        if ($contextProduct !== $product) {
+            throw new \\DomainException('Requested dashboard product does not match the authorized product context.');
+        }
         $config = self::CONFIG[$product] ?? null;
         if ($config === null) {
             return DashboardDataResult::unavailable('No generic record provider is registered for this product.');
