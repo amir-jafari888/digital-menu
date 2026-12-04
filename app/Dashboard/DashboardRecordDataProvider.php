@@ -66,6 +66,9 @@ final class DashboardRecordDataProvider implements DashboardDataProviderInterfac
 
         $total = (int) Database::scalar('SELECT COUNT(*) FROM ' . $config['table'] . ' WHERE ' . $where, $params);
         $sortColumns = ['created_at' => $config['date_column'], 'id' => 'id', 'status' => 'status'];
+        if ($query->sort !== null && !array_key_exists($query->sort, $sortColumns)) {
+            throw new \\InvalidArgumentException('Unsupported sort field for this provider.');
+        }
         $sort = $query->sort === null ? $config['date_column'] : $sortColumns[$query->sort];
         $direction = $query->direction;
         $limit = $query->perPage;
