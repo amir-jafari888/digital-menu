@@ -101,7 +101,7 @@ final class InventoryEngineService
                 if($existingExpiry!==$expiry)$mismatches[]='expires_at';
                 if($existingNote!==$normalizedNote)$mismatches[]='note';
                 if($saved!==$normalized)$mismatches[]='lines';
-                if($mismatches!==[])throw new \DomainException('Reservation idempotency payload mismatch: '.implode(',', $mismatches).'.');
+                if($mismatches!==[])throw new \DomainException('Reservation idempotency key was reused with different content or finalized.');
                 // Same key and identical payload replays the original reservation, even after finalization.
                 $pdo->commit();return (int)$existing['id'];
             }
