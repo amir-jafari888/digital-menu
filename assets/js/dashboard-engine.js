@@ -109,6 +109,35 @@
         return item;
     }
 
+    root.querySelectorAll('[data-workflow-options-path]').forEach(function (select) {
+        var path;
+        try {
+            path = new URL(select.getAttribute('data-workflow-options-path'), global.location.href).pathname;
+        } catch (_) {
+            return;
+        }
+        var query = path.indexOf('?') === -1 ? '?' : '&';
+        global.MenuchiDashboardApi.request(
+            path + query + 'branch_id=' + encodeURIComponent(branchId),
+            { method: 'GET' }
+        ).then(function (payload) {
+            var key = select.getAttribute('data-workflow-options-key');
+            var labelKey = select.getAttribute('data-workflow-option-label');
+            var options = payload && key && Array.isArray(payload[key]) ? payload[key] : [];
+            var placeholder = element('option', options.length ? 'انتخاب کنید' : 'موردی ثبت نشده است');
+            placeholder.value = '';
+            select.replaceChildren(placeholder);
+            options.forEach(function (item) {
+                var option = element('option', item[labelKey] || item.name || item.display_name || item.id);
+                option.value = String(item.id);
+                select.appendChild(option);
+            });
+        }).catch(function () {
+            select.replaceChildren(element('option', 'بارگذاری فهرست ناموفق بود'));
+            select.disabled = true;
+        });
+    });
+
     function showError(error) {
         if (!detailContent) return;
         var message = error && error.payload && error.payload.error
