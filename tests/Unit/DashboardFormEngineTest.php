@@ -83,11 +83,11 @@ $throws(static fn () => DashboardFormDefinition::fromArray([
     'fields' => [['name' => 'x', 'type' => 'file', 'label' => 'File']],
 ]), 'Unregistered field types must be rejected.');
 
-$actionRegistry = new \\App\\Dashboard\\DashboardFormActionRegistry();
-$handler = new class implements \\App\\Dashboard\\DashboardFormActionHandlerInterface {
-    public function create(\\App\\Core\\TenantContext $context, array $values): array { return ['id' => 1]; }
-    public function update(\\App\\Core\\TenantContext $context, int $recordId, array $values): array { return ['id' => $recordId]; }
-    public function delete(\\App\\Core\\TenantContext $context, int $recordId): void {}
+$actionRegistry = new \App\\Dashboard\\DashboardFormActionRegistry();
+$handler = new class implements \App\\Dashboard\\DashboardFormActionHandlerInterface {
+    public function create(\App\\Core\\TenantContext $context, array $values): array { return ['id' => 1]; }
+    public function update(\App\\Core\\TenantContext $context, int $recordId, array $values): array { return ['id' => $recordId]; }
+    public function delete(\App\\Core\\TenantContext $context, int $recordId): void {}
 };
 $actionRegistry->register('education-management', 'student-enrollment', $handler);
 $assert($actionRegistry->get('education-management', 'student-enrollment') === $handler, 'Domain CRUD adapter must resolve only by exact product/form key.');
