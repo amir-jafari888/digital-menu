@@ -61,7 +61,7 @@ final class DashboardPageService
             ];
         }
 
-        $widgetEngine = DashboardWidgetProviderRegistry::create();
+        $widgetEngine = DashboardWidgetProviderRegistry::create($product);
         $widgets = [];
         foreach ($pageResult['page']['widgets'] ?? [] as $widget) {
             $widgets[] = $widgetEngine->resolve($widget, $context);
