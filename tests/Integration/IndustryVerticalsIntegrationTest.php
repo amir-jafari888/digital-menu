@@ -255,11 +255,11 @@ verticalAssert(
     && !empty($dashboardWorkflow['fields']['member_name']['required']),
     'Dashboard workflow metadata must expose the exact server-owned transitions for the authorized industry.'
 );
-$dashboardForms = \\App\\Dashboard\\DashboardFormCatalog::build($gymContext);
+$dashboardForms = \App\Dashboard\DashboardFormCatalog::build($gymContext);
 $gymForms = $dashboardForms['definitions']->forProduct('gym-management');
 verticalAssert(count($gymForms)===1 && $gymForms[0]->id==='industry-record-create' && $gymForms[0]->fields[0]['name']==='code',
     'Generic industry create forms must be registered through the shared Forms Engine with a server-owned schema.');
-$dashboardActions = \\App\\Dashboard\\DashboardActionCatalog::build($gymContext);
+$dashboardActions = \App\Dashboard\DashboardActionCatalog::build($gymContext);
 $gymTransitionAction = $dashboardActions->get('gym-management','industry.workflow.transition')['definition'];
 verticalAssert($gymTransitionAction->permission==='industry.gym.manage' && in_array('suspended',$gymTransitionAction->inputSchema[1]['enum']??[],true),
     'Generic industry transitions must be exposed through the shared Actions Engine using server-owned status options.');
