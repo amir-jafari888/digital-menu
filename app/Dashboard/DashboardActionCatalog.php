@@ -24,14 +24,15 @@ final class DashboardActionCatalog
   return $r;
  }
  private static function registerIndustryWorkflowActions(DashboardActionRegistry $registry,TenantContext $context):void{
-  $workflow=(new IndustryVerticalService())->dashboardDefinition($context);
+  try{$workflow=(new IndustryVerticalService())->dashboardDefinition($context);}
+  catch(\DomainException){return;}
   if(!is_array($workflow)||empty($workflow['can_manage']))return;
   $industry=(string)($workflow['industry']??'');$product=(string)\App\Core\Database::scalar('SELECT slug FROM saas_products WHERE id=? LIMIT 1',[$context->productId]);
   $statuses=array_values(array_filter($workflow['statuses']??[],'is_string'));
   if($industry===''||$industry==='travel-agency'||$product===''||$statuses===[])return;
   $registry->register(DashboardActionDefinition::fromArray([
    'id'=>'industry.workflow.transition','version'=>1,'product'=>$product,'title'=>'تغییر وضعیت رکورد','description'=>'اجرای انتقال وضعیت با State Machine سمت سرور',
-   'category'=>'workflow','permission'=>'industry.'.$industry.'.manage','entitlement'=>$industry.'.operations.enabled',
+   'category'=>'workflow','permission'=>'industry.'.$industry.'.manage',
    'input_schema'=>[['name'=>'record_id','type'=>'integer','required'=>true,'min'=>1],['name'=>'status','type'=>'enum','required'=>true,'enum'=>$statuses]],
    'output_schema'=>[['name'=>'record_id','type'=>'integer','required'=>true,'min'=>1],['name'=>'status','type'=>'string','required'=>true,'max_length'=>40],['name'=>'updated','type'=>'boolean','required'=>true]],
    'idempotent'=>true,'retryable'=>false,'rate_limit'=>['max'=>30,'window'=>60]

@@ -24,21 +24,22 @@ final class DashboardFormCatalog
   return ['definitions'=>$definitions,'actions'=>$actions];
  }
  private static function registerIndustryWorkflowForms(DashboardFormRegistry $definitions,DashboardFormActionRegistry $actions,TenantContext $context):void{
-  $workflow=(new IndustryVerticalService())->dashboardDefinition($context);
+  try{$workflow=(new IndustryVerticalService())->dashboardDefinition($context);}
+  catch(\DomainException){return;}
   if(!is_array($workflow)||empty($workflow['can_manage']))return;
   $product=(string)Database::scalar('SELECT slug FROM saas_products WHERE id=? LIMIT 1',[$context->productId]);
   $industry=(string)($workflow['industry']??'');if($product===''||$industry==='')return;
-  $permission='industry.'.$industry.'.manage';$entitlement=$industry.'.operations.enabled';
+  $permission='industry.'.$industry.'.manage';
   if(!empty($workflow['create_allowed'])){
    $fields=[['name'=>'code','type'=>'text','label'=>'کد یکتا','required'=>true,'min_length'=>2,'max_length'=>60]];
    foreach(($workflow['fields']??[]) as $name=>$field)$fields[]=self::formField((string)$name,$field,true);
-   $definitions->register(DashboardFormDefinition::fromArray(['id'=>'industry-record-create','version'=>1,'product'=>$product,'title'=>'ثبت رکورد عملیاتی','permission'=>$permission,'entitlement'=>$entitlement,'fields'=>$fields,'supports_drafts'=>false]));
+   $definitions->register(DashboardFormDefinition::fromArray(['id'=>'industry-record-create','version'=>1,'product'=>$product,'title'=>'ثبت رکورد عملیاتی','permission'=>$permission,'fields'=>$fields,'supports_drafts'=>false]));
    $actions->register($product,'industry-record-create',new IndustryWorkflowFormHandler('create'));
   }
   if(!empty($workflow['update_allowed'])&&is_array($workflow['editable_fields']??null)){
    $fields=[];foreach($workflow['editable_fields'] as $name)if(isset($workflow['fields'][$name]))$fields[]=self::formField((string)$name,$workflow['fields'][$name],false);
    if($fields!==[]){
-    $definitions->register(DashboardFormDefinition::fromArray(['id'=>'industry-record-update','version'=>1,'product'=>$product,'title'=>'ویرایش رکورد عملیاتی','permission'=>$permission,'entitlement'=>$entitlement,'fields'=>$fields,'supports_drafts'=>false]));
+    $definitions->register(DashboardFormDefinition::fromArray(['id'=>'industry-record-update','version'=>1,'product'=>$product,'title'=>'ویرایش رکورد عملیاتی','permission'=>$permission,'fields'=>$fields,'supports_drafts'=>false]));
     $actions->register($product,'industry-record-update',new IndustryWorkflowFormHandler('update'));
    }
   }
