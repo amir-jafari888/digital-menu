@@ -5,13 +5,14 @@ namespace App\Dashboard;
 
 use App\Core\TenantContext;
 use App\Services\ProductAccessService;
+use App\Services\BranchService;
 
 final class DashboardPageService
 {
     /** @return array<string,mixed> */
     public function resolve(string $product, string $path, TenantContext $context): array
     {
-        return $this->resolvePath($this->authorizedManifest($product, $context), $path, $context);
+        return $this->resolvePath($this->authorizedManifest($product, $context), $path, $context, $product);
     }
 
     /** @return array<string,mixed> */
@@ -28,10 +29,10 @@ final class DashboardPageService
         }
 
         if ($page === null) {
-            return $this->notFound($manifest);
+            return $this->notFound($manifest, $context);
         }
 
-        return $this->resolvePath($manifest, (string) $page['route'], $context);
+        return $this->resolvePath($manifest, (string) $page['route'], $context, $product);
     }
 
     /** @return array<string,mixed> */
@@ -47,9 +48,10 @@ final class DashboardPageService
     }
 
     /** @param array<string,mixed> $manifest @return array<string,mixed> */
-    private function resolvePath(array $manifest, string $path, TenantContext $context): array
+    private function resolvePath(array $manifest, string $path, TenantContext $context, string $product): array
     {
         $pageResult = (new PageEngine())->resolveManifest($manifest, $path);
+        $branches = (new BranchService())->accessibleFor($context);
         if ($pageResult['state'] !== 'ready' || !is_array($pageResult['page'])) {
             return [
                 'manifest' => $manifest,
@@ -57,6 +59,8 @@ final class DashboardPageService
                 'layout' => $pageResult['layout'],
                 'theme' => $pageResult['theme'],
                 'widgets' => [],
+                'branches' => $branches,
+                'branch_id' => $context->branchId,
                 'state' => 'not_found',
             ];
         }
@@ -73,14 +77,17 @@ final class DashboardPageService
             'layout' => $pageResult['layout'],
             'theme' => $pageResult['theme'],
             'widgets' => $widgets,
+            'branches' => $branches,
+            'branch_id' => $context->branchId,
             'state' => 'ready',
         ];
     }
 
     /** @param array<string,mixed> $manifest @return array<string,mixed> */
-    private function notFound(array $manifest): array
+    private function notFound(array $manifest, TenantContext $context): array
     {
         $layout = (new LayoutEngine())->resolve($manifest);
+        $branches = (new BranchService())->accessibleFor($context);
 
         return [
             'manifest' => $manifest,
@@ -88,6 +95,8 @@ final class DashboardPageService
             'layout' => $layout,
             'theme' => $manifest['theme'] ?? [],
             'widgets' => [],
+            'branches' => $branches,
+            'branch_id' => $context->branchId,
             'state' => 'not_found',
         ];
     }

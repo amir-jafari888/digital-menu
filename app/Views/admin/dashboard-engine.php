@@ -21,6 +21,22 @@ $layout = $dashboard['layout'];
             <p class="dashboard-engine__description"><?= e((string) $manifest['name']) ?></p>
         </div>
         <span class="dashboard-engine__scope">داده‌های همین محصول و شعبه</span>
+        <?php $branches = $dashboard['branches'] ?? []; ?>
+        <?php $selectedBranchId = (int) ($dashboard['branch_id'] ?? 0); ?>
+        <?php if (count($branches) > 1): ?>
+            <form class="dashboard-engine__branch-switcher" method="get"
+                  action="<?= e(admin_url('dashboard/' . rawurlencode((string) $page['id']))) ?>">
+                <label for="dashboard-branch">شعبه</label>
+                <select id="dashboard-branch" name="branch_id">
+                    <?php foreach ($branches as $branch): ?>
+                        <option value="<?= (int) $branch['id'] ?>" <?= (int) $branch['id'] === $selectedBranchId ? 'selected' : '' ?>>
+                            <?= e((string) $branch['name']) ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+                <button type="submit">اعمال</button>
+            </form>
+        <?php endif; ?>
     </header>
 
     <?php if ($widgets === []): ?>
