@@ -82,10 +82,9 @@ $dashboardManifest = $dashboardManifest ?? null;
 if (is_array($dashboardManifest)) {
     // Only link to routes that are actually registered in the admin front controller.
     $routeMap = [
+        // Other manifest routes stay hidden until their admin controllers enforce
+        // the same product + exact branch context as the Dashboard Engine.
         '/' => ['key' => 'dashboard', 'href' => admin_url(), 'icon' => 'dashboard', 'ability' => null],
-        '/orders' => ['key' => 'orders', 'href' => admin_url('orders'), 'icon' => 'orders', 'ability' => 'orders.view'],
-        '/products' => ['key' => 'products', 'href' => admin_url('products'), 'icon' => 'products', 'ability' => 'products.view'],
-        '/customers' => ['key' => 'customers', 'href' => admin_url('customers'), 'icon' => 'customers', 'ability' => 'customers.view'],
     ];
     $productItems = [];
     foreach (($dashboardManifest['navigation'] ?? []) as $navItem) {
