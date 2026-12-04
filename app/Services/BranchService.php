@@ -2,6 +2,7 @@
 declare(strict_types=1);
 namespace App\Services;
 use App\Core\Database;
+use App\Core\TenantContext;
 final class BranchService {
  public function accessibleFor(TenantContext $context):array{
   $membership=Database::one("SELECT branch_scope_mode FROM tenant_memberships WHERE id=? AND tenant_id=? AND user_id=? AND status='active' LIMIT 1",[$context->membershipId,$context->tenantId,$context->userId]);
