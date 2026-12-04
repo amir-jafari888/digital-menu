@@ -39,8 +39,10 @@ Draft persistence نیز تا آماده شدن لایه حفاظت داده ف�
 - API دریافت Schema: `GET /api/index.php/tenant/products/{productId}/forms?branch_id={branchId}`.
 - API اعتبارسنجی: `POST /api/index.php/tenant/products/{productId}/forms/{formId}/validate`؛ اعتبارسنجی سرور مرجع نهایی است و از مرحله فعلی پشتیبانی می‌کند.
 - API ایجاد رکورد: `POST /api/index.php/tenant/products/{productId}/forms/{formId}/records`.
+- API ویرایش: `PUT /api/index.php/tenant/products/{productId}/forms/{formId}/records/{recordId}`.
+- API حذف نرم: `DELETE /api/index.php/tenant/products/{productId}/forms/{formId}/records/{recordId}`؛ پاسخ صریحاً `archived=true` می‌دهد.
 - اولین فرم متصل به عملیات واقعی: ایجاد هنرجو در محصول آموزش؛ از `EducationService::createStudent` استفاده می‌کند و permission در لایه فرم و سرویس دامنه دوباره بررسی می‌شود.
-- ویرایش/حذف هنرجو عمداً در این فرم فعال نیست؛ `EducationService` در حال حاضر عملیات دامنه‌ای متناظر را ارائه نمی‌کند. Adapter این عملیات را رد می‌کند، نه اینکه SQL عمومی اجرا کند.
+- Update هنرجو از `EducationService::updateStudent` و حذف نرم از `EducationService::archiveStudent` عبور می‌کند؛ حذف فیزیکی انجام نمی‌شود تا ثبت‌نام‌ها و سوابق تاریخی حفظ شوند. هر دو عملیات Tenant/Product/Branch و permission را در Domain Service enforce می‌کنند.
 - پیش‌نویس‌ها در جدول جداگانه و با AES-256-GCM رمز می‌شوند؛ AAD شامل Tenant، Product، Branch، User، Form، Draft ID و نسخه Schema است. نسخه Schema بخشی از تعریف immutable فرم است و هنگام بازیابی با نسخه ذخیره‌شده تطبیق داده می‌شود؛ بازیابی/ویرایش/حذف فقط در scope مالک ممکن است.
 - API پیش‌نویس: `POST .../forms/{formId}/drafts`، `GET .../forms/{formId}/drafts/{draftId}` و `DELETE .../forms/{formId}/drafts/{draftId}`.
 - Migration جدید: `032_dashboard_form_drafts.sql`. پاکسازی منقضی‌ها از طریق `DashboardFormDraftService::purgeExpired()` انجام می‌شود؛ زمان انقضا در هر ذخیره/به‌روزرسانی تمدید می‌شود.
