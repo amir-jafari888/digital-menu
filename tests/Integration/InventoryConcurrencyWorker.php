@@ -59,12 +59,22 @@ try {
         $startsAt=(string)($argv[9]??'');
         $endsAt=(string)($argv[10]??'');
         $code=(string)($argv[11]??'');
-        (new ResourceBookingService())->createBooking($context,[
-            'code'=>$code,'title'=>'Concurrent booking integration test',
-            'starts_at'=>$startsAt,'ends_at'=>$endsAt,'idempotency_key'=>$workerKey,
-            'resources'=>[['resource_id'=>(int)$targetId,'capacity_units'=>1]],
-        ]);
-        exit(0);
+        $service=new ResourceBookingService();
+        for($attempt=1;$attempt<=4;$attempt++){
+            try{
+                $service->createBooking($context,[
+                    'code'=>$code,'title'=>'Concurrent booking integration test',
+                    'starts_at'=>$startsAt,'ends_at'=>$endsAt,'idempotency_key'=>$workerKey,
+                    'resources'=>[['resource_id'=>(int)$targetId,'capacity_units'=>1]],
+                ]);
+                exit(0);
+            }catch(PDOException $error){
+                $deadlock=(string)$error->getCode()==='40001'||(int)($error->errorInfo[1]??0)===1213;
+                if(!$deadlock||$attempt===4)throw $error;
+                usleep(50000*$attempt);
+            }
+        }
+        exit(1);
     }
     if($action==='wash-bay-assignment') {
         $queueId=(int)($argv[9]??0);$staffId=(int)($argv[10]??0);
