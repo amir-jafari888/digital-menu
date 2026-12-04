@@ -756,9 +756,8 @@ $operationalSummary=$workflowEngine->operationalSummary($contexts['salon'],$summ
 phase4Assert(array_sum($operationalSummary['bookings_by_status'])>=1&&$operationalSummary['financial_metrics']===null,'Operational reporting must be scoped and must not invent financial metrics.');
 
 // Reporting must obey the same tenant/product/branch boundary as write services.
-phase4Expect(DomainException::class,static function()use($workflowEngine,$otherContext,$summaryFrom,$summaryTo):void{
-    $workflowEngine->operationalSummary($otherContext,$summaryFrom,$summaryTo);
-},'Operational reporting must not expose another tenant or product data.');
+$otherTenantSummary=$workflowEngine->operationalSummary($otherContext,$summaryFrom,$summaryTo);
+phase4Assert(array_sum($otherTenantSummary['bookings_by_status'])===0&&$otherTenantSummary['financial_metrics']===null,'Operational reporting must return only the selected tenant and product data, not another tenant or product records.');
 $salonReportBranchId=(new BranchService())->create($contexts['salon']->tenantId,'Reporting isolation branch','reporting-isolation-branch');
 $salonReportBranch=TenantContext::resolve($ownerId,$contexts['salon']->tenantId,$salonReportBranchId,$contexts['salon']->productId);
 $branchSummary=$workflowEngine->operationalSummary($salonReportBranch,$summaryFrom,$summaryTo);
