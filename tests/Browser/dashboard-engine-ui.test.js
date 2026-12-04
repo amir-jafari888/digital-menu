@@ -53,22 +53,12 @@ const { chromium } = require('playwright');
             });
         });
 
-        await page.setContent(`<!doctype html>
-<html lang="fa" dir="rtl">
-<head><meta charset="utf-8"><meta name="csrf-token" content="test-token"></head>
-<body>
-<section class="dashboard-engine"
- data-dashboard-page="operations"
- data-workflow-api="/api/index.php/tenant/products/42/industry-workflow"
- data-workflow-branch="7"
- data-dashboard-actions-api="/api/index.php/tenant/products/42/actions"
- data-dashboard-forms-api="/api/index.php/tenant/products/42/forms"
- data-education-actions-api="/api/index.php/tenant/products/42/actions"
- data-education-forms-api="/api/index.php/tenant/products/42/forms">
- <div data-dashboard-forms></div>
- <dialog data-workflow-dialog><div data-workflow-detail-content></div></dialog>
-</section>
-</body></html>`);
+        await page.route('http://dashboard.test/', (route) => route.fulfill({
+            status: 200,
+            contentType: 'text/html',
+            body: "<!doctype html>\n<html lang=\"fa\" dir=\"rtl\">\n<head><meta charset=\"utf-8\"><meta name=\"csrf-token\" content=\"test-token\"></head>\n<body>\n<section class=\"dashboard-engine\"\n data-dashboard-page=\"operations\"\n data-workflow-api=\"/api/index.php/tenant/products/42/industry-workflow\"\n data-workflow-branch=\"7\"\n data-dashboard-actions-api=\"/api/index.php/tenant/products/42/actions\"\n data-dashboard-forms-api=\"/api/index.php/tenant/products/42/forms\"\n data-education-actions-api=\"/api/index.php/tenant/products/42/actions\"\n data-education-forms-api=\"/api/index.php/tenant/products/42/forms\">\n <div data-dashboard-forms></div>\n <dialog data-workflow-dialog><div data-workflow-detail-content></div></dialog>\n</section>\n</body></html>"
+        }));
+        await page.goto('http://dashboard.test/');
 
         await page.addScriptTag({ path: path.resolve(__dirname, '../../assets/js/dashboard-engine.js') });
 
