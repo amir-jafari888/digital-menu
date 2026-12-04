@@ -105,7 +105,7 @@ const { chromium } = require('playwright');
             throw new Error(String(error && error.message ? error.message : error) + ' POST requests: ' + JSON.stringify(observedPosts));
         }
         assert.equal(response.status(), 422, 'The stubbed Forms Engine error response must be received.');
-        assert.match(response.url(), /forms\\/class-create\\/records/, 'The request must target the selected Forms Engine definition.');
+        assert.ok(response.url().includes('/forms/class-create/records'), 'The request must target the selected Forms Engine definition.');
         await page.waitForFunction(() => {
             const error = document.querySelector('[data-education-form-error]');
             return !!error && error.textContent === 'دوره انتخاب‌شده معتبر نیست.';
