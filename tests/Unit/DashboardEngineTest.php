@@ -67,4 +67,20 @@ $assert($page['state'] === 'ready' && $page['page']['id'] === 'overview', 'PageE
 $missingPage = (new \App\Dashboard\PageEngine())->resolveManifest($config, '/missing');
 $assert($missingPage['state'] === 'not_found', 'PageEngine must reject routes absent from the manifest.');
 
+
+$industryRegistry = require ROOT_PATH . '/config/saas/industries.php';
+$expectedRecordProducts = [];
+foreach ($industryRegistry as $slug => $industry) {
+    if (!in_array($slug, ['restaurant', 'salon'], true)) {
+        $expectedRecordProducts[] = $industry['product'];
+    }
+}
+$recordProducts = \App\Dashboard\DashboardWidgetProviderRegistry::supportedRecordProducts();
+$assert(
+    count($recordProducts) === 19
+        && array_diff($expectedRecordProducts, $recordProducts) === []
+        && array_diff($recordProducts, $expectedRecordProducts) === [],
+    'The generic record provider whitelist must cover exactly the other 19 registered products.'
+);
+
 echo "DashboardEngineTest: OK\n";
