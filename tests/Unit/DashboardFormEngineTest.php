@@ -143,4 +143,15 @@ try { new \App\Dashboard\\DashboardFormDraftCipher('short'); }
 catch (RuntimeException) { $weakDraftKeyRejected = true; }
 $assert($weakDraftKeyRejected, 'Draft encryption must reject weak application keys.');
 
+$ciphertextTamperRejected = false;
+$tamperedCiphertext = $sealedDraft['ciphertext'];
+$tamperedCiphertext[0] = chr(ord($tamperedCiphertext[0]) ^ 1);
+try { $draftCipher->decrypt($tamperedCiphertext, $sealedDraft['nonce'], $sealedDraft['tag'], 'tenant:product:branch:user:form:draft:1'); }
+catch (UnexpectedValueException) { $ciphertextTamperRejected = true; }
+$assert($ciphertextTamperRejected, 'Draft ciphertext tampering must be detected.');
+$invalidTtlRejected = false;
+try { new \\App\\Dashboard\\DashboardFormDraftService($draftCipher, 299); }
+catch (RuntimeException) { $invalidTtlRejected = true; }
+$assert($invalidTtlRejected, 'Draft persistence must reject retention periods below the configured minimum.');
+
 echo "DashboardFormEngineTest: OK\n";
