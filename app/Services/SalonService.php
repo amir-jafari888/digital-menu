@@ -8,6 +8,30 @@ use App\Core\TenantContext;
 
 final class SalonService
 {
+    private const APPOINTMENT_TRANSITIONS = [
+        'pending' => ['confirmed','canceled','no_show'],
+        'confirmed' => ['completed','canceled','no_show'],
+        'completed' => [],
+        'canceled' => [],
+        'no_show' => [],
+    ];
+
+    /** @return array<string,mixed> */
+    public function dashboardWorkflowDefinition(TenantContext $context): array
+    {
+        $this->authorize($context,'salon.appointments.manage');
+        return [
+            'industry' => 'salon',
+            'subject_type' => 'salon_appointment',
+            'statuses' => array_keys(self::APPOINTMENT_TRANSITIONS),
+            'transitions' => self::APPOINTMENT_TRANSITIONS,
+            'status_labels' => [
+                'pending'=>'در انتظار','confirmed'=>'تأییدشده','completed'=>'تکمیل‌شده',
+                'canceled'=>'لغوشده','no_show'=>'عدم مراجعه',
+            ],
+        ];
+    }
+
     public function services(TenantContext $context): array
     {
         $this->authorize($context,'salon.services.view');
@@ -149,6 +173,24 @@ final class SalonService
         );
     }
 
+    public function appointmentDetail(TenantContext $context,int $appointmentId): array
+    {
+        $this->authorize($context,'salon.appointments.view');
+        if($appointmentId<1)throw new \\InvalidArgumentException('Invalid appointment identifier.');
+        $appointment=Database::one(
+            'SELECT a.id,a.booking_id,a.customer_profile_id,a.service_id,s.name AS service_name,a.staff_id,st.display_name AS staff_name,
+                    a.customer_name,a.customer_phone,a.starts_at,a.ends_at,a.status,a.price_snapshot,
+                    a.commission_percent_snapshot,a.note
+             FROM salon_appointments a
+             JOIN salon_services s ON s.id=a.service_id AND s.tenant_id=a.tenant_id AND s.product_id=a.product_id
+             JOIN salon_staff st ON st.id=a.staff_id AND st.tenant_id=a.tenant_id AND st.product_id=a.product_id
+             WHERE a.id=? AND a.tenant_id=? AND a.product_id=? AND a.branch_id=?',
+            [$appointmentId,$context->tenantId,$context->productId,$context->branchId]
+        );
+        if(!$appointment)throw new \\DomainException('Appointment not found in the selected tenant and branch.');
+        return $appointment;
+    }
+
     public function bookAppointment(TenantContext $context,array $input): int
     {
         $this->authorize($context,'salon.appointments.manage');
@@ -252,7 +294,7 @@ final class SalonService
     public function transitionAppointment(TenantContext $context,int $appointmentId,string $nextStatus): void
     {
         $this->authorize($context,'salon.appointments.manage');
-        $allowed=['pending'=>['confirmed','canceled','no_show'],'confirmed'=>['completed','canceled','no_show'],'completed'=>[],'canceled'=>[],'no_show'=>[]];
+        $allowed=self::APPOINTMENT_TRANSITIONS;
         $pdo=Database::pdo();
         $pdo->beginTransaction();
         try{
