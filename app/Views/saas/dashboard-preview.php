@@ -11,15 +11,13 @@ $navigation = $manifest['navigation'] ?? [];
 $activePageId = (string) ($page['id'] ?? '');
 $stats = [
     'today-orders' => ['value' => '۱۲۸', 'delta' => '۱۲٪ بیشتر از دیروز', 'tone' => 'positive'],
-    'today-sales' => ['value' => '۲۴٬۸۵۰٬۰۰۰', 'delta' => '۸٪ بیشتر از دیروز', 'tone' => 'positive'],
     'today-appointments' => ['value' => '۲۶', 'delta' => '۴ نوبت در انتظار تأیید', 'tone' => 'neutral'],
-    'today-revenue' => ['value' => '۱۸٬۴۲۰٬۰۰۰', 'delta' => '۶٪ بیشتر از دیروز', 'tone' => 'positive'],
 ];
 $chartBars = [38, 54, 47, 72, 61, 84, 68];
 $activities = [
-    ['title' => 'ثبت سفارش جدید', 'detail' => 'سفارش نمونه شماره ۱۰۴۸', 'time' => '۱۰ دقیقه پیش'],
-    ['title' => 'به‌روزرسانی وضعیت', 'detail' => 'یک مورد به مرحله بعد منتقل شد', 'time' => '۳۵ دقیقه پیش'],
-    ['title' => 'ثبت مشتری جدید', 'detail' => 'پروفایل آزمایشی ایجاد شد', 'time' => '۱ ساعت پیش'],
+    ['title' => 'ثبت مورد جدید', 'detail' => 'یک رکورد آزمایشی ایجاد شد', 'time' => '۱۰ دقیقه پیش'],
+    ['title' => 'به‌روزرسانی وضعیت', 'detail' => 'یک مورد نمونه به مرحله بعد منتقل شد', 'time' => '۳۵ دقیقه پیش'],
+    ['title' => 'ثبت فعالیت جدید', 'detail' => 'یک رویداد نمایشی ثبت شد', 'time' => '۱ ساعت پیش'],
 ];
 $tableRows = [
     ['1048', 'مورد نمونه اول', 'در حال بررسی', 'امروز، ۱۰:۳۰'],
@@ -112,7 +110,13 @@ $basePath = 'saas/' . $slug;
                             <span class="preview-widget__demo">نمونه</span>
                         </div>
 
-                        <?php if ($widget['type'] === 'stat'): ?>
+                        <?php if (in_array($widget['id'], ['today-sales', 'today-revenue', 'sales-trend'], true)): ?>
+                            <div class="preview-empty">
+                                <span aria-hidden="true">◷</span>
+                                <strong>شاخص مالی در این پیش‌نمایش فعال نیست</strong>
+                                <p>نمایش این شاخص به قرارداد مالی و تعریف KPI معتبر وابسته است.</p>
+                            </div>
+                        <?php elseif ($widget['type'] === 'stat'): ?>
                             <?php $stat = $stats[(string) $widget['id']] ?? ['value' => '۱٬۲۴۰', 'delta' => 'مقدار نمایشی', 'tone' => 'neutral']; ?>
                             <strong class="preview-stat__value"><?= e($stat['value']) ?></strong>
                             <span class="preview-stat__delta preview-stat__delta--<?= e($stat['tone']) ?>"><?= e($stat['delta']) ?></span>
