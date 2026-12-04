@@ -11,6 +11,7 @@ final class DashboardFormDefinition
     /** @param list<array<string,mixed>> $fields @param list<array{id:string,title:string}> $steps */
     private function __construct(
         public readonly string $id,
+        public readonly int $version,
         public readonly string $product,
         public readonly string $title,
         public readonly string $permission,
@@ -24,18 +25,20 @@ final class DashboardFormDefinition
     /** @param array<string,mixed> $input */
     public static function fromArray(array $input): self
     {
-        self::assertAllowedKeys($input, ['id','product','title','permission','entitlement','fields','steps','supports_drafts'], 'Form definition');
+        self::assertAllowedKeys($input, ['id','version','product','title','permission','entitlement','fields','steps','supports_drafts'], 'Form definition');
         if (isset($input['supports_drafts']) && !is_bool($input['supports_drafts'])) {
             throw new \InvalidArgumentException('Draft capability must be a boolean.');
         }
         $id = $input['id'] ?? null;
+        $version = $input['version'] ?? 1;
         $product = $input['product'] ?? null;
         $title = $input['title'] ?? null;
         $permission = $input['permission'] ?? null;
         $fields = $input['fields'] ?? null;
         $entitlement = $input['entitlement'] ?? null;
         $steps = $input['steps'] ?? [];
-        if (!is_string($id) || preg_match('/^[a-z][a-z0-9_-]{1,48}$/', $id) !== 1
+        if (!is_int($version) || $version < 1 || $version > 65535
+            || !is_string($id) || preg_match('/^[a-z][a-z0-9_-]{1,48}$/', $id) !== 1
             || !is_string($product) || preg_match('/^[a-z][a-z0-9-]{1,48}$/', $product) !== 1
             || !is_string($title) || trim($title) === '' || mb_strlen($title) > 120
             || !is_string($permission) || preg_match('/^[a-z][a-z0-9._-]{1,119}$/', $permission) !== 1
@@ -72,7 +75,7 @@ final class DashboardFormDefinition
         }
         self::validateConditions($normalFields);
 
-        return new self($id, $product, trim($title), $permission, $entitlement, $normalFields, $normalSteps, ($input['supports_drafts'] ?? false) === true);
+        return new self($id, $version, $product, trim($title), $permission, $entitlement, $normalFields, $normalSteps, ($input['supports_drafts'] ?? false) === true);
     }
 
     /** @param array<string,bool> $ids @param array<string,bool> $stepIds */
@@ -218,6 +221,7 @@ final class DashboardFormDefinition
     {
         return [
             'id' => $this->id,
+            'version' => $this->version,
             'product' => $this->product,
             'title' => $this->title,
             'permission' => $this->permission,
