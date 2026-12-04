@@ -106,7 +106,7 @@ final class DashboardPageService
                     ];
                     if (in_array($dataResult->state, ['ready', 'empty'], true)) {
                         if ($product === 'education-management') {
-                            $resolved['education_actions'] = (new \\App\\Services\\AuthorizationService())->allows($context, 'education.students.manage');
+                            $resolved['education_actions'] = (new \App\Services\AuthorizationService())->allows($context, 'education.students.manage');
                         }
                         try {
                             if (in_array($product, ['restaurant-management', 'cafe-management'], true)) {
