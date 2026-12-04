@@ -12,6 +12,56 @@ use App\Core\TenantContext;
  */
 final class BookingVerticalService
 {
+    private const DEPARTURE_TRANSITIONS = [
+        'scheduled'=>['closed','departed','canceled'],
+        'closed'=>['scheduled','departed','canceled'],
+        'departed'=>['completed'],
+        'completed'=>[],
+        'canceled'=>[],
+    ];
+
+    /** @return array<string,mixed> */
+    public function dashboardDepartureWorkflowDefinition(TenantContext $context): array
+    {
+        $this->authorizeIndustry($context,'travel-agency','industry.travel-agency.view');
+        $canManage = true;
+        try {
+            $this->authorizeIndustry($context,'travel-agency','industry.travel-agency.manage');
+        } catch (\\DomainException) {
+            $canManage = false;
+        }
+        return [
+            'industry'=>'travel-agency',
+            'subject_type'=>'travel_departure',
+            'statuses'=>array_keys(self::DEPARTURE_TRANSITIONS),
+            'transitions'=>$canManage ? self::DEPARTURE_TRANSITIONS : [],
+            'status_labels'=>[
+                'scheduled'=>'زمان‌بندی‌شده','closed'=>'بسته‌شده','departed'=>'حرکت‌کرده',
+                'completed'=>'تکمیل‌شده','canceled'=>'لغوشده',
+            ],
+            'can_manage'=>$canManage,
+        ];
+    }
+
+    /** @return list<array<string,mixed>> */
+    public function dashboardDepartures(TenantContext $context): array
+    {
+        $this->authorizeIndustry($context,'travel-agency','industry.travel-agency.view');
+        return Database::all(
+            "SELECT d.id,d.code,d.departure_at,d.arrival_at,d.capacity,d.status,t.title AS trip_title,
+                    (SELECT COALESCE(SUM(b.capacity_units),0) FROM booking_resources b
+                     JOIN bookings k ON k.id=b.booking_id
+                     WHERE b.resource_id=d.resource_id AND b.tenant_id=d.tenant_id
+                       AND b.product_id=d.product_id AND k.status IN ('pending','confirmed')) AS allocated_capacity
+             FROM travel_departures d
+             JOIN travel_trips t ON t.id=d.trip_id AND t.tenant_id=d.tenant_id
+                AND t.product_id=d.product_id AND t.branch_id=d.branch_id
+             WHERE d.tenant_id=? AND d.product_id=? AND d.branch_id=?
+             ORDER BY d.departure_at,d.id DESC LIMIT 100",
+            [$context->tenantId,$context->productId,$context->branchId]
+        );
+    }
+
     public function createClinicService(TenantContext $context,array $input): int
     {
         return $this->createAppointmentService($context,'clinic',$input);
@@ -345,7 +395,7 @@ final class BookingVerticalService
     public function transitionDeparture(TenantContext $context,int $departureId,string $nextStatus,string $reason=''): void
     {
         $this->authorize($context,'industry.travel-agency.manage');
-        $allowed=['scheduled'=>['closed','departed','canceled'],'closed'=>['scheduled','departed','canceled'],'departed'=>['completed'],'completed'=>[],'canceled'=>[]];
+        $allowed=self::DEPARTURE_TRANSITIONS;
         $pdo=Database::pdo();$pdo->beginTransaction();
         try{
             $departure=Database::one('SELECT id,status FROM travel_departures WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? FOR UPDATE',[$departureId,$context->tenantId,$context->productId,$context->branchId]);
