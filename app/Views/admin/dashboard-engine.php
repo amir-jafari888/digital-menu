@@ -221,7 +221,7 @@ $workflowResource = match ((string) ($manifest['product'] ?? '')) {
                                                     ?>
                                                     <button type="button" class="dashboard-engine__workflow-detail" data-workflow-detail="<?= (int) ($row['id'] ?? 0) ?>" data-travel-manage="<?= (($workflow['industry'] ?? '') === 'travel-agency' && !empty($workflow['can_manage'])) ? '1' : '0' ?>">جزئیات</button>
                                                     <?php if (!empty($workflow['update_allowed'])): ?>
-                                                        <button type="button" data-workflow-edit="<?= (int) ($row['id'] ?? 0) ?>"
+                                                        <button type="button" hidden data-workflow-edit="<?= (int) ($row['id'] ?? 0) ?>"
                                                             data-workflow-record="<?= e((string) json_encode($row, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT)) ?>">ویرایش</button>
                                                     <?php endif; ?>
                                                     <?php if ($availableTransitions !== []): ?>
