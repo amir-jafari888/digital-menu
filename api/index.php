@@ -1150,13 +1150,31 @@ $router->put('/tenant/products/{productId}/orders/{orderId}/items', static funct
     } catch (DomainException $e) { Response::error($e->getMessage(),409); }
 });
 
+$router->get('/tenant/products/{productId}/orders/{orderId}', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+        Response::ok(['record'=>OrderService::dashboardDetail($context,(int)$params['orderId'])]);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error($e->getMessage(),403); }
+});
+$router->get('/tenant/products/{productId}/orders/{orderId}/history', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
+    try {
+        $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+        $history=(new \\App\\Services\\WorkflowReportingService())->historyPage($context,'order',(int)$params['orderId'],25,Request::int('before_id',0));
+        Response::ok(['history'=>$history]);
+    } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
+    catch (DomainException $e) { Response::error('دسترسی به تاریخچه مجاز نیست.',403); }
+});
+
 $router->post('/tenant/products/{productId}/orders/{orderId}/transition', static function (array $params): void {
     if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
     Csrf::assert();
     $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
     try {
         (new AuthorizationService())->require($context,'orders.update');
-        $result=OrderService::updateStatus((int)$params['orderId'],$context->tenantId,Request::string('status'),Auth::id(),$context->productId,$context->branchId);
+        $result=OrderService::updateStatus((int)$params['orderId'],$context->tenantId,Request::string('status'),Auth::id(),$context->productId,$context->branchId,$context);
         if(!($result['ok']??false))Response::error((string)($result['error']??'تغییر وضعیت سفارش انجام نشد.'),409);
         Response::ok(['updated'=>true]);
     } catch (DomainException $e) { Response::error($e->getMessage(),403); }
