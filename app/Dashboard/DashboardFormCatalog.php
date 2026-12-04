@@ -70,7 +70,7 @@ final class DashboardFormCatalog
   ],'class.create');
   if($classOptions!==[])$register('class-transition','تغییر وضعیت کلاس','education.classes.manage',[
    ['name'=>'class_id','type'=>'select','label'=>'کلاس','required'=>true,'options'=>$classOptions],
-   ['name'=>'status','type'=>'select','label'=>'وضعیت بعدی','required'=>true,'options'=>[['value'=>'planned','label'=>'برنامه‌ریزی‌شده'],['value'=>'open','label'=>'ثبت‌نام باز'],['value'=>'in_progress','label'=>'در حال برگزاری'],['value'=>'completed','label'=>'تکمیل‌شده'],['value'=>'canceled','label'=>'لغوشده']]],
+   ['name'=>'status','type'=>'select','label'=>'وضعیت بعدی','required'=>true,'options'=>[['value'=>'open','label'=>'ثبت‌نام باز'],['value'=>'in_progress','label'=>'در حال برگزاری'],['value'=>'completed','label'=>'تکمیل‌شده'],['value'=>'canceled','label'=>'لغوشده']]],
    ['name'=>'reason','type'=>'text','label'=>'دلیل','required'=>false,'max_length'=>255]
   ],'class.transition');
   if($linkableClasses!==[]&&$classrooms!==[]&&$staff!==[])$register('class-resource-link','اتصال کلاس به منابع','education.classes.manage',[
