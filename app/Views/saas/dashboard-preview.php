@@ -22,9 +22,9 @@ $activities = [
     ['title' => 'ثبت مشتری جدید', 'detail' => 'پروفایل آزمایشی ایجاد شد', 'time' => '۱ ساعت پیش'],
 ];
 $tableRows = [
-    ['1048', 'درخواست نمونه اول', 'در حال بررسی', '۲٬۴۵۰٬۰۰۰'],
-    ['1047', 'درخواست نمونه دوم', 'تکمیل‌شده', '۱٬۸۲۰٬۰۰۰'],
-    ['1046', 'درخواست نمونه سوم', 'در انتظار', '۹۸۰٬۰۰۰'],
+    ['1048', 'مورد نمونه اول', 'در حال بررسی', 'امروز، ۱۰:۳۰'],
+    ['1047', 'مورد نمونه دوم', 'تکمیل‌شده', 'امروز، ۰۹:۱۵'],
+    ['1046', 'مورد نمونه سوم', 'در انتظار', 'دیروز، ۱۶:۴۰'],
 ];
 $basePath = 'saas/' . $slug;
 ?>
@@ -134,7 +134,7 @@ $basePath = 'saas/' . $slug;
                         <?php elseif ($widget['type'] === 'table'): ?>
                             <div class="preview-table-wrap">
                                 <table class="preview-table">
-                                    <thead><tr><th>شناسه</th><th>عنوان</th><th>وضعیت</th><th>مبلغ نمونه</th></tr></thead>
+                                    <thead><tr><th>شناسه</th><th>عنوان نمونه</th><th>وضعیت</th><th>زمان ثبت</th></tr></thead>
                                     <tbody>
                                     <?php foreach ($tableRows as $row): ?>
                                         <tr><?php foreach ($row as $cell): ?><td><?= e($cell) ?></td><?php endforeach; ?></tr>
