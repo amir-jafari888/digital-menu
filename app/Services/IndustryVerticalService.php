@@ -47,6 +47,57 @@ final class IndustryVerticalService
         return array_keys(self::DEFINITIONS);
     }
 
+    /**
+     * Safe, read-only workflow metadata for the Dashboard Engine.
+     * The UI consumes the same server-owned transitions enforced by transition().
+     *
+     * @return array{industry:string,subject_type:string,statuses:list<string>,transitions:array<string,list<string>>,status_labels:array<string,string>}|null
+     */
+    public function dashboardDefinition(TenantContext $context): ?array
+    {
+        if ($context->productId < 1) {
+            throw new \\DomainException('Product context is required.');
+        }
+
+        $industry = (string) Database::scalar(
+            'SELECT i.slug FROM saas_products p JOIN industries i ON i.id=p.industry_id WHERE p.id=?',
+            [$context->productId]
+        );
+        if (!isset(self::DEFINITIONS[$industry])) {
+            return null;
+        }
+
+        $definition = ['industry' => $industry] + self::DEFINITIONS[$industry];
+        $this->authorize($context, $definition, 'view');
+
+        $labels = [
+            'draft'=>'پیش‌نویس','active'=>'فعال','inactive'=>'غیرفعال','discontinued'=>'متوقف‌شده',
+            'pending'=>'در انتظار','confirmed'=>'تأییدشده','paid'=>'پرداخت‌شده','canceled'=>'لغوشده',
+            'completed'=>'تکمیل‌شده','expired'=>'منقضی‌شده','suspended'=>'معلق','reserved'=>'رزروشده',
+            'sold'=>'فروخته‌شده','rented'=>'اجاره‌داده‌شده','archived'=>'بایگانی‌شده',
+            'checked_in'=>'پذیرش‌شده','checked_out'=>'تسویه و خروج','no_show'=>'عدم مراجعه',
+            'received'=>'دریافت‌شده','inspecting'=>'در حال بررسی','awaiting_approval'=>'در انتظار تأیید',
+            'approved'=>'تأییدشده','in_progress'=>'در حال انجام','ready'=>'آماده','delivered'=>'تحویل‌شده',
+            'queued'=>'در صف','washing'=>'در حال شست‌وشو','quality_check'=>'کنترل کیفیت',
+            'scheduled'=>'زمان‌بندی‌شده','assigned'=>'تخصیص‌یافته','requested'=>'درخواست‌شده',
+            'blocked'=>'متوقف','inquiry'=>'استعلام','quoted'=>'قیمت‌گذاری‌شده','preparing'=>'در حال آماده‌سازی',
+            'out_for_delivery'=>'در مسیر تحویل','sorting'=>'تفکیک','drying'=>'در حال خشک‌کردن',
+            'ironing'=>'اتو','shooting'=>'در حال عکاسی','editing'=>'در حال ویرایش','review'=>'در انتظار بازبینی',
+        ];
+        $statusLabels = [];
+        foreach ($definition['statuses'] as $status) {
+            $statusLabels[$status] = $labels[$status] ?? $status;
+        }
+
+        return [
+            'industry' => $industry,
+            'subject_type' => $definition['table'],
+            'statuses' => array_values($definition['statuses']),
+            'transitions' => $definition['transitions'],
+            'status_labels' => $statusLabels,
+        ];
+    }
+
     public function list(TenantContext $context, int $limit = 50, ?string $status = null): array
     {
         $definition = $this->definition($context);
