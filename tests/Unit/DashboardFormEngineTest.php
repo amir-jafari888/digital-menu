@@ -131,4 +131,16 @@ $educationForms = $catalog['definitions']->forProduct('education-management');
 $assert(count($educationForms) === 1 && $educationForms[0]->id === 'student-create', 'The first real product form must be registered server-side.');
 $assert($educationForms[0]->supportsDrafts === false, 'Drafts must remain disabled until encrypted persistence and retention policy are available.');
 
+$draftCipher = new \\App\\Dashboard\\DashboardFormDraftCipher(str_repeat('test-key-', 5));
+$sealedDraft = $draftCipher->encrypt('{"field":"value"}', 'tenant:product:branch:user:form:draft:1');
+$assert($draftCipher->decrypt($sealedDraft['ciphertext'], $sealedDraft['nonce'], $sealedDraft['tag'], 'tenant:product:branch:user:form:draft:1') === '{"field":"value"}', 'Encrypted draft payload must round-trip.');
+$tamperedDraftRejected = false;
+try { $draftCipher->decrypt($sealedDraft['ciphertext'], $sealedDraft['nonce'], $sealedDraft['tag'], 'another-owner-context'); }
+catch (UnexpectedValueException) { $tamperedDraftRejected = true; }
+$assert($tamperedDraftRejected, 'Draft encryption must authenticate tenant/owner associated data.');
+$weakDraftKeyRejected = false;
+try { new \\App\\Dashboard\\DashboardFormDraftCipher('short'); }
+catch (RuntimeException) { $weakDraftKeyRejected = true; }
+$assert($weakDraftKeyRejected, 'Draft encryption must reject weak application keys.');
+
 echo "DashboardFormEngineTest: OK\n";
