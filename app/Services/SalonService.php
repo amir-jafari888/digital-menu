@@ -35,6 +35,17 @@ final class SalonService
                 'pending'=>'در انتظار','confirmed'=>'تأییدشده','completed'=>'تکمیل‌شده',
                 'canceled'=>'لغوشده','no_show'=>'عدم مراجعه',
             ],
+            'fields' => [
+                'service_id'=>['type'=>'select','label'=>'خدمت','required'=>true,'options_resource'=>'salon/services','options_key'=>'services','option_label'=>'name'],
+                'staff_id'=>['type'=>'select','label'=>'کارمند','required'=>true,'options_resource'=>'salon/staff','options_key'=>'staff','option_label'=>'display_name'],
+                'customer_name'=>['type'=>'string','label'=>'نام مشتری','required'=>true],
+                'customer_phone'=>['type'=>'string','label'=>'شماره تماس','required'=>false],
+                'starts_at'=>['type'=>'datetime','label'=>'زمان شروع','required'=>true],
+                'note'=>['type'=>'string','label'=>'توضیحات','required'=>false],
+            ],
+            'can_manage' => $canManage,
+            'create_allowed' => $canManage,
+            'requires_code' => false,
         ];
     }
 
