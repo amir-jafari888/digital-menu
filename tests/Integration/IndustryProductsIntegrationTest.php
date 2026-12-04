@@ -938,6 +938,13 @@ $appointmentInput=[
     'starts_at'=>$starts->format('Y-m-d H:i:s'),'note'=>'CI appointment'
 ];
 $appointmentId=$salon->bookAppointment($contexts['salon'],$appointmentInput);
+$salonWorkflowDefinition=$salon->dashboardWorkflowDefinition($contexts['salon']);
+$salonWorkflowDetail=$salon->appointmentDetail($contexts['salon'],$appointmentId);
+phase4Assert(
+    in_array('completed',$salonWorkflowDefinition['transitions']['confirmed']??[],true)
+        && (int)($salonWorkflowDetail['id']??0)===$appointmentId,
+    'Salon Dashboard Engine metadata and detail reads must use the domain-owned appointment lifecycle.'
+);
 $salonDashboardProviders=DashboardWidgetProviderRegistry::create('salon-management');
 $appointmentTableWidget=$salonDashboardProviders->resolve(
     ['id'=>'appointments-table','type'=>'table','title'=>'Appointments'],
@@ -1206,8 +1213,19 @@ $otherCat=Database::insert('INSERT INTO categories(tenant_id,menu_id,name,is_act
 $otherItem=Database::insert('INSERT INTO products(tenant_id,category_id,name,price,is_available) VALUES(?,?,?,?,1)',[$tenantIds['restaurant'],$otherCat,'Menu-owned cake',300]);
 $badEdit=OrderService::updateItems((int)$placed['order']['id'],$tenantIds['restaurant'],$productIds['restaurant'],0,[['id'=>$itemId,'qty'=>1],['id'=>$otherItem,'qty'=>1]],$ownerId);
 phase4Assert(($badEdit['ok']??true)===false,'Order correction must reject items from another menu.');
-$confirmedEdit=OrderService::updateStatus((int)$placed['order']['id'],$tenantIds['restaurant'],'confirmed',$ownerId,$productIds['restaurant'],0);
+$orderWorkflowDefinition=OrderService::dashboardWorkflowDefinition($contexts['restaurant']);
+$orderWorkflowDetail=OrderService::dashboardDetail($contexts['restaurant'],(int)$placed['order']['id']);
+phase4Assert(
+    in_array('confirmed',$orderWorkflowDefinition['transitions']['pending']??[],true)
+        && (int)($orderWorkflowDetail['id']??0)===(int)$placed['order']['id'],
+    'Restaurant Dashboard Engine metadata and detail reads must reuse the order service lifecycle.'
+);
+$confirmedEdit=OrderService::updateStatus((int)$placed['order']['id'],$tenantIds['restaurant'],'confirmed',$ownerId,$productIds['restaurant'],0,$contexts['restaurant']);
 phase4Assert(($confirmedEdit['ok']??false)===true,'Product-scoped order status transition must succeed.');
+phase4Assert(
+    (int)Database::scalar("SELECT COUNT(*) FROM workflow_event_history WHERE tenant_id=? AND product_id=? AND branch_id=0 AND subject_type='order' AND subject_id=?",[$tenantIds['restaurant'],$productIds['restaurant'],(int)$placed['order']['id']])===1,
+    'Product-scoped order status changes must write workflow history inside the transition transaction.'
+);
 $lateEdit=OrderService::updateItems((int)$placed['order']['id'],$tenantIds['restaurant'],$productIds['restaurant'],0,[['id'=>$itemId,'qty'=>1]],$ownerId);
 phase4Assert(($lateEdit['ok']??true)===false,'Order items must become immutable after confirmation.');
 $cross=OrderService::place($tenantIds['restaurant'],['items'=>[['id'=>$otherItem,'qty'=>1]]],$menuId);
