@@ -146,22 +146,5 @@ final class DashboardFormDraftService
         return implode(':', [$context->tenantId, $context->productId, $context->branchId, $context->userId, $definition->product, $definition->id, $id, $definition->version]);
     }
 
-    private function assertDraftShape(array $fields, array $values): void
-    {
-        $byName = [];
-        foreach ($fields as $field) $byName[$field['name']] = $field;
-        foreach ($values as $name => $value) {
-            if (!is_string($name) || !isset($byName[$name])) throw new \InvalidArgumentException('Draft contains an unknown field.');
-            $field = $byName[$name];
-            if ($field['type'] === 'group') {
-                if (!is_array($value) || !array_is_list($value) || count($value) > $field['max_items']) throw new \InvalidArgumentException('Draft repeating group is invalid.');
-                foreach ($value as $item) {
-                    if (!is_array($item)) throw new \InvalidArgumentException('Draft repeating group item is invalid.');
-                    $this->assertDraftShape($field['fields'], $item);
-                }
-            } elseif (is_array($value) || is_object($value) || is_resource($value)) {
-                throw new \InvalidArgumentException('Draft field value must be scalar.');
-            }
-        }
-    }
+
 }
