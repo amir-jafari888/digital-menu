@@ -27,7 +27,7 @@ final class BookingVerticalService
         $canManage = true;
         try {
             $this->authorizeIndustry($context,'travel-agency','industry.travel-agency.manage');
-        } catch (\\DomainException) {
+        } catch (\DomainException) {
             $canManage = false;
         }
         return [
