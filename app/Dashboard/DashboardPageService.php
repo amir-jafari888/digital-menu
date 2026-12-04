@@ -103,7 +103,7 @@ final class DashboardPageService
                         ],
                         'message' => $dataResult->message,
                     ];
-                    if ($dataResult->state === 'ready') {
+                    if (in_array($dataResult->state, ['ready', 'empty'], true)) {
                         try {
                             if (in_array($product, ['restaurant-management', 'cafe-management'], true)) {
                                 $workflowDefinition = \App\Services\OrderService::dashboardWorkflowDefinition($context);
