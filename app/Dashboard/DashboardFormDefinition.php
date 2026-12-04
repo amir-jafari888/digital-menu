@@ -74,6 +74,18 @@ final class DashboardFormDefinition
             }
         }
         self::validateConditions($normalFields);
+        if ($normalSteps !== []) {
+            $stepOrder = array_flip(array_column($normalSteps, 'id'));
+            $fieldSteps = [];
+            foreach ($normalFields as $field) $fieldSteps[$field['name']] = $field['step'];
+            foreach ($normalFields as $field) {
+                $condition = $field['visible_when'] ?? null;
+                if (is_array($condition) && isset($field['step'], $fieldSteps[$condition['field']])
+                    && $stepOrder[$fieldSteps[$condition['field']]] > $stepOrder[$field['step']]) {
+                    throw new \\InvalidArgumentException('A field visibility condition cannot depend on a later form step.');
+                }
+            }
+        }
 
         return new self($id, $version, $product, trim($title), $permission, $entitlement, $normalFields, $normalSteps, ($input['supports_drafts'] ?? false) === true);
     }
