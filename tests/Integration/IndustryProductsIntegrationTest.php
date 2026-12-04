@@ -1097,7 +1097,7 @@ phase4Expect(DomainException::class,static function()use($education,$contexts,$c
 $education->markAttendance($contexts['education'],$classId,$studentId,$classStart->format('Y-m-d'),'present','First session');
 $attendance=$education->attendance($contexts['education'],$classId,$classStart->format('Y-m-d'));
 phase4Assert(count($attendance)===1&&$attendance[0]['status']==='present','Attendance must be recorded and readable within the class scope.');
-$classTwoStart=$classStart->modify('+30 days');$classTwoEnd=$classTwoStart->modify('+14 days');
+$classTwoStart=$classStart->modify('+30 days');$classTwoEnd=$classTwoStart->modify('+60 minutes');
 $classTwoId=$education->createClass($contexts['education'],['course_id'=>$courseId,'title'=>'PHP Basics - Group B','instructor_name'=>'Instructor','starts_at'=>$classTwoStart->format('Y-m-d H:i:s'),'ends_at'=>$classTwoEnd->format('Y-m-d H:i:s'),'capacity'=>2]);
 $classTwoBooking=$education->linkClassBooking($contexts['education'],$classTwoId,['classroom_resource_id'=>$classroomResourceId,'instructor_resource_id'=>$instructorResourceId]);
 $transferredEnrollmentId=$education->transferEnrollment($contexts['education'],$enrollmentId,$classTwoId);
