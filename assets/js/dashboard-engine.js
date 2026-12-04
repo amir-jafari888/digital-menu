@@ -91,10 +91,15 @@
     var detailContent = root.querySelector('[data-workflow-detail-content]');
 
     function request(path, method, body) {
+        method = method || 'GET';
         var separator = path.indexOf('?') === -1 ? '?' : '&';
+        var payload = body;
+        if (method !== 'GET') {
+            payload = Object.assign({}, body || {}, { branch_id: Number(branchId) });
+        }
         return global.MenuchiDashboardApi.request(
             path + separator + 'branch_id=' + encodeURIComponent(branchId),
-            { method: method || 'GET', body: body }
+            { method: method, body: payload }
         );
     }
 
