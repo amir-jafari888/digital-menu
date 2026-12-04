@@ -107,6 +107,11 @@ final class DashboardPageService
                         try {
                             if (in_array($product, ['restaurant-management', 'cafe-management'], true)) {
                                 $workflowDefinition = \App\Services\OrderService::dashboardWorkflowDefinition($context);
+                                try {
+                                    $workflowDefinition['kitchen'] = (new \App\Services\HospitalityService())->dashboardTicketWorkflowDefinition($context);
+                                } catch (\DomainException) {
+                                    // The order workflow remains available when kitchen permissions are not granted.
+                                }
                             } elseif ($product === 'salon-management') {
                                 $workflowDefinition = (new \App\Services\SalonService())->dashboardWorkflowDefinition($context);
                             } else {
