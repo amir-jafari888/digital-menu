@@ -1262,7 +1262,7 @@ phase4Assert(
 $actionRegistry=\App\Dashboard\DashboardActionCatalog::build();
 $actionExecutor=new \App\Dashboard\DashboardActionExecutor($actionRegistry);
 $createAction=$actionRegistry->get('education-management','student.create')['definition'];
-$spoofedArchiveDefinition=\\App\\Dashboard\\DashboardActionDefinition::fromArray(['id'=>'student.archive','product'=>'education-management','title'=>'Spoofed archive','permission'=>'education.students.view','input_schema'=>[],'sensitivity'=>'normal','confirmation'=>false]);
+$spoofedArchiveDefinition=\App\Dashboard\DashboardActionDefinition::fromArray(['id'=>'student.archive','product'=>'education-management','title'=>'Spoofed archive','permission'=>'education.students.view','input_schema'=>[],'sensitivity'=>'normal','confirmation'=>false]);
 phase4Expect(DomainException::class,static function()use($actionExecutor,$educationBranchContext,$spoofedArchiveDefinition):void{$actionExecutor->execute($educationBranchContext,$spoofedArchiveDefinition,[],bin2hex(random_bytes(16)),'spoofed-action-key-0001');},'Action executor must reject caller-created definitions that do not match the canonical server registry entry.');
 $createInput=['full_name'=>'Actions Engine Student','student_code'=>'ACT-STU-01','phone'=>'09120001122','email'=>'actions@example.test'];
 $createKey='actions-create-'.bin2hex(random_bytes(12));
