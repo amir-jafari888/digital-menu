@@ -176,7 +176,7 @@ final class SalonService
     public function appointmentDetail(TenantContext $context,int $appointmentId): array
     {
         $this->authorize($context,'salon.appointments.view');
-        if($appointmentId<1)throw new \\InvalidArgumentException('Invalid appointment identifier.');
+        if($appointmentId<1)throw new \InvalidArgumentException('Invalid appointment identifier.');
         $appointment=Database::one(
             'SELECT a.id,a.booking_id,a.customer_profile_id,a.service_id,s.name AS service_name,a.staff_id,st.display_name AS staff_name,
                     a.customer_name,a.customer_phone,a.starts_at,a.ends_at,a.status,a.price_snapshot,
@@ -187,7 +187,7 @@ final class SalonService
              WHERE a.id=? AND a.tenant_id=? AND a.product_id=? AND a.branch_id=?',
             [$appointmentId,$context->tenantId,$context->productId,$context->branchId]
         );
-        if(!$appointment)throw new \\DomainException('Appointment not found in the selected tenant and branch.');
+        if(!$appointment)throw new \DomainException('Appointment not found in the selected tenant and branch.');
         return $appointment;
     }
 
