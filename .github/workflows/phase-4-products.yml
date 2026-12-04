@@ -9,6 +9,7 @@ on:
       - "phase-4.4/**"
       - "phase-4.5/**"
       - "phase-4.6/**"
+      - "feat/dashboard-actions-engine-phase-3"
   push:
     branches:
       - "phase-4/**"
@@ -16,6 +17,7 @@ on:
       - "phase-4.4/**"
       - "phase-4.5/**"
       - "phase-4.6/**"
+      - "feat/dashboard-industry-workflows-phase-4"
 
 jobs:
   php-lint:
