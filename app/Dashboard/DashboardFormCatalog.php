@@ -54,7 +54,7 @@ final class DashboardFormCatalog
   $activeStudentOptions=$opts($activeStudents,static fn(array $r):string=>(string)($r['full_name']??'هنرجو').' (#'.(string)$r['id'].')');
   $unlinkedStudentOptions=$opts($unlinkedStudents,static fn(array $r):string=>(string)($r['full_name']??'هنرجو').' (#'.(string)$r['id'].')');
   $customerOptions=$opts($customers,static fn(array $r):string=>(string)($r['display_name']??'مشتری').' (#'.(string)$r['id'].')');
-  $classrooms=$opts(array_values(array_filter($resources,static fn(array $r):bool=>($r['resource_type']??'')==='classroom'&&($r['status']??'')==='active'&&($r['availability_mode']??'')==='scheduled')),static fn(array $r):string=>(string)($r['name']??$r['code']??$r['id']));
+  $classrooms=$opts(array_values(array_filter($resources,static fn(array $r):bool=>($r['resource_type']??'')==='classroom'&&($r['status']??'')==='active')),static fn(array $r):string=>(string)($r['name']??$r['code']??$r['id']));
   $staffResourceIds=[];
   try {
    $staffProfiles=Database::all("SELECT p.resource_id FROM staff_profiles p JOIN resources r ON r.id=p.resource_id WHERE p.tenant_id=? AND p.product_id=? AND p.branch_id IN (0,?) AND p.status='active' AND r.status='active' AND r.resource_type='staff' AND r.availability_mode='scheduled'",[$context->tenantId,$context->productId,$context->branchId]);
