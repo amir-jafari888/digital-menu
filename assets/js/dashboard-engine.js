@@ -455,6 +455,20 @@
     });
 
     root.addEventListener('click', function (event) {
+        var cancelPassengerButton = event.target.closest('[data-travel-booking-cancel]');
+        if (cancelPassengerButton && travelApiBase) {
+            var passengerBookingId = cancelPassengerButton.getAttribute('data-travel-booking-cancel');
+            if (!passengerBookingId || passengerBookingId === '0' || !global.confirm('رزرو این مسافر لغو شود؟')) return;
+            cancelPassengerButton.disabled = true;
+            request(travelApiBase + '/bookings/' + encodeURIComponent(passengerBookingId) + '/cancel', 'POST', { reason: 'لغو از داشبورد' })
+                .then(function () { global.location.reload(); })
+                .catch(function (error) {
+                    cancelPassengerButton.disabled = false;
+                    showError(error);
+                });
+            return;
+        }
+
         var travelBookingButton = event.target.closest('[data-travel-booking]');
         if (travelBookingButton && travelApiBase) {
             var departureId = travelBookingButton.getAttribute('data-travel-booking');
@@ -628,7 +642,9 @@
                 request(apiBase + '/' + encodeURIComponent(recordId), 'GET'),
                 request(apiBase + '/' + encodeURIComponent(recordId) + '/history', 'GET').catch(function () { return null; })
             ]).then(function (results) {
-                var record = results[0] && results[0].record ? results[0].record : {};
+                var detailPayload = results[0] || {};
+                var record = detailPayload.record || detailPayload.departure || {};
+                var passengers = Array.isArray(detailPayload.passengers) ? detailPayload.passengers : [];
                 var history = results[1] && results[1].history && Array.isArray(results[1].history.events)
                     ? results[1].history.events : [];
                 var fragment = document.createDocumentFragment();
@@ -638,7 +654,33 @@
                     fields.appendChild(element('dt', key.replace(/_/g, ' ')));
                     fields.appendChild(element('dd', record[key]));
                 });
+                if (detailPayload.allocated_capacity != null) {
+                    fields.appendChild(element('dt', 'ظرفیت تخصیص‌یافته'));
+                    fields.appendChild(element('dd', detailPayload.allocated_capacity));
+                    fields.appendChild(element('dt', 'ظرفیت باقی‌مانده'));
+                    fields.appendChild(element('dd', detailPayload.remaining_capacity));
+                }
                 fragment.appendChild(fields);
+                if (passengers.length) {
+                    fragment.appendChild(element('h4', 'مسافران'));
+                    var passengerList = element('ol', '');
+                    passengers.forEach(function (passenger) {
+                        var item = element('li', '');
+                        item.appendChild(element('span',
+                            String(passenger.lead_name || '') + ' | ' +
+                            String(passenger.passenger_count || 0) + ' نفر | ' +
+                            String(passenger.status || '')
+                        ));
+                        if (detailButton.getAttribute('data-travel-manage') === '1' && passenger.status === 'confirmed') {
+                            var cancel = element('button', 'لغو رزرو');
+                            cancel.type = 'button';
+                            cancel.setAttribute('data-travel-booking-cancel', String(passenger.id));
+                            item.appendChild(cancel);
+                        }
+                        passengerList.appendChild(item);
+                    });
+                    fragment.appendChild(passengerList);
+                }
                 fragment.appendChild(element('h4', 'تاریخچه تغییر وضعیت'));
                 if (history.length) {
                     var historyList = element('ol', '');
