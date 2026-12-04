@@ -3840,6 +3840,7 @@ CREATE TABLE IF NOT EXISTS dashboard_form_drafts (
   user_id INT UNSIGNED NOT NULL,
   form_id VARCHAR(50) NOT NULL,
   schema_version SMALLINT UNSIGNED NOT NULL DEFAULT 1,
+  key_id VARCHAR(32) NOT NULL DEFAULT 'legacy',
   payload_ciphertext MEDIUMBLOB NOT NULL,
   nonce BINARY(12) NOT NULL,
   auth_tag BINARY(16) NOT NULL,
