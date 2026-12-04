@@ -166,6 +166,66 @@ $router->get('/tenant/products/{productId}/dashboard', static function (array $p
 });
 
 
+// Dashboard Actions Engine: server-owned action definitions and handlers only.
+$router->get('/tenant/products/{productId}/actions', static function (array $params): void {
+    if (!Auth::check()) Response::error('وارد نشده‌ای.',401); client_rate_limit('dashboard-actions-list',60,60);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    if($context->branchId<1) Response::error('ابتدا شعبه فعال را انتخاب کن.',409);
+    $slug=(string)Database::scalar('SELECT slug FROM saas_products WHERE id=?',[$context->productId]);
+    $registry=\App\Dashboard\DashboardActionCatalog::build(); $items=[];
+    foreach($registry->forProduct($slug) as $definition){
+        try{(new AuthorizationService())->require($context,$definition->permission);if($definition->entitlement!==null)(new \App\Services\EntitlementService())->require($context,$definition->entitlement);}
+        catch(DomainException){continue;}
+        if($definition->active)$items[]=$definition->toArray();
+    }
+    Response::ok(['actions'=>$items]);
+});
+
+$router->get('/tenant/products/{productId}/actions/{actionId}', static function (array $params): void {
+    if(!Auth::check()) Response::error('وارد نشده‌ای.',401); client_rate_limit('dashboard-actions-metadata',60,60);
+    $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
+    $slug=(string)Database::scalar('SELECT slug FROM saas_products WHERE id=?',[$context->productId]);
+    try{$registry=\App\Dashboard\DashboardActionCatalog::build();$entry=$registry->get($slug,(string)$params['actionId']);$definition=$entry['definition'];
+        (new \App\Dashboard\DashboardActionExecutor($registry))->validate($context,$definition,[]);
+        Response::ok(['action'=>$definition->toArray()]);
+    }catch(OutOfBoundsException $e){Response::error('عملیات پیدا نشد.',404);}
+    catch(DomainException $e){Response::error('دسترسی به عملیات مجاز نیست.',403);}
+});
+
+$router->post('/tenant/products/{productId}/actions/{actionId}/validate', static function (array $params): void {
+    if(!Auth::check()) Response::error('وارد نشده‌ای.',401); Csrf::assert(); client_rate_limit('dashboard-action-validate',60,60);
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    $slug=(string)Database::scalar('SELECT slug FROM saas_products WHERE id=?',[$context->productId]);
+    $input=Request::input('input',[]);if(!is_array($input))Response::error('ساختار ورودی عملیات معتبر نیست.',422);
+    try{$registry=\App\Dashboard\DashboardActionCatalog::build();$entry=$registry->get($slug,(string)$params['actionId']);$result=(new \App\Dashboard\DashboardActionExecutor($registry))->validate($context,$entry['definition'],$input);Response::ok(['validation'=>$result],$result['valid']?200:422);}
+    catch(InvalidArgumentException $e){Response::error('ورودی عملیات معتبر نیست.',422);}
+    catch(OutOfBoundsException $e){Response::error('عملیات پیدا نشد.',404);}
+    catch(DomainException $e){Response::error('دسترسی به عملیات مجاز نیست.',403);}
+});
+
+$router->post('/tenant/products/{productId}/actions/{actionId}/confirm', static function (array $params): void {
+    if(!Auth::check()) Response::error('وارد نشده‌ای.',401); Csrf::assert(); client_rate_limit('dashboard-action-confirm',10,60);
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    $slug=(string)Database::scalar('SELECT slug FROM saas_products WHERE id=?',[$context->productId]);
+    $input=Request::input('input',[]);if(!is_array($input))Response::error('ساختار ورودی عملیات معتبر نیست.',422);
+    try{$registry=\App\Dashboard\DashboardActionCatalog::build();$entry=$registry->get($slug,(string)$params['actionId']);$requestId=bin2hex(random_bytes(16));$token=(new \App\Dashboard\DashboardActionExecutor($registry))->confirmation($context,$entry['definition'],$input,$requestId);Response::ok(['confirmation_token'=>$token,'expires_in'=>300,'request_id'=>$requestId]);}
+    catch(InvalidArgumentException $e){Response::error('ورودی عملیات معتبر نیست.',422);}
+    catch(OutOfBoundsException $e){Response::error('عملیات پیدا نشد.',404);}
+    catch(DomainException $e){Response::error('تأیید این عملیات مجاز نیست.',403);}
+});
+
+$router->post('/tenant/products/{productId}/actions/{actionId}/execute', static function (array $params): void {
+    if(!Auth::check()) Response::error('وارد نشده‌ای.',401); Csrf::assert(); client_rate_limit('dashboard-action-execute',30,60);
+    $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
+    $slug=(string)Database::scalar('SELECT slug FROM saas_products WHERE id=?',[$context->productId]);
+    $input=Request::input('input',[]);if(!is_array($input))Response::error('ساختار ورودی عملیات معتبر نیست.',422);
+    try{$registry=\App\Dashboard\DashboardActionCatalog::build();$entry=$registry->get($slug,(string)$params['actionId']);$requestId=bin2hex(random_bytes(16));$key=(string)(Request::header('Idempotency-Key')??Request::input('idempotency_key',''));$token=(string)Request::input('confirmation_token','');
+        $result=(new \App\Dashboard\DashboardActionExecutor($registry))->execute($context,$entry['definition'],$input,$requestId,$key,$token);if($result->status==='rate_limited'&&isset($result->errors['retry_after']))header('Retry-After: '.(int)$result->errors['retry_after']);$status=match($result->status){'success'=>200,'invalid'=>422,'confirmation_required'=>409,'processing'=>409,'conflict'=>409,'rate_limited'=>429,default=>500};Response::json(['ok'=>$result->status==='success','result'=>$result->toArray()],$status);
+    }catch(InvalidArgumentException $e){Response::error('ورودی عملیات معتبر نیست.',422);}
+    catch(OutOfBoundsException $e){Response::error('عملیات پیدا نشد.',404);}
+    catch(DomainException $e){Response::error('دسترسی به اجرای عملیات مجاز نیست.',403);}
+});
+
 // Schema-driven Dashboard Forms: only trusted server catalog entries are exposed.
 $router->get('/tenant/products/{productId}/forms', static function (array $params): void {
     if (!Auth::check()) Response::error('وارد نشده‌ای.',401);

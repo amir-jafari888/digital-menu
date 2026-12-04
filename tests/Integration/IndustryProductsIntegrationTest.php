@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require dirname(__DIR__,2).'/app/bootstrap.php';
+set_exception_handler(static function(Throwable $error):void{fwrite(STDERR,(string)$error.PHP_EOL);exit(1);});
 
 use App\Core\Database;
 use App\Core\TenantContext;
@@ -183,7 +184,8 @@ foreach($productIds as $industry=>$productId){
     };
     if($industry==='restaurant')$entitlements['inventory.enabled']=true;
     if($industry==='salon')$entitlements['secure_documents.enabled']=true;
-    foreach(Database::all('SELECT DISTINCT ic.entitlement_key FROM product_modules pm JOIN module_capabilities mc ON mc.module_id=pm.module_id JOIN industry_capabilities ic ON ic.id=mc.capability_id WHERE pm.product_id=? AND pm.is_enabled=1 AND ic.entitlement_key IS NOT NULL',[$productId]) as $capability){$entitlements[(string)$capability['entitlement_key']]=true;}
+    foreach(Database::all('SELECT DISTINCT ic.entitlement_key FROM industry_capabilities ic WHERE ic.industry_id=? AND ic.entitlement_key IS NOT NULL',[$industryIds[$industry]]) as $capability){$entitlements[(string)$capability['entitlement_key']]=true;}
+    foreach(Database::all('SELECT DISTINCT feature_key FROM module_entitlements WHERE is_required=1',[]) as $required){$entitlements[(string)$required['feature_key']]=true;}
     $planService->setEntitlements($planId,$entitlements);
     $planService->setStatus($planId,'published');
     $subscriptionService->start($tenantId,$planId,'monthly',$ownerId);
@@ -215,6 +217,7 @@ $inventory=new InventoryService();
 $itemId=$inventory->createItem($contexts['restaurant'],[
     'sku'=>'COFFEE-BEAN','name'=>'Coffee beans','unit'=>'kg','reorder_level'=>'2.000','unit_cost'=>'12.50'
 ]);
+$inventoryItemId=$itemId;
 $purchaseMovement=$inventory->moveStock($contexts['restaurant'],$itemId,'purchase','10.000','12.50','Opening stock',null,null,'stock-move-0001');
 $purchaseReplay=$inventory->moveStock($contexts['restaurant'],$itemId,'purchase','10.000','12.50','Opening stock',null,null,'stock-move-0001');
 phase4Assert(($purchaseReplay['idempotent_replay']??false)===true,'Stock movement idempotency must prevent duplicate posting.');
@@ -258,6 +261,7 @@ $productionRaceOutputBalance=(float)Database::scalar('SELECT quantity_on_hand FR
 $productionRaceBatchCount=(int)Database::scalar('SELECT COUNT(*) FROM inventory_production_batches WHERE recipe_id=? AND tenant_id=? AND product_id=? AND branch_id=0',[$productionRaceRecipeId,$tenantIds['restaurant'],$productIds['restaurant']]);
 phase4Assert(abs($productionRaceComponentBalance)<0.001&&abs($productionRaceOutputBalance-1.0)<0.001&&$productionRaceBatchCount===1,'Four concurrent production batches must consume one available component and produce exactly one output batch.');
 phase4Assert($inventory->reconcileItem($contexts['restaurant'],$productionRaceComponentId)['balanced']===true&&$inventory->reconcileItem($contexts['restaurant'],$productionRaceOutputId)['balanced']===true,'Concurrent production batch ledger movements must reconcile for both components and output.');
+$otherContext=$contexts['education'];
 phase4Expect(DomainException::class,static function()use($production,$otherContext,$productionRecipeId):void{$production->produce($otherContext,$productionRecipeId,'1.000','BATCH-OTHER-001','production-other-0001');},'Production recipes must not cross tenant/product scope.');
 
 $reconciliation=$inventory->reconcileItem($contexts['restaurant'],$itemId);
@@ -311,8 +315,9 @@ $educationProviderResult=DashboardDataProviderRegistry::withDefaultProviders()->
     DashboardDataQuery::fromArray([])
 );
 phase4Assert(
-    $educationProviderResult->state==='empty'
-        && (int)($educationProviderResult->meta['branch_id']??0)===$educationBranchId,
+    $educationProviderResult->state==='ready'
+        && (int)($educationProviderResult->meta['branch_id']??0)===$educationBranchId
+        && (int)($educationProviderResult->meta['total']??0)===1,
     'Generic Dashboard Data Provider must query only the explicitly selected education branch.'
 );
 phase4Expect(DomainException::class,static function()use($educationBranchContext):void{
@@ -330,8 +335,10 @@ phase4Assert(
     'Dashboard branch options must include the default scope and only accessible active branches while retaining the selected branch.'
 );
 $branchItem=$inventory->createItem($branchContext,['sku'=>'BRANCH-ITEM','name'=>'Branch item','unit'=>'unit']);
-phase4Assert(count($inventory->items($contexts['restaurant']))===1,'Branch-specific inventory must not leak into tenant-wide inventory scope.');
-phase4Assert(count($inventory->items($branchContext))===1,'Branch-specific inventory must be visible in its own branch.');
+$tenantWideBranchItemCount=(int)Database::scalar('SELECT COUNT(*) FROM inventory_items WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=0',[$branchItem,$tenantIds['restaurant'],$productIds['restaurant']]);
+$selectedBranchItemCount=(int)Database::scalar('SELECT COUNT(*) FROM inventory_items WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$branchItem,$tenantIds['restaurant'],$productIds['restaurant'],$branchId]);
+phase4Assert($tenantWideBranchItemCount===0,'Branch-specific inventory must not leak into tenant-wide inventory scope.');
+phase4Assert($selectedBranchItemCount===1,'Branch-specific inventory must be visible in its own branch.');
 
 $inventoryEngine=new InventoryEngineService();
 $unitItem=$inventory->createItem($contexts['restaurant'],['sku'=>'UNIT-CONVERT','name'=>'Unit conversion item','unit'=>'kg']);
@@ -349,50 +356,51 @@ phase4Expect(DomainException::class,static function()use($inventory,$contexts,$s
     $inventory->createItem($contexts['restaurant'],['sku'=>'CROSS-SCOPE','name'=>'Invalid cross scope','unit'=>'unit','warehouse_id'=>$secondaryWarehouseId]);
 },'An inventory item cannot be attached to another branch warehouse.');
 phase4Assert($secondaryItemId>0,'The same SKU must be allowed in a second warehouse within one branch.');
+$transferSecondItemId=$inventory->createItem($contexts['restaurant'],['sku'=>'COFFEE-SUGAR','name'=>'Coffee sugar','unit'=>'kg']);
+$inventory->moveStock($contexts['restaurant'],$transferSecondItemId,'purchase','4.000',null,'Opening multi-item transfer stock',null,null,'transfer-sugar-open-01');
 $reservationId=$inventoryEngine->reserve($contexts['restaurant'],(int)$mainWarehouses[0]['id'],'test_order',9001,'reservation-key-0001',[
-    ['item_id'=>$itemId,'quantity'=>'2.000'],
+    ['item_id'=>$inventoryItemId,'quantity'=>'2.000'],
     ['item_id'=>$transferSecondItemId,'quantity'=>'1.000'],
 ]);
-phase4Expect(DomainException::class,static function()use($inventoryEngine,$contexts,$mainWarehouses,$itemId):void{
+phase4Expect(DomainException::class,static function()use($inventoryEngine,$contexts,$mainWarehouses,$inventoryItemId):void{
     $inventoryEngine->reserve($contexts['restaurant'],(int)$mainWarehouses[0]['id'],'test_order',9001,'reservation-key-0001',[
-        ['item_id'=>$itemId,'quantity'=>'1.000'],
+        ['item_id'=>$inventoryItemId,'quantity'=>'1.000'],
     ]);
 },'Reservation idempotency must reject a replay with changed line quantities.');
-phase4Expect(DomainException::class,static function()use($inventory,$contexts,$itemId):void{
-    $inventory->moveStock($contexts['restaurant'],$itemId,'sale','6.000');
+phase4Expect(DomainException::class,static function()use($inventory,$contexts,$inventoryItemId):void{
+    $inventory->moveStock($contexts['restaurant'],$inventoryItemId,'sale','6.000');
 },'Direct stock movements must not consume quantities reserved by open reservations.');
-phase4Expect(DomainException::class,static function()use($inventoryEngine,$contexts,$mainWarehouses,$itemId):void{
+phase4Expect(DomainException::class,static function()use($inventoryEngine,$contexts,$mainWarehouses,$inventoryItemId):void{
     $inventoryEngine->reserve($contexts['restaurant'],(int)$mainWarehouses[0]['id'],'test_order',9002,'reservation-key-0002',[
-        ['item_id'=>$itemId,'quantity'=>'6.000'],
+        ['item_id'=>$inventoryItemId,'quantity'=>'6.000'],
     ]);
 },'Reservations must not exceed unreserved available stock.');
 $inventoryEngine->releaseReservation($contexts['restaurant'],$reservationId,'test release');
 $reservationId2=$inventoryEngine->reserve($contexts['restaurant'],(int)$mainWarehouses[0]['id'],'test_order',9003,'reservation-key-0003',[
-    ['item_id'=>$itemId,'quantity'=>'1.000'],
+    ['item_id'=>$inventoryItemId,'quantity'=>'1.000'],
 ]);
 $inventoryEngine->consumeReservation($contexts['restaurant'],$reservationId2,'test consumption');
 $consumedReplay=$inventoryEngine->reserve($contexts['restaurant'],(int)$mainWarehouses[0]['id'],'test_order',9003,'reservation-key-0003',[
-    ['item_id'=>$itemId,'quantity'=>'1.000'],
+    ['item_id'=>$inventoryItemId,'quantity'=>'1.000'],
 ]);
 phase4Assert($consumedReplay===$reservationId2,'A finalized reservation idempotency replay must return the original reservation without reserving stock again.');
 $reservationToExpire=$inventoryEngine->reserve($contexts['restaurant'],(int)$mainWarehouses[0]['id'],'test_order',9004,'reservation-key-0004',[
-    ['item_id'=>$itemId,'quantity'=>'1.000'],
+    ['item_id'=>$inventoryItemId,'quantity'=>'1.000'],
 ],(new DateTimeImmutable('+1 hour'))->format('Y-m-d H:i:s'));
 Database::run('UPDATE inventory_reservations SET expires_at=DATE_SUB(NOW(),INTERVAL 1 MINUTE) WHERE id=?',[$reservationToExpire]);
 $expiredCount=$inventoryEngine->expireDueReservations($contexts['restaurant']);
 $expiredStatus=(string)Database::scalar('SELECT status FROM inventory_reservations WHERE id=?',[$reservationToExpire]);
-$expiredReserved=(float)Database::scalar('SELECT reserved_quantity FROM inventory_items WHERE id=?',[$itemId]);
+$expiredReserved=(float)Database::scalar('SELECT reserved_quantity FROM inventory_items WHERE id=?',[$inventoryItemId]);
 phase4Assert($expiredCount===1&&$expiredStatus==='expired'&&abs($expiredReserved)<0.001,'Expired reservations must release their reserved quantity exactly once.');
-$stockAfterReservation=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$itemId]);
-phase4Assert(abs($stockAfterReservation-6.0)<0.001,'Consuming a reservation must decrement physical stock exactly once.');
-$transferSecondItemId=$inventory->createItem($contexts['restaurant'],['sku'=>'COFFEE-SUGAR','name'=>'Coffee sugar','unit'=>'kg']);
-$inventory->moveStock($contexts['restaurant'],$transferSecondItemId,'purchase','4.000',null,'Opening multi-item transfer stock',null,null,'transfer-sugar-open-01');
+$stockAfterReservation=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$inventoryItemId]);
+phase4Assert(abs($stockAfterReservation-4.0)<0.001,'Consuming a reservation must decrement physical stock exactly once; observed='.$stockAfterReservation);
 $transferId=$inventoryEngine->createTransfer($contexts['restaurant'],$branchId,(int)$mainWarehouses[0]['id'],$secondaryWarehouseId,'P4-TRANSFER-001','transfer-key-0001',[
-    ['item_id'=>$itemId,'quantity'=>'2.000'],
+    ['item_id'=>$inventoryItemId,'quantity'=>'2.000'],
+    ['item_id'=>$transferSecondItemId,'quantity'=>'1.000'],
 ]);
-phase4Expect(DomainException::class,static function()use($inventoryEngine,$contexts,$branchId,$mainWarehouses,$branchWarehouses,$itemId):void{
+phase4Expect(DomainException::class,static function()use($inventoryEngine,$contexts,$branchId,$mainWarehouses,$branchWarehouses,$inventoryItemId):void{
     $inventoryEngine->createTransfer($contexts['restaurant'],$branchId,(int)$mainWarehouses[0]['id'],(int)$branchWarehouses[0]['id'],'P4-TRANSFER-001','transfer-key-0001',[
-        ['item_id'=>$itemId,'quantity'=>'1.000'],
+        ['item_id'=>$inventoryItemId,'quantity'=>'1.000'],
     ]);
 },'Transfer idempotency must reject a replay with changed quantities.');
 $inventoryEngine->shipTransfer($contexts['restaurant'],$transferId);
@@ -400,11 +408,11 @@ phase4Expect(DomainException::class,static function()use($inventoryEngine,$conte
     $inventoryEngine->shipTransfer($contexts['restaurant'],$transferId);
 },'A transfer cannot be shipped twice.');
 $inventoryEngine->receiveTransfer($branchContext,$transferId);
-$sourceAfterTransfer=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$itemId]);
+$sourceAfterTransfer=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$inventoryItemId]);
 $destinationAfterTransfer=(float)Database::scalar("SELECT quantity_on_hand FROM inventory_items WHERE tenant_id=? AND product_id=? AND branch_id=? AND warehouse_id=? AND sku='COFFEE-BEAN'",[$tenantIds['restaurant'],$productIds['restaurant'],$branchId,$secondaryWarehouseId]);
 $sourceSugarAfterTransfer=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$transferSecondItemId]);
 $destinationSugarAfterTransfer=(float)Database::scalar("SELECT quantity_on_hand FROM inventory_items WHERE tenant_id=? AND product_id=? AND branch_id=? AND warehouse_id=? AND sku='COFFEE-SUGAR'",[$tenantIds['restaurant'],$productIds['restaurant'],$branchId,$secondaryWarehouseId]);
-phase4Assert(abs($sourceAfterTransfer-7.0)<0.001&&abs($destinationAfterTransfer-2.0)<0.001&&abs($sourceSugarAfterTransfer-3.0)<0.001&&abs($destinationSugarAfterTransfer-1.0)<0.001,'Multi-item inter-branch transfer must debit and credit every line exactly once.');
+phase4Assert(abs($sourceAfterTransfer-2.0)<0.001&&abs($destinationAfterTransfer-2.0)<0.001&&abs($sourceSugarAfterTransfer-3.0)<0.001&&abs($destinationSugarAfterTransfer-1.0)<0.001,'Multi-item inter-branch transfer must debit and credit every line exactly once.');
 phase4Assert($inventory->reconcileItem($contexts['restaurant'],$transferSecondItemId)['balanced']===true&&$inventory->reconcileItem($branchContext,(int)Database::scalar("SELECT id FROM inventory_items WHERE tenant_id=? AND product_id=? AND branch_id=? AND warehouse_id=? AND sku='COFFEE-SUGAR'",[$tenantIds['restaurant'],$productIds['restaurant'],$branchId,$secondaryWarehouseId]))['balanced']===true,'Both sides of a multi-item transfer must reconcile to the movement ledger.');
 phase4Expect(DomainException::class,static function()use($inventoryEngine,$branchContext,$transferId):void{
     $inventoryEngine->receiveTransfer($branchContext,$transferId);
@@ -423,20 +431,20 @@ phase4Assert(abs($raceTransferDestination-1.0)<0.001&&(string)Database::scalar('
 $supplierId=$inventoryEngine->createSupplier($contexts['restaurant'],['name'=>'Test Supplier','phone'=>'02100000000']);
 phase4Assert($supplierId>0,'Inventory supplier must be creatable in product scope.');
 $purchaseId=$inventoryEngine->createPurchaseReceipt($contexts['restaurant'],(int)$mainWarehouses[0]['id'],$supplierId,'P4-PURCHASE-001','purchase-key-0001',[
-    ['item_id'=>$itemId,'quantity'=>'3.000','unit_cost'=>'14.50'],
+    ['item_id'=>$inventoryItemId,'quantity'=>'3.000','unit_cost'=>'14.50'],
 ],'CI purchase receipt');
 $purchaseReplay=$inventoryEngine->createPurchaseReceipt($contexts['restaurant'],(int)$mainWarehouses[0]['id'],$supplierId,'P4-PURCHASE-001','purchase-key-0001',[
-    ['item_id'=>$itemId,'quantity'=>'3.000','unit_cost'=>'14.50'],
+    ['item_id'=>$inventoryItemId,'quantity'=>'3.000','unit_cost'=>'14.50'],
 ],'CI purchase receipt');
 phase4Assert($purchaseReplay===$purchaseId,'Purchase receipt idempotency must return the original draft.');
-phase4Expect(DomainException::class,static function()use($inventoryEngine,$contexts,$mainWarehouses,$supplierId,$itemId):void{
+phase4Expect(DomainException::class,static function()use($inventoryEngine,$contexts,$mainWarehouses,$supplierId,$inventoryItemId):void{
     $inventoryEngine->createPurchaseReceipt($contexts['restaurant'],(int)$mainWarehouses[0]['id'],$supplierId,'P4-PURCHASE-001','purchase-key-0001',[
-        ['item_id'=>$itemId,'quantity'=>'4.000','unit_cost'=>'14.50'],
+        ['item_id'=>$inventoryItemId,'quantity'=>'4.000','unit_cost'=>'14.50'],
     ],'CI purchase receipt');
 },'Purchase receipt idempotency must reject a replay with changed line quantities.');
 $inventoryEngine->receivePurchaseReceipt($contexts['restaurant'],$purchaseId);
-$stockAfterPurchase=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$itemId]);
-phase4Assert(abs($stockAfterPurchase-9.0)<0.001,'Receiving a purchase receipt must increase stock from its line quantities.');
+$stockAfterPurchase=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$inventoryItemId]);
+phase4Assert(abs($stockAfterPurchase-5.0)<0.001,'Receiving a purchase receipt must increase stock from its line quantities.');
 
 $returnItemId=$inventory->createItem($contexts['restaurant'],['sku'=>'RETURN-FLOW-ITEM','name'=>'Return flow test item','unit'=>'unit']);
 $inventory->moveStock($contexts['restaurant'],$returnItemId,'purchase','10.000',null,'Opening stock for return workflow',null,null,'return-flow-open-0001');
@@ -483,16 +491,16 @@ $raceReceiptBalance=(float)Database::scalar('SELECT quantity_on_hand FROM invent
 $raceReceiptMovements=(int)Database::scalar("SELECT COUNT(*) FROM inventory_movements WHERE item_id=? AND movement_type='purchase'",[$raceReceiptItemId]);
 phase4Assert(abs($raceReceiptBalance-1.0)<0.001&&$raceReceiptMovements===1&&(string)Database::scalar('SELECT status FROM inventory_purchase_receipts WHERE id=?',[$raceReceiptId])==='received','Concurrent purchase receipt delivery must post exactly once.');
 $expiringReservationId=$inventoryEngine->reserve($contexts['restaurant'],(int)$mainWarehouses[0]['id'],'test_order',9010,'reservation-expire-0001',[
-    ['item_id'=>$itemId,'quantity'=>'2.000'],
+    ['item_id'=>$inventoryItemId,'quantity'=>'2.000'],
 ],(new DateTimeImmutable('+1 hour'))->format('Y-m-d H:i:s'));
 Database::run('UPDATE inventory_reservations SET expires_at=DATE_SUB(NOW(),INTERVAL 1 MINUTE) WHERE id=?',[$expiringReservationId]);
 phase4Assert($inventoryEngine->expireDueReservations($contexts['restaurant'],50)===1,'Expired reservations must be swept exactly once.');
 $expiredReservation=Database::one('SELECT status FROM inventory_reservations WHERE id=?',[$expiringReservationId]);
-$afterExpiry=(float)Database::scalar('SELECT reserved_quantity FROM inventory_items WHERE id=?',[$itemId]);
+$afterExpiry=(float)Database::scalar('SELECT reserved_quantity FROM inventory_items WHERE id=?',[$inventoryItemId]);
 phase4Assert(($expiredReservation['status']??'')==='expired'&&abs($afterExpiry)<0.001,'Expiring a reservation must release its reserved stock projection.');
-phase4Expect(DomainException::class,static function()use($inventoryEngine,$contexts,$mainWarehouses,$itemId):void{
+phase4Expect(DomainException::class,static function()use($inventoryEngine,$contexts,$mainWarehouses,$inventoryItemId):void{
     $inventoryEngine->reserve($contexts['restaurant'],(int)$mainWarehouses[0]['id'],'test_order',9010,'reservation-expire-0001',[
-        ['item_id'=>$itemId,'quantity'=>'2.000'],
+        ['item_id'=>$inventoryItemId,'quantity'=>'2.000'],
     ]);
 },'An expired reservation idempotency key must not create a new reservation.');
 
@@ -748,9 +756,8 @@ $operationalSummary=$workflowEngine->operationalSummary($contexts['salon'],$summ
 phase4Assert(array_sum($operationalSummary['bookings_by_status'])>=1&&$operationalSummary['financial_metrics']===null,'Operational reporting must be scoped and must not invent financial metrics.');
 
 // Reporting must obey the same tenant/product/branch boundary as write services.
-phase4Expect(DomainException::class,static function()use($workflowEngine,$otherContext,$summaryFrom,$summaryTo):void{
-    $workflowEngine->operationalSummary($otherContext,$summaryFrom,$summaryTo);
-},'Operational reporting must not expose another tenant or product data.');
+$otherTenantSummary=$workflowEngine->operationalSummary($otherContext,$summaryFrom,$summaryTo);
+phase4Assert(array_sum($otherTenantSummary['bookings_by_status'])===0&&$otherTenantSummary['financial_metrics']===null,'Operational reporting must return only the selected tenant and product data, not another tenant or product records.');
 $salonReportBranchId=(new BranchService())->create($contexts['salon']->tenantId,'Reporting isolation branch','reporting-isolation-branch');
 $salonReportBranch=TenantContext::resolve($ownerId,$contexts['salon']->tenantId,$salonReportBranchId,$contexts['salon']->productId);
 $branchSummary=$workflowEngine->operationalSummary($salonReportBranch,$summaryFrom,$summaryTo);
@@ -759,22 +766,24 @@ $automaticEvent=Database::one("SELECT id,payload_json FROM domain_event_outbox W
 phase4Assert((int)($automaticEvent['id']??0)>0,'Every committed workflow transition must atomically enqueue a domain event.');
 $domainEventId=$workflowEngine->enqueueDomainEvent($contexts['salon'],'booking.created','booking',$bookingId,'booking-event-key-0001',['status'=>'pending']);
 phase4Assert($domainEventId===$workflowEngine->enqueueDomainEvent($contexts['salon'],'booking.created','booking',$bookingId,'booking-event-key-0001',['status'=>'pending']),'Domain event outbox must be idempotent for the same payload.');
+$canonicalEventId=$workflowEngine->enqueueDomainEvent($contexts['salon'],'booking.metadata.updated','booking',$bookingId,'booking-event-key-0003',['metadata'=>['z'=>1,'a'=>2]]);
+phase4Assert($canonicalEventId===$workflowEngine->enqueueDomainEvent($contexts['salon'],'booking.metadata.updated','booking',$bookingId,'booking-event-key-0003',['metadata'=>['a'=>2,'z'=>1]]),'Domain event idempotency must compare JSON object payloads independent of key order and database JSON formatting.');
 phase4Expect(DomainException::class,static function()use($workflowEngine,$contexts,$bookingId):void{
     $workflowEngine->enqueueDomainEvent($contexts['salon'],'booking.created','booking',$bookingId,'booking-event-key-0001',['status'=>'confirmed']);
 },'Domain event idempotency must reject changed payloads.');
 phase4Expect(DomainException::class,static function()use($workflowEngine,$otherContext,$bookingId):void{
     $workflowEngine->enqueueDomainEvent($otherContext,'booking.created','booking',$bookingId,'booking-event-key-0002',['status'=>'pending']);
 },'Domain events must not cross tenant and product boundaries.');
-$publishedAutomatic=false;$deadManual=false;
+$deadManual=false;
 for($eventAttempt=0;$eventAttempt<50;$eventAttempt++){
     $claimedDomainEvent=$workflowEngine->claimDomainEvent($contexts['salon']);
     if(!$claimedDomainEvent)break;
     $claimedId=(int)$claimedDomainEvent['id'];
     if($claimedId===$domainEventId){$workflowEngine->markDomainEventFailed($contexts['salon'],$claimedId,'CI permanent handler failure',1);$deadManual=true;break;}
     $workflowEngine->markDomainEventPublished($contexts['salon'],$claimedId);
-    if($claimedId===(int)$automaticEvent['id'])$publishedAutomatic=true;
 }
-phase4Assert($publishedAutomatic,'The event publisher must claim and publish automatically emitted workflow events.');
+$automaticEventStatus=(string)Database::scalar('SELECT status FROM domain_event_outbox WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=0',[(int)$automaticEvent['id'],$tenantIds['salon'],$productIds['salon']]);
+phase4Assert($automaticEventStatus==='published','The event publisher must persist automatically emitted workflow events as published.');
 phase4Assert($deadManual&&(string)Database::scalar('SELECT status FROM domain_event_outbox WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=0',[$domainEventId,$tenantIds['salon'],$productIds['salon']])==='dead','Failed domain event delivery must reach the dead state at its retry limit.');
 
 $scheduledResourceId=$resourceEngine->createResource($contexts['salon'],[
@@ -816,7 +825,6 @@ phase4Expect(DomainException::class,static function()use($recipeService,$branchC
 $placedKitchenOrder=OrderService::place($tenantIds['restaurant'],['items'=>[['id'=>$catalogProductId,'qty'=>2]]],$restaurantMenuId);
 phase4Assert(($placedKitchenOrder['ok']??false)===true,'Restaurant menu order must be created through the public order service.');
 $orderId=(int)$placedKitchenOrder['order']['id'];
-Database::run('INSERT INTO order_items(order_id,product_id,name,unit_price,quantity,total) VALUES(?,?,?,?,?,?)',[$orderId,$catalogProductId,'Espresso CI Product',90000,2,180000]);
 $hospitality=new HospitalityService();
 $ticketId=$hospitality->createTicket($contexts['restaurant'],$orderId);
 $directKitchenOrderUpdate=OrderService::updateStatus($orderId,$tenantIds['restaurant'],'confirmed',$ownerId,$productIds['restaurant'],0);
@@ -1059,7 +1067,7 @@ $education->linkStudentCustomer($contexts['education'],$studentId,$educationCust
 $courseId=$education->createCourse($contexts['education'],['code'=>'php-basics','title'=>'PHP Basics','duration_weeks'=>4,'price'=>2000000]);
 $education->setCourseStatus($contexts['education'],$courseId,'published');
 $classStart=(new DateTimeImmutable('+3 days'))->setTime(9,0,0);
-$classEnd=$classStart->modify('+14 days');
+$classEnd=$classStart->modify('+60 minutes');
 $classId=$education->createClass($contexts['education'],[
     'course_id'=>$courseId,'title'=>'PHP Basics - Group A','instructor_name'=>'Instructor',
     'starts_at'=>$classStart->format('Y-m-d H:i:s'),'ends_at'=>$classEnd->format('Y-m-d H:i:s'),'capacity'=>1
@@ -1088,7 +1096,7 @@ phase4Expect(DomainException::class,static function()use($education,$contexts,$c
 $education->markAttendance($contexts['education'],$classId,$studentId,$classStart->format('Y-m-d'),'present','First session');
 $attendance=$education->attendance($contexts['education'],$classId,$classStart->format('Y-m-d'));
 phase4Assert(count($attendance)===1&&$attendance[0]['status']==='present','Attendance must be recorded and readable within the class scope.');
-$classTwoStart=$classStart->modify('+30 days');$classTwoEnd=$classTwoStart->modify('+14 days');
+$classTwoStart=$classStart->modify('+30 days');$classTwoEnd=$classTwoStart->modify('+60 minutes');
 $classTwoId=$education->createClass($contexts['education'],['course_id'=>$courseId,'title'=>'PHP Basics - Group B','instructor_name'=>'Instructor','starts_at'=>$classTwoStart->format('Y-m-d H:i:s'),'ends_at'=>$classTwoEnd->format('Y-m-d H:i:s'),'capacity'=>2]);
 $classTwoBooking=$education->linkClassBooking($contexts['education'],$classTwoId,['classroom_resource_id'=>$classroomResourceId,'instructor_resource_id'=>$instructorResourceId]);
 $transferredEnrollmentId=$education->transferEnrollment($contexts['education'],$enrollmentId,$classTwoId);
@@ -1109,13 +1117,12 @@ $kitchenEventId=(int)Database::scalar("SELECT id FROM domain_event_outbox WHERE 
 phase4Assert($kitchenEventId>0&&(int)Database::scalar('SELECT COUNT(*) FROM notification_outbox WHERE tenant_id=? AND product_id=? AND idempotency_key=?',[$tenantIds['restaurant'],$productIds['restaurant'],'domain-event:'.$kitchenEventId])===1,'Kitchen ticket events must route through an explicit CRM link and consent exactly once.');
 phase4Assert($kitchenDispatch['notifications_enqueued']>=1,'Kitchen ticket consumer must enqueue a consent-checked notification.');
 
-$educationCustomerId=$crmEngine->create($contexts['education'],['display_name'=>'Education CRM Customer','phone'=>'09120000002']);
 $notificationService->createTemplate($contexts['education'],['template_key'=>'education.enrollment','channel'=>'sms','purpose'=>'transactional','body_template'=>'Enrollment {{record_reference}}: {{record_status}}']);
 $crmEngine->setPreference($contexts['education'],$educationCustomerId,'sms','transactional',true,'education_event_test_opt_in');
 $crmEngine->linkOperationalAggregate($contexts['education'],'education_student',$studentId,$educationCustomerId);
 $eventRouting->saveRoute($contexts['education'],['event_key'=>'workflow.transitioned','aggregate_type'=>'education_enrollment','action_key'=>'status.changed','template_key'=>'education.enrollment']);
 $educationDispatch=$eventRouting->process($contexts['education'],50);
-$educationEventId=(int)Database::scalar("SELECT id FROM domain_event_outbox WHERE tenant_id=? AND product_id=? AND branch_id=0 AND event_key='workflow.transitioned' AND aggregate_type='education_enrollment' ORDER BY id DESC LIMIT 1",[$tenantIds['education'],$productIds['education']]);
+$educationEventId=(int)Database::scalar("SELECT id FROM domain_event_outbox WHERE tenant_id=? AND product_id=? AND branch_id=0 AND event_key='workflow.transitioned' AND aggregate_type='education_enrollment' AND aggregate_id=? ORDER BY id DESC LIMIT 1",[$tenantIds['education'],$productIds['education'],$enrollmentId]);
 phase4Assert($educationEventId>0&&(int)Database::scalar('SELECT COUNT(*) FROM notification_outbox WHERE tenant_id=? AND product_id=? AND idempotency_key=?',[$tenantIds['education'],$productIds['education'],'domain-event:'.$educationEventId])===1,'Education enrollment events must route through the student CRM link and consent exactly once.');
 phase4Assert($educationDispatch['notifications_enqueued']>=1,'Education enrollment consumer must enqueue a consent-checked notification.');
 
@@ -1142,7 +1149,7 @@ $catId=Database::insert('INSERT INTO categories(tenant_id,menu_id,name,is_active
 $itemId=Database::insert('INSERT INTO products(tenant_id,category_id,name,price,is_available) VALUES(?,?,?,?,1)',[$tenantIds['restaurant'],$catId,'Menu-owned espresso',250]);
 $placed=OrderService::place($tenantIds['restaurant'],['items'=>[['id'=>$itemId,'qty'=>1]]],$menuId);
 $restaurantDashboardProviders=DashboardWidgetProviderRegistry::create('restaurant-management');
-$restaurantDashboardProviders->resolve(
+$todayOrdersWidget=$restaurantDashboardProviders->resolve(
     ['id'=>'today-orders','type'=>'stat','title'=>'Today orders'],
     $contexts['restaurant']
 );
@@ -1150,7 +1157,7 @@ phase4Assert(
     $todayOrdersWidget['state']==='ready' && (int)$todayOrdersWidget['data']['value']>=1,
     'Restaurant dashboard stat provider must count product-owned orders in the current branch.'
 );
-$restaurantDashboardProviders->resolve(
+$branchOrdersWidget=$restaurantDashboardProviders->resolve(
     ['id'=>'today-orders','type'=>'stat','title'=>'Today orders'],
     $branchContext
 );
@@ -1158,7 +1165,7 @@ phase4Assert(
     $branchOrdersWidget['state']==='ready' && (int)$branchOrdersWidget['data']['value']===0,
     'Dashboard stat provider must not leak tenant-wide orders into a different branch.'
 );
-$restaurantDashboardProviders->resolve(
+$orderTableWidget=$restaurantDashboardProviders->resolve(
     ['id'=>'orders-table','type'=>'table','title'=>'Orders'],
     $contexts['restaurant']
 );
@@ -1251,6 +1258,75 @@ phase4Assert(
         && (int)Database::scalar("SELECT COUNT(*) FROM audit_events WHERE tenant_id=? AND actor_user_id=? AND event_key='education.student.archived' AND subject_id=?",[$tenantIds['education'],$ownerId,$studentId])===1,
     'Education form archive must soft-delete and audit the record after all linked workflows are complete.'
 );
+
+$actionRegistry=\App\Dashboard\DashboardActionCatalog::build();
+$actionExecutor=new \App\Dashboard\DashboardActionExecutor($actionRegistry);
+$createAction=$actionRegistry->get('education-management','student.create')['definition'];
+$spoofedArchiveDefinition=\App\Dashboard\DashboardActionDefinition::fromArray(['id'=>'student.archive','product'=>'education-management','title'=>'Spoofed archive','permission'=>'education.students.view','input_schema'=>[],'sensitivity'=>'normal','confirmation'=>false]);
+phase4Expect(DomainException::class,static function()use($actionExecutor,$educationBranchContext,$spoofedArchiveDefinition):void{$actionExecutor->execute($educationBranchContext,$spoofedArchiveDefinition,[],bin2hex(random_bytes(16)),'spoofed-action-key-0001');},'Action executor must reject caller-created definitions that do not match the canonical server registry entry.');
+$createInput=['full_name'=>'Actions Engine Student','student_code'=>'ACT-STU-01','phone'=>'09120001122','email'=>'actions@example.test'];
+$createKey='actions-create-'.bin2hex(random_bytes(12));
+$createResult=$actionExecutor->execute($educationBranchContext,$createAction,$createInput,bin2hex(random_bytes(16)),$createKey);
+phase4Assert($createResult->status==='success'&&(int)($createResult->data['student_id']??0)>0,'Actions Engine must create a real Education student through its domain service.');
+$createdByAction=(int)$createResult->data['student_id'];
+$updateAction=$actionRegistry->get('education-management','student.update')['definition'];
+$updateResult=$actionExecutor->execute($educationBranchContext,$updateAction,['student_id'=>$createdByAction,'full_name'=>'Actions Engine Student Updated','student_code'=>'ACT-STU-01','phone'=>'09120001123','email'=>'updated-actions@example.test'],bin2hex(random_bytes(16)),'actions-update-'.bin2hex(random_bytes(12)));
+phase4Assert($updateResult->status==='success'&&($updateResult->data['updated']??false)===true,'Actions Engine must update a real Education student through its domain service and output contract.');
+phase4Assert((string)Database::scalar('SELECT full_name FROM education_students WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$createdByAction,$tenantIds['education'],$productIds['education'],$educationBranchId])==='Actions Engine Student Updated','Education action update must persist only in the selected branch.');
+$otherActionBranchId=(new BranchService())->create($tenantIds['education'],'Actions isolation branch','actions-isolation-branch');
+$otherActionBranchContext=TenantContext::resolve($ownerId,$tenantIds['education'],$otherActionBranchId,$productIds['education']);
+$crossBranchAction=$actionExecutor->execute($otherActionBranchContext,$updateAction,['student_id'=>$createdByAction,'full_name'=>'Cross-branch action tamper','student_code'=>'ACT-STU-01','phone'=>'09120001123','email'=>'updated-actions@example.test'],bin2hex(random_bytes(16)),'actions-cross-branch-0001');
+phase4Assert($crossBranchAction->status==='conflict'&&(string)Database::scalar('SELECT full_name FROM education_students WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$createdByAction,$tenantIds['education'],$productIds['education'],$educationBranchId])==='Actions Engine Student Updated','Actions Engine must reject cross-branch record mutation without changing the source record.');
+
+$createReplay=$actionExecutor->execute($educationBranchContext,$createAction,$createInput,bin2hex(random_bytes(16)),$createKey);
+phase4Assert($createReplay->status==='success'&&(int)$createReplay->data['student_id']===$createdByAction,'Idempotent replay must return the original operation result without creating a duplicate.');
+$payloadConflict=$actionExecutor->execute($educationBranchContext,$createAction,array_merge($createInput,['full_name'=>'Different valid payload']),bin2hex(random_bytes(16)),$createKey);
+phase4Assert($payloadConflict->status==='conflict','A reused idempotency key must reject a different valid payload.');
+$archiveAction=$actionRegistry->get('education-management','student.archive')['definition'];
+$archiveInput=['student_id'=>$createdByAction];$archiveKey='actions-archive-'.bin2hex(random_bytes(12));
+$missingConfirmation=$actionExecutor->execute($educationBranchContext,$archiveAction,$archiveInput,bin2hex(random_bytes(16)),$archiveKey);
+phase4Assert($missingConfirmation->status==='confirmation_required','Destructive actions must require a fresh confirmation token.');
+$confirmation=$actionExecutor->confirmation($educationBranchContext,$archiveAction,$archiveInput,bin2hex(random_bytes(16)));
+$archived=$actionExecutor->execute($educationBranchContext,$archiveAction,$archiveInput,bin2hex(random_bytes(16)),$archiveKey,$confirmation);
+phase4Assert($archived->status==='success'&&($archived->data['archived']??false)===true,'A confirmed destructive action must dispatch to the domain archive service.');
+$replayConfirmation=$actionExecutor->confirmation($educationBranchContext,$archiveAction,$archiveInput,bin2hex(random_bytes(16)));
+$archiveReplay=$actionExecutor->execute($educationBranchContext,$archiveAction,$archiveInput,bin2hex(random_bytes(16)),$archiveKey,$replayConfirmation);
+phase4Assert($archiveReplay->status==='success'&&(int)$archiveReplay->data['student_id']===$createdByAction,'A confirmed idempotent destructive replay must not repeat the domain mutation.');
+phase4Assert((string)Database::scalar('SELECT status FROM education_students WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$createdByAction,$tenantIds['education'],$productIds['education'],$educationBranchId])==='archived','Confirmed student archive must be branch-scoped and persisted.');
+$reusedConfirmation=$actionExecutor->execute($educationBranchContext,$archiveAction,$archiveInput,bin2hex(random_bytes(16)),'archive-replay-with-consumed-token-'.bin2hex(random_bytes(6)),$replayConfirmation);
+phase4Assert($reusedConfirmation->status==='confirmation_required','A consumed confirmation token must not be replayable under a different idempotency key.');
+
+$educationOtherBranchId=(new BranchService())->create($tenantIds['education'],'Education action isolation branch','education-action-isolation');
+$educationOtherBranch=TenantContext::resolve($ownerId,$tenantIds['education'],$educationOtherBranchId,$productIds['education']);
+$crossBranchUpdate=$actionExecutor->execute($educationOtherBranch,$updateAction,['student_id'=>$createdByAction,'full_name'=>'Cross Branch Attempt'],bin2hex(random_bytes(16)),'cross-branch-action-'.bin2hex(random_bytes(8)));
+phase4Assert($crossBranchUpdate->status==='conflict','Action handlers must preserve exact selected-branch isolation.');
+phase4Assert((string)Database::scalar('SELECT status FROM education_students WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$createdByAction,$tenantIds['education'],$productIds['education'],$educationBranchId])==='archived','A cross-branch action attempt must not mutate the source record.');
+
+Database::pdo()->exec("CREATE TABLE IF NOT EXISTS test_dashboard_action_barriers (barrier_id VARCHAR(64) NOT NULL PRIMARY KEY,released TINYINT(1) NOT NULL DEFAULT 0) ENGINE=InnoDB");
+Database::pdo()->exec("CREATE TABLE IF NOT EXISTS test_dashboard_action_barrier_workers (barrier_id VARCHAR(64) NOT NULL,worker_key VARCHAR(100) NOT NULL,PRIMARY KEY(barrier_id,worker_key)) ENGINE=InnoDB");
+$actionBarrier=bin2hex(random_bytes(12));$concurrentActionId='test.concurrent';$concurrentKey='concurrent-action-'.$actionBarrier;$concurrentPayloadHash=hash('sha256','same-payload');
+Database::run('INSERT INTO test_dashboard_action_barriers(barrier_id,released) VALUES(?,0)',[$actionBarrier]);
+$actionProcesses=[];
+for($workerIndex=1;$workerIndex<=2;$workerIndex++){
+    $workerKey='worker-'.$workerIndex;
+    $command=[PHP_BINARY,__DIR__.'/DashboardActionIdempotencyWorker.php',(string)$educationBranchContext->tenantId,(string)$educationBranchContext->userId,(string)$educationBranchContext->membershipId,(string)$educationBranchContext->productId,(string)$educationBranchContext->branchId,$concurrentActionId,$concurrentKey,$concurrentPayloadHash,$actionBarrier,$workerKey];
+    $pipes=[];$process=proc_open($command,[0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']],$pipes,__DIR__);
+    if(!is_resource($process))throw new RuntimeException('Could not start Dashboard Action idempotency worker.');
+    fclose($pipes[0]);$actionProcesses[]=['process'=>$process,'pipes'=>$pipes];
+}
+$workerDeadline=microtime(true)+15;
+do{$ready=(int)Database::scalar('SELECT COUNT(*) FROM test_dashboard_action_barrier_workers WHERE barrier_id=?',[$actionBarrier]);if($ready===2)break;usleep(10000);}while(microtime(true)<$workerDeadline);
+phase4Assert($ready===2,'Both action idempotency workers must reach the synchronization barrier.');
+Database::run('UPDATE test_dashboard_action_barriers SET released=1 WHERE barrier_id=?',[$actionBarrier]);
+$workerStates=[];
+foreach($actionProcesses as $worker){$stdout=trim(stream_get_contents($worker['pipes'][1]));$stderr=trim(stream_get_contents($worker['pipes'][2]));fclose($worker['pipes'][1]);fclose($worker['pipes'][2]);$exitCode=proc_close($worker['process']);phase4Assert($exitCode===0&&$stderr==='','Action idempotency worker failed: '.$stderr);$workerStates[]=$stdout;}
+phase4Assert(count(array_filter($workerStates,static fn(string $state):bool=>$state==='started'))===1&&count(array_intersect($workerStates,['processing','replayed']))===1,'Concurrent requests sharing one idempotency key must produce exactly one execution owner.');
+phase4Assert((string)Database::scalar("SELECT status FROM dashboard_action_idempotency WHERE tenant_id=? AND product_id=? AND branch_id=? AND user_id=? AND action_id=? AND idempotency_key=?",[$educationBranchContext->tenantId,$educationBranchContext->productId,$educationBranchContext->branchId,$educationBranchContext->userId,$concurrentActionId,$concurrentKey])==='completed','The winning concurrent idempotency operation must persist its completed result.');
+Database::run('DELETE FROM dashboard_action_idempotency WHERE tenant_id=? AND product_id=? AND branch_id=? AND user_id=? AND action_id=? AND idempotency_key=?',[$educationBranchContext->tenantId,$educationBranchContext->productId,$educationBranchContext->branchId,$educationBranchContext->userId,$concurrentActionId,$concurrentKey]);
+Database::run('DELETE FROM test_dashboard_action_barrier_workers WHERE barrier_id=?',[$actionBarrier]);
+Database::run('DELETE FROM test_dashboard_action_barriers WHERE barrier_id=?',[$actionBarrier]);
+
+
 
 Database::pdo()->exec('DROP TABLE IF EXISTS test_inventory_concurrency_workers');
 Database::pdo()->exec('DROP TABLE IF EXISTS test_inventory_concurrency_barriers');

@@ -91,7 +91,7 @@ final class RateLimiter
             // Fail closed on abuse-sensitive buckets: a broken limiter must not
             // silently turn into "no limiter" for authentication.
             return [
-                'allowed'     => !str_starts_with($bucket, 'login') && !str_starts_with($bucket, 'register'),
+                'allowed'     => !str_starts_with($bucket, 'login') && !str_starts_with($bucket, 'register') && !str_starts_with($bucket, 'dashboard-action') && !str_starts_with($bucket, 'api:dashboard-action'),
                 'remaining'   => 0,
                 'retry_after' => 60,
             ];

@@ -249,6 +249,16 @@ final class OrderService
             $pdo->commit();
         } catch (Throwable $e) {
             if ($pdo->inTransaction()) $pdo->rollBack();
+            if ($idempotencyKey !== '' && $e instanceof \PDOException && ((string)$e->getCode()==='40001'||in_array((int)($e->errorInfo[1]??0),[1205,1213],true))) {
+                for($attempt=1;$attempt<=4;$attempt++){
+                    usleep(25000*$attempt);
+                    $concurrent=Database::one('SELECT id,request_hash FROM orders WHERE tenant_id=? AND saas_product_id=? AND idempotency_key=? LIMIT 1',[$tenantId,$menuProductId,$idempotencyKey]);
+                    if($concurrent===null)continue;
+                    if(!hash_equals((string)($concurrent['request_hash']??''),(string)$requestHash))return ['ok'=>false,'error'=>'این کلید تکرارپذیری قبلاً با محتوای متفاوت استفاده شده است.'];
+                    $concurrentOrder=(new Order())->findForTenantProduct((int)$concurrent['id'],$tenantId,$menuProductId);
+                    if($concurrentOrder!==null)return ['ok'=>true,'idempotent_replay'=>true,'order'=>$concurrentOrder];
+                }
+            }
             if ($idempotencyKey !== '') {
                 $existing = Database::one(
                     'SELECT id,request_hash FROM orders WHERE tenant_id=? AND saas_product_id=? AND idempotency_key=? LIMIT 1',

@@ -46,10 +46,21 @@ return $historyId;
     {
         $this->authorize($context,'workflow.manage');
         if(!preg_match('/^[a-z][a-z0-9._-]{1,99}$/',$eventKey)||!preg_match('/^[a-z][a-z0-9._-]{1,79}$/',$aggregateType)||$aggregateId<1||!preg_match('/^[A-Za-z0-9._:-]{8,120}$/',$idempotencyKey))throw new \InvalidArgumentException('Invalid domain event.');
+        $aggregateTable=match($aggregateType){'booking'=>'bookings',default=>throw new \InvalidArgumentException('Unsupported domain event aggregate type.')};
+        $aggregate=Database::one('SELECT id FROM '.$aggregateTable.' WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$aggregateId,$context->tenantId,$context->productId,$context->branchId]);
+        if(!$aggregate)throw new \DomainException('Domain event aggregate not found in the current tenant, product and branch.');
         $json=json_encode($payload,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
+        $canonicalize=function($value)use(&$canonicalize){
+            if(!is_array($value))return $value;
+            if(array_is_list($value))return array_map($canonicalize,$value);
+            ksort($value,SORT_STRING);
+            foreach($value as $key=>$child)$value[$key]=$canonicalize($child);
+            return $value;
+        };
         $existing=Database::one('SELECT id,event_key,aggregate_type,aggregate_id,payload_json FROM domain_event_outbox WHERE tenant_id=? AND product_id=? AND idempotency_key=?',[$context->tenantId,$context->productId,$idempotencyKey]);
         if($existing){
-            if($existing['event_key']!==$eventKey||$existing['aggregate_type']!==$aggregateType||(int)$existing['aggregate_id']!==$aggregateId||$existing['payload_json']!==$json)throw new \DomainException('Domain event idempotency key was reused with different content.');
+            $storedPayload=json_decode((string)$existing['payload_json'],true,512,JSON_THROW_ON_ERROR);
+            if($existing['event_key']!==$eventKey||$existing['aggregate_type']!==$aggregateType||(int)$existing['aggregate_id']!==$aggregateId||$canonicalize($storedPayload)!==$canonicalize($payload))throw new \DomainException('Domain event idempotency key was reused with different content.');
             return (int)$existing['id'];
         }
         return Database::insert('INSERT INTO domain_event_outbox(tenant_id,product_id,branch_id,event_key,aggregate_type,aggregate_id,idempotency_key,payload_json) VALUES(?,?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,$eventKey,$aggregateType,$aggregateId,$idempotencyKey,$json]);

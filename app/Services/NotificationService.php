@@ -35,7 +35,11 @@ final class NotificationService
         $json=json_encode($payload,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
         $existing=Database::one('SELECT id,customer_id,template_id,payload_json FROM notification_outbox WHERE tenant_id=? AND product_id=? AND idempotency_key=?',[$context->tenantId,$context->productId,$idempotencyKey]);
         if($existing){
-            if((int)$existing['customer_id']!==$customerId||(int)$existing['template_id']!==(int)$template['id']||$existing['payload_json']!==$json)throw new \DomainException('Notification idempotency key was reused with a different payload.');
+            $existingPayload=json_decode((string)$existing['payload_json'],true);
+            $canonicalExisting=is_array($existingPayload)?$existingPayload:[];
+            $canonicalIncoming=$payload;
+            ksort($canonicalExisting,SORT_STRING);ksort($canonicalIncoming,SORT_STRING);
+            if((int)$existing['customer_id']!==$customerId||(int)$existing['template_id']!==(int)$template['id']||$canonicalExisting!==$canonicalIncoming)throw new \DomainException('Notification idempotency key was reused with a different payload.');
             return (int)$existing['id'];
         }
         return (new QuotaService())->run($context,'notifications_monthly',static fn(): int => Database::insert('INSERT INTO notification_outbox(tenant_id,product_id,branch_id,customer_id,template_id,channel,purpose,payload_json,rendered_subject,rendered_body,idempotency_key,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,$customerId,(int)$template['id'],$channel,$purpose,$json,$subject,$body,$idempotencyKey,$context->userId]));

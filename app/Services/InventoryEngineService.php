@@ -91,10 +91,18 @@ final class InventoryEngineService
             if($existing){
                 $saved=[];
                 foreach(Database::all('SELECT item_id,quantity FROM inventory_reservation_lines WHERE reservation_id=? ORDER BY item_id',[(int)$existing['id']]) as $line)$saved[(int)$line['item_id']]=number_format((float)$line['quantity'],3,'.','');
-                if((int)$existing['branch_id']!==$context->branchId||(int)$existing['warehouse_id']!==$warehouseId||$existing['reference_type']!==$referenceType||(int)$existing['reference_id']!==$referenceId||$existing['expires_at']!==$expiry||$existing['note']!==$normalizedNote||$saved!==$normalized) {
-                    throw new \DomainException('Reservation idempotency key was reused with different content or finalized.');
-                }
-                if((string)$existing['status']!=='reserved')throw new \DomainException('A finalized reservation cannot be reused for a new order confirmation.');
+                $existingExpiry=$existing['expires_at']===null?null:(string)$existing['expires_at'];
+                $existingNote=trim((string)($existing['note']??''));
+                $mismatches=[];
+                if((int)$existing['branch_id']!==$context->branchId)$mismatches[]='branch';
+                if((int)$existing['warehouse_id']!==$warehouseId)$mismatches[]='warehouse';
+                if((string)$existing['reference_type']!==$referenceType)$mismatches[]='reference_type';
+                if((int)$existing['reference_id']!==$referenceId)$mismatches[]='reference_id';
+                if($existingExpiry!==$expiry)$mismatches[]='expires_at';
+                if($existingNote!==$normalizedNote)$mismatches[]='note';
+                if($saved!==$normalized)$mismatches[]='lines';
+                if($mismatches!==[])throw new \DomainException('Reservation idempotency key was reused with different content or finalized.');
+                // Same key and identical payload replays the original reservation, even after finalization.
                 $pdo->commit();return (int)$existing['id'];
             }
             $id=Database::insert(
@@ -408,8 +416,8 @@ final class InventoryEngineService
                 Database::run($sql,$params);
                 if($status==='consumed')$this->movement($context,(int)$line['item_id'],'consumption','-'.$line['quantity'],(string)$item['quantity_on_hand'],'inventory_reservation',$id);
             }
-            Database::run('UPDATE inventory_reservations SET status=?,note=CASE WHEN ?<>\'\' THEN ? ELSE note END WHERE id=?',[$status,$reason,$reason,$id]);
-            $this->audit($context,'inventory.reservation.'.$status,'inventory_reservation',$id,[]);
+            Database::run('UPDATE inventory_reservations SET status=? WHERE id=?',[$status,$id]);
+            $this->audit($context,'inventory.reservation.'.$status,'inventory_reservation',$id,['reason'=>$reason]);
             $pdo->commit();
         }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
     }
