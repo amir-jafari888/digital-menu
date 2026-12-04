@@ -87,6 +87,14 @@
         return;
     }
     var branchId = root.getAttribute('data-workflow-branch') || '0';
+    var kitchenApiBase = null;
+    if (root.getAttribute('data-kitchen-api')) {
+        try {
+            kitchenApiBase = new URL(root.getAttribute('data-kitchen-api'), global.location.href).pathname;
+        } catch (_) {
+            kitchenApiBase = null;
+        }
+    }
     var dialog = root.querySelector('[data-workflow-dialog]');
     var detailContent = root.querySelector('[data-workflow-detail-content]');
 
@@ -222,6 +230,70 @@
     });
 
     root.addEventListener('click', function (event) {
+        var kitchenCreateButton = event.target.closest('[data-workflow-kitchen-create]');
+        if (kitchenCreateButton && kitchenApiBase) {
+            var orderId = kitchenCreateButton.getAttribute('data-workflow-kitchen-create');
+            if (!orderId || orderId === '0') return;
+            kitchenCreateButton.disabled = true;
+            request(kitchenApiBase + '/orders/' + encodeURIComponent(orderId) + '/ticket', 'POST', { station: 'main', priority: 0 })
+                .then(function () { global.location.reload(); })
+                .catch(function (error) {
+                    kitchenCreateButton.disabled = false;
+                    showError(error);
+                });
+            return;
+        }
+
+        var kitchenTransitionButton = event.target.closest('[data-workflow-kitchen-transition]');
+        if (kitchenTransitionButton && kitchenApiBase) {
+            var ticketId = kitchenTransitionButton.getAttribute('data-workflow-kitchen-transition');
+            var kitchenRow = kitchenTransitionButton.closest('tr');
+            var kitchenSelect = kitchenRow ? kitchenRow.querySelector('[data-workflow-kitchen-next]') : null;
+            var kitchenStatus = kitchenSelect ? kitchenSelect.value : '';
+            if (!ticketId || ticketId === '0' || !kitchenStatus) {
+                showError('مرحله بعدی تیکت آشپزخانه را انتخاب کنید.');
+                return;
+            }
+            kitchenTransitionButton.disabled = true;
+            request(kitchenApiBase + '/tickets/' + encodeURIComponent(ticketId) + '/transition', 'POST', { status: kitchenStatus, note: '' })
+                .then(function () { global.location.reload(); })
+                .catch(function (error) {
+                    kitchenTransitionButton.disabled = false;
+                    showError(error);
+                });
+            return;
+        }
+
+        var kitchenDetailButton = event.target.closest('[data-workflow-kitchen-detail]');
+        if (kitchenDetailButton && kitchenApiBase) {
+            var detailTicketId = kitchenDetailButton.getAttribute('data-workflow-kitchen-detail');
+            if (!detailTicketId || detailTicketId === '0') return;
+            detailContent.replaceChildren(element('p', 'در حال دریافت رویدادهای آشپزخانه…'));
+            if (dialog && !dialog.open) dialog.showModal();
+            request(kitchenApiBase + '/tickets/' + encodeURIComponent(detailTicketId) + '/events', 'GET')
+                .then(function (payload) {
+                    var events = payload && Array.isArray(payload.events) ? payload.events : [];
+                    var fragment = document.createDocumentFragment();
+                    fragment.appendChild(element('h4', 'تاریخچه تیکت آشپزخانه'));
+                    if (!events.length) {
+                        fragment.appendChild(element('p', 'رویدادی برای این تیکت ثبت نشده است.'));
+                    } else {
+                        var list = element('ol', '');
+                        events.forEach(function (item) {
+                            list.appendChild(element('li',
+                                String(item.from_status || '—') + ' ← ' + String(item.to_status || '—') +
+                                ' | ' + String(item.note || '') + ' | ' + String(item.created_at || '')
+                            ));
+                        });
+                        fragment.appendChild(list);
+                    }
+                    detailContent.replaceChildren(fragment);
+                }).catch(function (error) {
+                    showError(error);
+                });
+            return;
+        }
+
         var transitionButton = event.target.closest('[data-workflow-transition]');
         if (!transitionButton) return;
         var recordId = transitionButton.getAttribute('data-workflow-transition');
