@@ -283,9 +283,9 @@ $branchDashboard=$dashboardService->resolve('restaurant-management','/',$branchC
 // education branch and reject a mismatched product context.
 $educationBranchId=(new BranchService())->create($tenantIds['education'],'Education provider branch','education-provider-branch');
 $educationBranchContext=TenantContext::resolve($ownerId,$tenantIds['education'],$educationBranchId,$productIds['education']);
-$formCatalog=\\App\\Dashboard\\DashboardFormCatalog::build();
+$formCatalog=\App\Dashboard\DashboardFormCatalog::build();
 $studentFormDefinition=$formCatalog['definitions']->get('education-management','student-create');
-$formActions=new \\App\\Dashboard\\DashboardFormActionService($formCatalog['actions']);
+$formActions=new \App\Dashboard\DashboardFormActionService($formCatalog['actions']);
 phase4Expect(DomainException::class,static function()use($formActions,$studentFormDefinition,$contexts):void{
     $formActions->create($contexts['education'],$studentFormDefinition,['full_name'=>'Missing branch context']);
 },'Forms Engine mutations must require an explicitly selected branch.');
