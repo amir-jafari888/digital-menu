@@ -37,6 +37,8 @@ $initial    = mb_substr($tenantName, 0, 1);
     <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="<?= e(asset('css/system.css')) ?>">
     <link rel="stylesheet" href="<?= e(asset('css/menu.css')) ?>">
+    <!-- Entrance motion is opt-in: the page stands complete without this script. -->
+    <script src="<?= e(asset('js/boot.js')) ?>" defer></script>
 </head>
 
 <body class="menu-page">
@@ -73,7 +75,7 @@ $initial    = mb_substr($tenantName, 0, 1);
           data-table-token="<?= e($table === null ? '' : (string) $table['qr_token']) ?>"
           data-table-label="<?= e($table === null ? '' : (string) $table['label']) ?>">
 
-        <section class="menu-hero">
+        <section class="menu-hero" data-reveal="up">
             <h1 class="menu-hero__title"><?= e($tenantName) ?></h1>
             <?php if (($menu['tenant_description'] ?? '') !== ''): ?>
                 <p class="menu-hero__desc"><?= e((string) $menu['tenant_description']) ?></p>
@@ -101,7 +103,7 @@ $initial    = mb_substr($tenantName, 0, 1);
 
             <?php foreach ($sections as $section): ?>
                 <section class="menu-section" id="cat-<?= (int) $section['id'] ?>" data-section="<?= (int) $section['id'] ?>">
-                    <header class="menu-section__head">
+                    <header class="menu-section__head" data-reveal="up">
                         <h2><?= e((string) $section['name']) ?></h2>
                         <?php if (($section['description'] ?? '') !== ''): ?>
                             <p><?= e((string) $section['description']) ?></p>
@@ -110,7 +112,7 @@ $initial    = mb_substr($tenantName, 0, 1);
 
                     <div class="menu-grid">
                         <?php foreach ($section['products'] as $product): ?>
-                            <article class="product-card"
+                            <article class="product-card" data-reveal="up"
                                      data-id="<?= (int) $product['id'] ?>"
                                      data-name="<?= e($product['name']) ?>"
                                      data-price="<?= (int) $product['price'] ?>"
@@ -264,6 +266,7 @@ $initial    = mb_substr($tenantName, 0, 1);
 
     <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
+    <script src="<?= e(asset('js/main.js')) ?>" defer></script>
     <script src="<?= e(asset('js/menu.js')) ?>" defer></script>
 </body>
 

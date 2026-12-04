@@ -26,13 +26,6 @@ require __DIR__ . '/partials/header.php';
                     <a class="m3-button m3-button--filled m3-button--lg" href="<?= url('register.php') ?>">شروع رایگان <?= icon('arrow', 18, 'btn-arrow') ?></a>
                     <a class="m3-button m3-button--outlined m3-button--lg" href="#demo"><?= icon('play', 18) ?> دیدن پیش‌نمایش</a>
                 </div>
-                <div class="hero__proof" data-enter style="--enter-delay: 320ms">
-                    <div class="hero__avatars" aria-hidden="true"><span>ک</span><span>م</span><span>ر</span><span>+</span></div>
-                    <div class="hero__proof-text">
-                        <strong>ساده برای شما، راحت برای مشتری</strong>
-                        <small>از ساخت منو تا باشگاه مشتریان</small>
-                    </div>
-                </div>
             </div>
 
             <div class="hero__visual" id="demo" aria-label="پیش‌نمایش منوی دیجیتال منوچی">
