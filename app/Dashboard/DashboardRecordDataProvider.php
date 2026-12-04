@@ -89,11 +89,13 @@ final class DashboardRecordDataProvider implements DashboardDataProviderInterfac
         $limit = $query->perPage;
         $offset = $query->offset();
 
-        $workflowProjection = $product === 'cafe-management'
-            ? ',(SELECT kt.id FROM hospitality_kitchen_tickets kt WHERE kt.tenant_id=' . $config['table'] . '.tenant_id AND kt.product_id=' . $config['table'] . '.saas_product_id AND kt.branch_id=' . $config['table'] . '.branch_id AND kt.order_id=' . $config['table'] . '.id LIMIT 1) AS kitchen_ticket_id'
+        $workflowProjection = match ($product) {
+            'cafe-management' => ',(SELECT kt.id FROM hospitality_kitchen_tickets kt WHERE kt.tenant_id=' . $config['table'] . '.tenant_id AND kt.product_id=' . $config['table'] . '.saas_product_id AND kt.branch_id=' . $config['table'] . '.branch_id AND kt.order_id=' . $config['table'] . '.id LIMIT 1) AS kitchen_ticket_id'
                 . ',(SELECT kt.status FROM hospitality_kitchen_tickets kt WHERE kt.tenant_id=' . $config['table'] . '.tenant_id AND kt.product_id=' . $config['table'] . '.saas_product_id AND kt.branch_id=' . $config['table'] . '.branch_id AND kt.order_id=' . $config['table'] . '.id LIMIT 1) AS kitchen_ticket_status'
-                . ',EXISTS(SELECT 1 FROM hospitality_kitchen_tickets kt WHERE kt.tenant_id=' . $config['table'] . '.tenant_id AND kt.product_id=' . $config['table'] . '.saas_product_id AND kt.branch_id=' . $config['table'] . '.branch_id AND kt.order_id=' . $config['table'] . '.id) AS has_kitchen_ticket'
-            : '';
+                . ',EXISTS(SELECT 1 FROM hospitality_kitchen_tickets kt WHERE kt.tenant_id=' . $config['table'] . '.tenant_id AND kt.product_id=' . $config['table'] . '.saas_product_id AND kt.branch_id=' . $config['table'] . '.branch_id AND kt.order_id=' . $config['table'] . '.id) AS has_kitchen_ticket',
+            'education-management' => ',full_name,phone,email',
+            default => '',
+        };
         $rows = Database::all(
             'SELECT id,' . $config['code_expression'] . ' AS code,status,' . $config['date_column'] . ' AS created_at' . $workflowProjection . '
              FROM ' . $config['table'] . ' WHERE ' . $where . '
