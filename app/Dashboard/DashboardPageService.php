@@ -90,6 +90,7 @@ final class DashboardPageService
                         'restaurant-management' => ['code' => 'کد سفارش', 'status' => 'وضعیت', 'created_at' => 'زمان ثبت'],
                         'salon-management' => ['id' => 'شناسه', 'status' => 'وضعیت', 'created_at' => 'شروع', 'ends_at' => 'پایان'],
                         'education-management' => ['code' => 'کد هنرجو', 'full_name' => 'نام هنرجو', 'status' => 'وضعیت', 'created_at' => 'تاریخ ثبت'],
+                        'travel-agency-management' => ['code' => 'کد حرکت', 'trip_title' => 'عنوان سفر', 'departure_at' => 'زمان حرکت', 'arrival_at' => 'زمان رسیدن', 'capacity' => 'ظرفیت', 'allocated_capacity' => 'ظرفیت تخصیص‌یافته', 'status' => 'وضعیت'],
                         default => ['code' => 'شناسه', 'status' => 'وضعیت', 'created_at' => 'زمان ثبت'],
                     };
                     $resolved = [
@@ -109,7 +110,9 @@ final class DashboardPageService
                             $resolved['education_actions'] = (new \App\Services\AuthorizationService())->allows($context, 'education.students.manage');
                         }
                         try {
-                            if (in_array($product, ['restaurant-management', 'cafe-management'], true)) {
+                            if ($product === 'travel-agency-management') {
+                                $workflowDefinition = (new \App\Services\BookingVerticalService())->dashboardDepartureWorkflowDefinition($context);
+                            } elseif (in_array($product, ['restaurant-management', 'cafe-management'], true)) {
                                 $workflowDefinition = \App\Services\OrderService::dashboardWorkflowDefinition($context);
                                 try {
                                     $workflowDefinition['kitchen'] = (new \App\Services\HospitalityService())->dashboardTicketWorkflowDefinition($context);
