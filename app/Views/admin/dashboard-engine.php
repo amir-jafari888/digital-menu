@@ -234,6 +234,9 @@ $workflowResource = match ((string) ($manifest['product'] ?? '')) {
                                                     <?php endif; ?>
                                                     <?php if (($workflow['industry'] ?? '') === 'travel-agency' && !empty($workflow['can_manage'])): ?>
                                                         <button type="button" data-travel-booking="<?= (int) ($row['id'] ?? 0) ?>">رزرو مسافر</button>
+                                                        <button type="button" data-travel-reschedule="<?= (int) ($row['id'] ?? 0) ?>"
+                                                            data-departure-at="<?= e((string) ($row['departure_at'] ?? '')) ?>"
+                                                            data-arrival-at="<?= e((string) ($row['arrival_at'] ?? '')) ?>">تغییر زمان</button>
                                                     <?php endif; ?>
                                                     <?php if (is_array($kitchen)): ?>
                                                         <?php if ($ticketId > 0): ?>
