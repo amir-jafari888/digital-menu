@@ -9,7 +9,7 @@ declare(strict_types=1);
  * checks. Do not use this page to bypass those checks.
  */
 
-require dirname(__DIR__) . '/config/app.php';
+require dirname(__DIR__) . '/app/bootstrap.php';
 
 /** @var array<string, array{label:string, product:string}> $industries */
 $industries = require dirname(__DIR__) . '/config/saas/industries.php';
@@ -24,6 +24,41 @@ if ($slug !== '' && $selected === null) {
 $projectRoot = dirname(__DIR__);
 $manifestExists = $selected !== null
     && is_file($projectRoot . '/config/dashboard/products/' . $selected['product'] . '.json');
+
+if ($selected !== null && $manifestExists) {
+    try {
+        $manifest = (new \\App\\Dashboard\\DashboardConfigLoader())->load($selected['product']);
+        $pages = $manifest['pages'] ?? [];
+        $requestedPage = trim((string) ($_GET['page'] ?? ''));
+        $selectedPage = null;
+
+        foreach ($pages as $page) {
+            if (($page['id'] ?? null) === $requestedPage) {
+                $selectedPage = $page;
+                break;
+            }
+        }
+
+        if ($selectedPage === null && $pages !== []) {
+            $selectedPage = $pages[0];
+        }
+
+        \\App\\Core\\View::render('saas/dashboard-preview', [
+            'industry' => $selected,
+            'slug' => $slug,
+            'manifest' => $manifest,
+            'page' => $selectedPage ?? [],
+        ]);
+        exit;
+    } catch (\\App\\Dashboard\\DashboardConfigException $exception) {
+        \\App\\Core\\Logger::warning('SaaS preview manifest rejected', [
+            'industry' => $slug,
+            'product' => $selected['product'],
+            'reason' => $exception->getMessage(),
+        ]);
+        $manifestExists = false;
+    }
+}
 
 $pageTitle = $selected !== null
     ? $selected['label'] . ' | محیط تست منوچی'
