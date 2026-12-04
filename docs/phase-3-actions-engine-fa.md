@@ -19,7 +19,7 @@ All routes are under `/api/tenant/products/{productId}/actions`:
 - `POST /{actionId}/execute`: execute; idempotent actions require `Idempotency-Key`. Cookie-authenticated writes require CSRF.
 
 ## Persistence and safety
-Migration `034_dashboard_actions_engine.sql` creates scoped idempotency and confirmation stores. A follow-up migration narrows idempotency uniqueness to tenant/product/branch/user/action/key so cached responses cannot cross branches or actors. Confirmation tokens are stored only as SHA-256 hashes, expire, are payload-bound and consumed under a row lock.
+Migration `034_dashboard_actions_engine.sql` creates scoped idempotency and confirmation stores. A follow-up migration narrows idempotency uniqueness to tenant/product/branch/user/action/key so cached responses cannot cross branches or actors. Confirmation tokens are stored only as SHA-256 hashes, expire, are payload-bound and consumed under a row lock. An unexpected failure after handler dispatch deliberately leaves the idempotency row in `processing` rather than reopening a possibly committed mutation; investigate such rows before any manual recovery. The prune command removes expired completed/failed keys and expired/consumed confirmations, never in-flight keys.
 
 ## Real product adapter
 The initial catalog intentionally exposes only Education student create/update/archive, each calling `EducationService`. No generic SQL action exists. Archive is destructive and requires confirmation. The domain service continues to enforce its own tenant/product/branch and permission rules and records domain audit events.
@@ -29,3 +29,4 @@ Definitions carry timeout and retry metadata; handlers are synchronous and no qu
 
 ## Verification
 Run `php tests/Unit/DashboardActionEngineTest.php` and the existing Dashboard/Form suites. Full database integration must apply migrations on MySQL 8 and MariaDB 10.11. Browser/XAMPP acceptance is environment-specific and must be performed against the local deployment.
+\n## Housekeeping\n\nRun `php bin/dashboard-actions-prune.php 500` periodically to remove expired idempotency results and stale confirmation tokens. Rows left in `processing` are intentionally excluded because the engine cannot prove whether an external/domain mutation committed before an unexpected failure.\n
