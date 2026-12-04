@@ -48,4 +48,23 @@ $assert($resolved['state'] === 'ready' && $resolved['data']['value'] === 7, 'Reg
 $unavailable = $widgetEngine->resolve(['id' => 'unknown', 'type' => 'chart'], $fakeContext);
 $assert($unavailable['state'] === 'unavailable', 'Unregistered providers must fail closed.');
 
+
+$widgetEngine->register('activity', static fn (TenantContext $context, array $widget): array => [
+    '_state' => 'unavailable',
+    'message' => 'Provider is not configured.',
+]);
+$explicitUnavailable = $widgetEngine->resolve(['id' => 'recent-activity', 'type' => 'activity'], $fakeContext);
+$assert(
+    $explicitUnavailable['state'] === 'unavailable'
+        && $explicitUnavailable['message'] === 'Provider is not configured.'
+        && $explicitUnavailable['data'] === [],
+    'Providers must be able to report explicit unavailable states without exposing raw provider metadata.'
+);
+
+$config = $loader->load('restaurant-management');
+$page = (new \App\Dashboard\PageEngine())->resolveManifest($config, '/');
+$assert($page['state'] === 'ready' && $page['page']['id'] === 'overview', 'PageEngine must resolve a page from an already loaded manifest.');
+$missingPage = (new \App\Dashboard\PageEngine())->resolveManifest($config, '/missing');
+$assert($missingPage['state'] === 'not_found', 'PageEngine must reject routes absent from the manifest.');
+
 echo "DashboardEngineTest: OK\n";

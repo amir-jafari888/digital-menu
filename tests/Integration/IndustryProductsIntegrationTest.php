@@ -5,6 +5,8 @@ require dirname(__DIR__,2).'/app/bootstrap.php';
 
 use App\Core\Database;
 use App\Core\TenantContext;
+use App\Dashboard\DashboardPageService;
+use App\Dashboard\DashboardWidgetProviderRegistry;
 use App\Models\Tenant;
 use App\Models\Menu;
 use App\Services\BranchService;
@@ -182,6 +184,18 @@ foreach($productIds as $industry=>$productId){
     $subscriptionService->start($tenantId,$planId,'monthly',$ownerId);
     $contexts[$industry]=TenantContext::resolve($ownerId,$tenantId,0,$productId);
 }
+
+$dashboardService=new DashboardPageService();
+$restaurantDashboard=$dashboardService->resolve('restaurant-management','/',$contexts['restaurant']);
+phase4Assert(
+    $restaurantDashboard['state']==='ready'
+        && ($restaurantDashboard['page']['id']??'')==='overview'
+        && count($restaurantDashboard['widgets']??[])>=1,
+    'Authenticated Dashboard Page Service must resolve the restaurant manifest and its registered widgets.'
+);
+phase4Expect(DomainException::class,static function()use($dashboardService,$contexts):void{
+    $dashboardService->resolve('salon-management','/',$contexts['restaurant']);
+},'Dashboard Page Service must reject a product slug that does not match the authorized product context.');
 
 $inventory=new InventoryService();
 $itemId=$inventory->createItem($contexts['restaurant'],[
@@ -827,6 +841,17 @@ $appointmentInput=[
     'starts_at'=>$starts->format('Y-m-d H:i:s'),'note'=>'CI appointment'
 ];
 $appointmentId=$salon->bookAppointment($contexts['salon'],$appointmentInput);
+$dashboardProviders=DashboardWidgetProviderRegistry::create();
+$appointmentTableWidget=$dashboardProviders->resolve(
+    ['id'=>'appointments-table','type'=>'table','title'=>'Appointments'],
+    $contexts['salon']
+);
+phase4Assert(
+    $appointmentTableWidget['state']==='ready'
+        && count($appointmentTableWidget['data']['rows']??[])>=1
+        && (int)($appointmentTableWidget['data']['rows'][0]['id']??0)>0,
+    'Salon dashboard table provider must read appointments only from the selected tenant/product/branch.'
+);
 phase4Assert($appointmentId===$salon->bookAppointment($contexts['salon'],$appointmentInput),'Salon appointment retries must be idempotent.');
 $salonLinks=Database::one('SELECT booking_id,customer_profile_id FROM salon_appointments WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=0',[$appointmentId,$tenantIds['salon'],$productIds['salon']]);
 $salonResourceId=(int)Database::scalar('SELECT resource_id FROM salon_staff WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=0',[$staffId,$tenantIds['salon'],$productIds['salon']]);
@@ -982,6 +1007,30 @@ $menuId=$menuService->create($contexts['restaurant'],'Restaurant primary menu');
 $catId=Database::insert('INSERT INTO categories(tenant_id,menu_id,name,is_active) VALUES(?,?,?,1)',[$tenantIds['restaurant'],$menuId,'Hot drinks']);
 $itemId=Database::insert('INSERT INTO products(tenant_id,category_id,name,price,is_available) VALUES(?,?,?,?,1)',[$tenantIds['restaurant'],$catId,'Menu-owned espresso',250]);
 $placed=OrderService::place($tenantIds['restaurant'],['items'=>[['id'=>$itemId,'qty'=>1]]],$menuId);
+$todayOrdersWidget=$dashboardProviders->resolve(
+    ['id'=>'today-orders','type'=>'stat','title'=>'Today orders'],
+    $contexts['restaurant']
+);
+phase4Assert(
+    $todayOrdersWidget['state']==='ready' && (int)$todayOrdersWidget['data']['value']>=1,
+    'Restaurant dashboard stat provider must count product-owned orders in the current branch.'
+);
+$branchOrdersWidget=$dashboardProviders->resolve(
+    ['id'=>'today-orders','type'=>'stat','title'=>'Today orders'],
+    $branchContext
+);
+phase4Assert(
+    $branchOrdersWidget['state']==='ready' && (int)$branchOrdersWidget['data']['value']===0,
+    'Dashboard stat provider must not leak tenant-wide orders into a different branch.'
+);
+$orderTableWidget=$dashboardProviders->resolve(
+    ['id'=>'orders-table','type'=>'table','title'=>'Orders'],
+    $contexts['restaurant']
+);
+phase4Assert(
+    $orderTableWidget['state']==='ready' && count($orderTableWidget['data']['rows']??[])>=1,
+    'Restaurant dashboard table provider must resolve product-owned orders.'
+);
 phase4Assert(($placed['ok']??false)===true,'Product-owned menu must accept its own items.');
 $retryInput=['items'=>[['id'=>$itemId,'qty'=>1]],'idempotency_key'=>'order-retry-0001'];
 $retryFirst=OrderService::place($tenantIds['restaurant'],$retryInput,$menuId);

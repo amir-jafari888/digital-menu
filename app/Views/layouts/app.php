@@ -77,6 +77,43 @@ if (Auth::isSuperAdmin()) {
         ],
     ];
 }
+
+$dashboardManifest = $dashboardManifest ?? null;
+if (is_array($dashboardManifest)) {
+    // Only link to routes that are actually registered in the admin front controller.
+    $routeMap = [
+        // Other manifest routes stay hidden until their admin controllers enforce
+        // the same product + exact branch context as the Dashboard Engine.
+        '/' => ['key' => 'dashboard', 'href' => admin_url(), 'icon' => 'dashboard', 'ability' => null],
+    ];
+    $productItems = [];
+    foreach (($dashboardManifest['navigation'] ?? []) as $navItem) {
+        $route = (string) ($navItem['route'] ?? '');
+        if (!isset($routeMap[$route])) {
+            continue;
+        }
+        $target = $routeMap[$route];
+        $productItems[] = [
+            'key' => $target['key'],
+            'label' => (string) ($navItem['label'] ?? ''),
+            'href' => $target['href'],
+            'icon' => $target['icon'],
+            'ability' => $target['ability'],
+        ];
+    }
+
+    $groups = [];
+    if ($productItems !== []) {
+        $groups[] = ['label' => 'مدیریت محصول', 'items' => $productItems];
+    }
+    $groups[] = [
+        'label' => 'مدیریت حساب',
+        'items' => [
+            ['key' => 'settings', 'label' => 'تنظیمات', 'href' => admin_url('settings'), 'icon' => 'settings', 'ability' => null],
+            ['key' => 'users', 'label' => 'کاربران', 'href' => admin_url('users'), 'icon' => 'users', 'ability' => 'users.view'],
+        ],
+    ];
+}
 ?>
 <!doctype html>
 <html lang="fa" dir="rtl">

@@ -53,6 +53,27 @@ final class WidgetEngine
             if (!is_array($data)) {
                 return $this->state($widget, 'error');
             }
+
+            $providerState = $data['_state'] ?? null;
+            if ($providerState !== null) {
+                if (!in_array($providerState, ['empty', 'unavailable'], true)) {
+                    return $this->state($widget, 'error');
+                }
+                $message = isset($data['message']) && is_string($data['message'])
+                    ? $data['message']
+                    : null;
+                unset($data['_state'], $data['message']);
+
+                return [
+                    'id' => (string) ($widget['id'] ?? ''),
+                    'type' => $type,
+                    'title' => (string) ($widget['title'] ?? ''),
+                    'state' => $providerState,
+                    'data' => $data,
+                    'message' => $message,
+                ];
+            }
+
             return [
                 'id' => (string) ($widget['id'] ?? ''),
                 'type' => $type,
