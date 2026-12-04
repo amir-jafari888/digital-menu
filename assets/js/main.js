@@ -151,6 +151,35 @@
         });
     }
 
+    /* ---- Reveal elements as they enter the viewport ---------------------- */
+    const revealNodes = Array.from(document.querySelectorAll('[data-reveal]'));
+    if (revealNodes.length) {
+        if (reduceMotion || !('IntersectionObserver' in window)) {
+            revealNodes.forEach((node) => node.classList.add('is-in'));
+        } else {
+            // Stagger siblings a little so groups cascade instead of popping in together.
+            const seen = new Map();
+            revealNodes.forEach((node) => {
+                const parent = node.parentElement;
+                const index = seen.get(parent) || 0;
+                seen.set(parent, index + 1);
+                if (index > 0) {
+                    node.style.setProperty('--reveal-delay', Math.min(index, 5) * 55 + 'ms');
+                }
+            });
+
+            const observer = new IntersectionObserver((entries) => {
+                entries.forEach((entry) => {
+                    if (!entry.isIntersecting) return;
+                    entry.target.classList.add('is-in');
+                    observer.unobserve(entry.target);
+                });
+            }, { rootMargin: '0px 0px -8% 0px', threshold: 0.12 });
+
+            revealNodes.forEach((node) => observer.observe(node));
+        }
+    }
+
     /* ---- Back to top ----------------------------------------------------- */
     const toTop = document.querySelector('[data-to-top]');
     if (toTop) {

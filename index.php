@@ -70,10 +70,10 @@ require __DIR__ . '/partials/header.php';
 
     <!-- Stats -->
     <section class="stats" aria-label="منوچی در یک نگاه">
-        <div class="stats__item"><strong>۳ سرویس</strong><span>منو، باشگاه مشتریان، تبلیغات</span></div>
-        <div class="stats__item"><strong>بدون نصب</strong><span>مشتری فقط QR را اسکن می‌کند</span></div>
-        <div class="stats__item"><strong>QR اختصاصی</strong><span>برای هر کسب‌وکار</span></div>
-        <div class="stats__item"><strong>پنل واحد</strong><span>مدیریت همه‌چیز در یک جا</span></div>
+        <div class="stats__item" data-reveal="up"><strong>۳ سرویس</strong><span>منو، باشگاه مشتریان، تبلیغات</span></div>
+        <div class="stats__item" data-reveal="up"><strong>بدون نصب</strong><span>مشتری فقط QR را اسکن می‌کند</span></div>
+        <div class="stats__item" data-reveal="up"><strong>QR اختصاصی</strong><span>برای هر کسب‌وکار</span></div>
+        <div class="stats__item" data-reveal="up"><strong>پنل واحد</strong><span>مدیریت همه‌چیز در یک جا</span></div>
     </section>
 
     <!-- Features -->

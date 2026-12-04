@@ -846,13 +846,21 @@ textarea.field__control {
    Reveal + motion
    ========================================================================== */
 
-[data-reveal] {
-    opacity: 1;
-}
+/* Reveal on scroll. `reveal-ready` is added by boot.js, so the page stays
+   fully readable when JavaScript is unavailable. */
+@media (prefers-reduced-motion: no-preference) {
+    html.reveal-ready [data-reveal] {
+        opacity: 0;
+        transform: translateY(26px);
+        transition:
+            opacity var(--md-sys-motion-duration-long) var(--md-sys-motion-easing-emphasized) var(--reveal-delay, 0ms),
+            transform var(--md-sys-motion-duration-long) var(--md-sys-motion-easing-emphasized) var(--reveal-delay, 0ms);
+    }
 
-[data-reveal].is-in {
-    opacity: 1;
-    transform: none;
+    html.reveal-ready [data-reveal].is-in {
+        opacity: 1;
+        transform: none;
+    }
 }
 
 .to-top {
