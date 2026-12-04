@@ -68,7 +68,33 @@ final class DashboardPageService
         $widgetEngine = DashboardWidgetProviderRegistry::create($product);
         $widgets = [];
         foreach ($pageResult['page']['widgets'] ?? [] as $widget) {
-            $widgets[] = $widgetEngine->resolve($widget, $context);
+            $resolved = $widgetEngine->resolve($widget, $context);
+
+            // The generic record widget is backed by the versioned data-provider
+            // contract. Restaurant and salon retain their specialized providers.
+            if (
+                ($resolved['state'] ?? '') !== 'forbidden'
+                && ($widget['type'] ?? '') === 'table'
+                && ($widget['id'] ?? '') === 'records-table'
+                && !in_array($product, ['restaurant-management', 'salon-management'], true)
+            ) {
+                $queryInput = is_array($widget['data_query'] ?? null) ? $widget['data_query'] : [];
+                $query = DashboardDataQuery::fromArray(
+                    $queryInput,
+                    ['created_at', 'id', 'status'],
+                    ['status']
+                );
+                $dataResult = DashboardDataProviderRegistry::withGenericRecordProvider()->fetch($product, $context, $query);
+                $resolved['state'] = $dataResult->state;
+                $resolved['message'] = $dataResult->message;
+                $resolved['data'] = [
+                    'columns' => ['code' => 'شناسه', 'status' => 'وضعیت', 'created_at' => 'زمان ثبت'],
+                    'rows' => $dataResult->rows,
+                    'pagination' => $dataResult->meta,
+                ];
+            }
+
+            $widgets[] = $resolved;
         }
 
         return [
