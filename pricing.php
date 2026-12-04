@@ -64,11 +64,13 @@ require __DIR__ . '/partials/header.php';
     </section>
 
     <section class="section">
-        <div class="wrap">
+        <div class="wrap faq-grid">
             <div class="section-head" data-reveal="up">
-                <h2 class="section-head__title">چند سوال رایج</h2>
+                <h2 class="section-head__title">سوالی درباره‌ی پلن‌ها داری؟</h2>
+                <p class="section-head__lead">چند سوال رایج درباره‌ی تعرفه‌ها، تغییر پلن و چند شعبه. اگر جوابت را پیدا نکردی، مستقیم با ما حرف بزن.</p>
+                <a class="m3-button m3-button--text" href="<?= url('contact.php') ?>" style="align-self:flex-start;">گفت‌وگو با فروش <?= icon('arrow', 16) ?></a>
             </div>
-            <div class="faq-list" style="max-width:820px;">
+            <div class="faq-list">
                 <details class="faq-item" data-reveal="up" open>
                     <summary>می‌توانم هر زمان پلن را عوض کنم؟<span class="faq-icon" aria-hidden="true">+</span></summary>
                     <div class="faq-item__body">بله. پلن را می‌توانی ارتقا یا تنزل بدهی؛ تفاوت هزینه به‌صورت نسبی محاسبه می‌شود.</div>

@@ -180,6 +180,20 @@
         }
     }
 
+    /* ---- One open FAQ at a time ------------------------------------------ */
+    document.querySelectorAll('.faq-list').forEach((list) => {
+        const items = Array.from(list.querySelectorAll('details.faq-item'));
+        if (items.length < 2) return;
+        items.forEach((item) => {
+            item.addEventListener('toggle', () => {
+                if (!item.open) return;
+                items.forEach((other) => {
+                    if (other !== item && other.open) other.open = false;
+                });
+            });
+        });
+    });
+
     /* ---- Back to top ----------------------------------------------------- */
     const toTop = document.querySelector('[data-to-top]');
     if (toTop) {
