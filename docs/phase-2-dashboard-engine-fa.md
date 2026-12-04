@@ -18,7 +18,7 @@
 - **Preview Test:** تست `tests/Unit/DashboardPreviewViewTest.php` ساختار RTL، بارگذاری CSS، عنوان صفحه و برچسب داده آزمایشی را بررسی می‌کند.
 - **Authenticated Admin Rendering (partial):** داشبورد اصلی کاربران Tenant برای محصولات غیر legacy از `ProductAccessService`، `TenantContext`، Manifest مجازشده و `DashboardPageService` استفاده می‌کند؛ محصول generic قدیمی `menuchi-core` روی داشبورد سازگاری قبلی باقی می‌ماند.
 - **Operational Widget Providers (pilot):** آمار سفارش و جدول سفارش Restaurant و آمار نوبت، روند نوبت و جدول نوبت Salon با فیلتر دقیق Tenant + Product + Branch اجرا می‌شوند. Provider مالی و Activity تا تصویب قرارداد مالی و اتصال منبع رخداد، صریحاً unavailable برمی‌گردانند.
-- **Navigation Safety:** لینک‌های Manifest فقط وقتی وارد Sidebar می‌شوند که Route متناظر در پنل وجود داشته باشد و کنترل محصول/شعبه آن کامل باشد؛ فعلاً مسیرهای غیر از صفحه اصلی عمداً پنهان هستند تا به Controllerهای legacy با scope گسترده لینک نشوند.
+- **Navigation Safety:** هر آیتم Sidebar فقط وقتی نمایش داده می‌شود که `id` آن به یک Page مجاز در همان Manifest وصل باشد؛ لینک‌ها از Route مشترک `/dashboard/{pageId}` عبور می‌کنند و به Controllerهای legacy با scope گسترده متصل نمی‌شوند. `branch_id` انتخاب‌شده نیز بین صفحات Dashboard حفظ و در هر درخواست دوباره اعتبارسنجی می‌شود.
 - **Widget State Contract:** Provider می‌تواند وضعیت `empty` یا `unavailable` را همراه پیام امن برگرداند؛ خطای داخلی Provider به Tenant افشا نمی‌شود.
 
 ## فایل‌های اصلی
@@ -39,7 +39,7 @@
 
 ## موارد باقی‌مانده برای پذیرش کامل فاز
 
-1. تکمیل Sidebar/Page در پنل برای Routeهای عملیاتی؛ فعلاً صفحه اصلی به Engine متصل است و Routeهای غیر از آن تا Product/Branch-scoped شدن Controllerها پنهان‌اند.
+1. تکمیل عملیات صفحات Manifest؛ مسیر مشترک `/dashboard/{pageId}` و رندر صفحه‌های موجود پیاده شده، اما جدول‌ها فعلاً read-only هستند و فرم‌ها/Mutationهای CRUD باید به APIهای Product/Branch-scoped متصل شوند.
 2. گسترش Providerهای واقعی از Restaurant/Salon به سایر محصولات؛ شاخص‌های مالی و Activity تا تعیین قرارداد/منبع معتبر unavailable می‌مانند.
 3. ساخت و اعتبارسنجی Manifest برای ۱۹ محصول باقی‌مانده؛ ثبت Manifest به معنی آماده بودن قابلیت‌های آن محصول نیست.
 4. تست مرورگر در محیط اجرایی PHP/MySQL برای RTL، Responsive، Loading، Empty، Error و Success و کنترل Branch selector.

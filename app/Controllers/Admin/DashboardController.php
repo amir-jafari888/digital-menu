@@ -35,60 +35,8 @@ final class DashboardController extends BaseAdminController
 
         $tenant = self::tenant();
 
-        // Industry products use the manifest-driven, product/branch-scoped dashboard.
-        // The generic compatibility product retains its legacy dashboard.
-        if (!Auth::isSuperAdmin()) {
-            $productId = self::productId();
-            $productSlug = (string) Database::scalar(
-                'SELECT slug FROM saas_products WHERE id=? LIMIT 1',
-                [$productId]
-            );
-
-            if ($productSlug !== 'menuchi-core') {
-                try {
-                    $context = TenantContext::resolve(
-                        Auth::id(),
-                        (int) $tenantId,
-                        Request::int('branch_id'),
-                        $productId
-                    );
-                    $dashboard = (new DashboardPageService())->resolve(
-                        $productSlug,
-                        '/',
-                        $context
-                    );
-
-                    if ($dashboard['state'] !== 'ready') {
-                        self::render('dashboard-unavailable', ['reason' => 'page'], 'داشبورد محصول', 'dashboard');
-                        return;
-                    }
-
-                    self::render(
-                        'dashboard-engine',
-                        [
-                            'dashboard' => $dashboard,
-                            'dashboardManifest' => $dashboard['manifest'],
-                        ],
-                        (string) $dashboard['page']['title'],
-                        'dashboard'
-                    );
-                    return;
-                } catch (DashboardConfigException $exception) {
-                    \App\Core\Logger::warning('Dashboard manifest unavailable', [
-                        'product_id' => $productId,
-                        'reason' => $exception->getMessage(),
-                    ]);
-                    self::render('dashboard-unavailable', ['reason' => 'config'], 'داشبورد محصول', 'dashboard');
-                    return;
-                } catch (\DomainException|\InvalidArgumentException $exception) {
-                    \App\Core\Logger::warning('Dashboard operational access unavailable', [
-                        'product_id' => $productId,
-                        'reason' => $exception->getMessage(),
-                    ]);
-                    self::render('dashboard-unavailable', ['reason' => 'access'], 'داشبورد محصول', 'dashboard');
-                    return;
-                }
-            }
+        if (self::renderEnginePage(null)) {
+            return;
         }
 
         $orders  = new Order();
@@ -125,6 +73,77 @@ final class DashboardController extends BaseAdminController
             'activeRewards' => $activeRewards,
             'openOrders'    => $counts['pending'] + $counts['confirmed'] + $counts['preparing'] + $counts['ready'],
         ], 'داشبورد', 'dashboard');
+    }
+
+    public static function page(array $params): void
+    {
+        $pageId = trim((string) ($params['pageId'] ?? ''));
+        if ($pageId === '' || !self::renderEnginePage($pageId)) {
+            \App\Core\Response::notFound('این صفحه در داشبورد محصول تعریف نشده است.');
+        }
+    }
+
+    private static function renderEnginePage(?string $pageId): bool
+    {
+        $tenantId = self::tenantId(false);
+        if ($tenantId === null || Auth::isSuperAdmin()) {
+            return false;
+        }
+
+        $productId = self::productId();
+        $productSlug = (string) Database::scalar(
+            'SELECT slug FROM saas_products WHERE id=? LIMIT 1',
+            [$productId]
+        );
+
+        // Keep the legacy generic compatibility product on its existing dashboard.
+        if ($productSlug === 'menuchi-core') {
+            return false;
+        }
+
+        try {
+            $context = TenantContext::resolve(
+                Auth::id(),
+                (int) $tenantId,
+                Request::int('branch_id'),
+                $productId
+            );
+            $service = new \App\Dashboard\DashboardPageService();
+            $dashboard = $pageId === null
+                ? $service->resolve($productSlug, '/', $context)
+                : $service->resolveById($productSlug, $pageId, $context);
+
+            if ($dashboard['state'] !== 'ready') {
+                self::render('dashboard-unavailable', ['reason' => 'page'], 'داشبورد محصول', 'dashboard');
+                return true;
+            }
+
+            $resolvedPageId = (string) $dashboard['page']['id'];
+            self::render(
+                'dashboard-engine',
+                [
+                    'dashboard' => $dashboard,
+                    'dashboardManifest' => $dashboard['manifest'],
+                ],
+                (string) $dashboard['page']['title'],
+                'dashboard-' . $resolvedPageId
+            );
+            return true;
+        } catch (\App\Dashboard\DashboardConfigException $exception) {
+            \App\Core\Logger::warning('Dashboard manifest unavailable', [
+                'product_id' => $productId,
+                'reason' => $exception->getMessage(),
+            ]);
+            self::render('dashboard-unavailable', ['reason' => 'config'], 'داشبورد محصول', 'dashboard');
+            return true;
+        } catch (\DomainException|\InvalidArgumentException $exception) {
+            \App\Core\Logger::warning('Dashboard operational access unavailable', [
+                'product_id' => $productId,
+                'reason' => $exception->getMessage(),
+            ]);
+            self::render('dashboard-unavailable', ['reason' => 'access'], 'داشبورد محصول', 'dashboard');
+            return true;
+        }
     }
 
     private static function platform(): void
