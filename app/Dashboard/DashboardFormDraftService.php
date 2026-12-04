@@ -6,6 +6,9 @@ namespace App\Dashboard;
 use App\Core\Database;
 use App\Core\Env;
 use App\Core\TenantContext;
+use App\Services\AuthorizationService;
+use App\Services\EntitlementService;
+use App\Services\ProductAccessService;
 
 /** Owner-scoped encrypted draft persistence. Disabled unless an explicit TTL is configured. */
 final class DashboardFormDraftService
@@ -96,11 +99,18 @@ final class DashboardFormDraftService
 
     private function assertScope(TenantContext $context, DashboardFormDefinition $definition): void
     {
-        if (!$definition->supportsDrafts) throw new \DomainException('Drafts are disabled for this form.');
+        if (!$definition->supportsDrafts) throw new \\DomainException('Drafts are disabled for this form.');
         if ($context->tenantId < 1 || $context->userId < 1 || $context->productId < 1 || $context->branchId < 1) {
-            throw new \DomainException('A selected tenant, product and branch are required for drafts.');
+            throw new \\DomainException('A selected tenant, product and branch are required for drafts.');
         }
-        if ($context->productId < 1) throw new \DomainException('Product context is required.');
+        $access = (new ProductAccessService())->assertOperational($context);
+        if (($access['product']['slug'] ?? null) !== $definition->product) {
+            throw new \\DomainException('Draft form does not belong to the current product.');
+        }
+        (new AuthorizationService())->require($context, $definition->permission);
+        if ($definition->entitlement !== null) {
+            (new EntitlementService())->require($context, $definition->entitlement);
+        }
     }
 
     private function aad(TenantContext $context, DashboardFormDefinition $definition, string $id): string
