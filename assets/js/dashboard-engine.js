@@ -378,7 +378,9 @@
                 request(apiBase + '/' + encodeURIComponent(recordId), 'GET'),
                 request(apiBase + '/' + encodeURIComponent(recordId) + '/history', 'GET').catch(function () { return null; })
             ]).then(function (results) {
-                var record = results[0] && results[0].record ? results[0].record : {};
+                var detailPayload = results[0] || {};
+                var record = detailPayload.record || detailPayload.departure || {};
+                var passengers = Array.isArray(detailPayload.passengers) ? detailPayload.passengers : [];
                 var history = results[1] && results[1].history && Array.isArray(results[1].history.events)
                     ? results[1].history.events : [];
                 var fragment = document.createDocumentFragment();
@@ -388,7 +390,25 @@
                     fields.appendChild(element('dt', key.replace(/_/g, ' ')));
                     fields.appendChild(element('dd', record[key]));
                 });
+                if (detailPayload.allocated_capacity != null) {
+                    fields.appendChild(element('dt', 'ظرفیت تخصیص‌یافته'));
+                    fields.appendChild(element('dd', detailPayload.allocated_capacity));
+                    fields.appendChild(element('dt', 'ظرفیت باقی‌مانده'));
+                    fields.appendChild(element('dd', detailPayload.remaining_capacity));
+                }
                 fragment.appendChild(fields);
+                if (passengers.length) {
+                    fragment.appendChild(element('h4', 'مسافران'));
+                    var passengerList = element('ol', '');
+                    passengers.forEach(function (passenger) {
+                        passengerList.appendChild(element('li',
+                            String(passenger.lead_name || '') + ' | ' +
+                            String(passenger.passenger_count || 0) + ' نفر | ' +
+                            String(passenger.status || '')
+                        ));
+                    });
+                    fragment.appendChild(passengerList);
+                }
                 fragment.appendChild(element('h4', 'تاریخچه تغییر وضعیت'));
                 if (history.length) {
                     var historyList = element('ol', '');
