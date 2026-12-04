@@ -86,6 +86,8 @@ PR: #21
 - `tests/Integration/IndustryProductsIntegrationTest.php`: پوشش محصول‌های تخصصی، Education، CRM، Resource/Booking، کلاس، ثبت‌نام، حضور و غیاب و جریان‌های وابسته.
 - `tests/Unit/DashboardFormEngineTest.php` و `tests/Unit/DashboardActionEngineTest.php`: قرارداد، validation، registry، authorization و idempotency.
 - GitHub Actions برای PHP 8.1، MySQL 8.0 و MariaDB 10.11 اجرا می‌شود.
+- `tests/Browser/dashboard-engine-ui.test.js` با Playwright یک smoke test واقعی Chromium برای فرم کلاس اجرا می‌کند: placeholder اجباری، جلوگیری از submit ناقص، ارسال branch_id در query/body و نمایش خطای API.
+- این browser smoke از API fixture کنترل‌شده استفاده می‌کند؛ آن را با live end-to-end یا پذیرش XAMPP اشتباه نگیرید.
 
 ## محدودیت‌های پذیرش باقی‌مانده
 
@@ -94,6 +96,6 @@ PR: #21
 1. مرورگر/XAMPP: بازکردن و کار با Preview هر ۲۱ محصول در محیط محلی.
 2. مرور UX در اندازه‌های دسکتاپ، تبلت و موبایل؛ RTL و حالت‌های empty/loading/forbidden/error.
 3. ثبت شواهد تصویری یا گزارش اجرای مرورگر برای مسیرهای نماینده.
-4. ایجاد browser E2E harness در مخزن و اجرای آن در CI؛ در زمان این ممیزی Playwright/Cypress/Puppeteer در مخزن وجود نداشت.
+4. گسترش browser E2E از smoke test فعلی به جریان‌های واقعی نماینده هر پنج adapter تخصصی و چند Vertical عمومی؛ سپس اتصال به backend تستی به‌جای fixture برای اثبات ارتباط کامل UI/API.
 
 **قانون صداقت وضعیت:** تست PHP و CI جایگزین پذیرش مرورگر نیستند. تا زمان ثبت شواهد بالا، مرحله ۴ از نظر پیاده‌سازی سرویس و integration می‌تواند سبز باشد، اما از نظر پذیرش نهایی Complete اعلام نمی‌شود.
