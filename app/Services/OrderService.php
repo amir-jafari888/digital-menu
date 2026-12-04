@@ -56,7 +56,7 @@ final class OrderService
     {
         (new AuthorizationService())->require($context, 'orders.view');
         if ($orderId < 1) {
-            throw new \\InvalidArgumentException('Invalid order identifier.');
+            throw new \InvalidArgumentException('Invalid order identifier.');
         }
 
         $order = Database::one(
@@ -65,7 +65,7 @@ final class OrderService
             [$orderId, $context->tenantId, $context->productId, $context->branchId]
         );
         if ($order === null) {
-            throw new \\DomainException('Order not found in the selected tenant and branch.');
+            throw new \DomainException('Order not found in the selected tenant and branch.');
         }
 
         return $order;
