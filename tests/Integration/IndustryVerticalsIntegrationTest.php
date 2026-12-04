@@ -532,6 +532,11 @@ verticalAssert(
 $bookingVerticalEngine->rescheduleDeparture($travelContext,$travelDepartureId,'2027-01-16 08:00:00','2027-01-16 12:00:00');
 verticalAssert((string)Database::scalar('SELECT departure_at FROM travel_departures WHERE id=?',[$travelDepartureId])==='2027-01-16 08:00:00','Unbooked departure may be rescheduled safely.');
 $travelCustomerId=$verticalCrm->create($travelContext,['display_name'=>'Test Lead','phone'=>'09120000001']);
+$travelDashboardCustomers=$bookingVerticalEngine->dashboardCustomers($travelContext);
+verticalAssert(
+    count(array_filter($travelDashboardCustomers,static fn(array $customer):bool=>(int)$customer['id']===$travelCustomerId))===1,
+    'Travel booking customer options must be CRM-backed and tenant/product/branch scoped.'
+);
 $travelPayload=['code'=>'TRAVEL-BOOK-001','lead_name'=>'Test Lead','contact_phone'=>'09120000001','customer_id'=>$travelCustomerId,'passenger_count'=>2,'idempotency_key'=>'travel-booking-001'];
 $travelFirst=$bookingVerticalEngine->bookDeparture($travelContext,$travelDepartureId,$travelPayload);
 $travelReplay=$bookingVerticalEngine->bookDeparture($travelContext,$travelDepartureId,$travelPayload);
