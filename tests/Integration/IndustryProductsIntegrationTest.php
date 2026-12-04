@@ -392,14 +392,14 @@ $expiredCount=$inventoryEngine->expireDueReservations($contexts['restaurant']);
 $expiredStatus=(string)Database::scalar('SELECT status FROM inventory_reservations WHERE id=?',[$reservationToExpire]);
 $expiredReserved=(float)Database::scalar('SELECT reserved_quantity FROM inventory_items WHERE id=?',[$inventoryItemId]);
 phase4Assert($expiredCount===1&&$expiredStatus==='expired'&&abs($expiredReserved)<0.001,'Expired reservations must release their reserved quantity exactly once.');
-$stockAfterReservation=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$itemId]);
+$stockAfterReservation=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$inventoryItemId]);
 phase4Assert(abs($stockAfterReservation-4.0)<0.001,'Consuming a reservation must decrement physical stock exactly once; observed='.$stockAfterReservation);
 $transferId=$inventoryEngine->createTransfer($contexts['restaurant'],$branchId,(int)$mainWarehouses[0]['id'],$secondaryWarehouseId,'P4-TRANSFER-001','transfer-key-0001',[
-    ['item_id'=>$itemId,'quantity'=>'2.000'],
+    ['item_id'=>$inventoryItemId,'quantity'=>'2.000'],
 ]);
-phase4Expect(DomainException::class,static function()use($inventoryEngine,$contexts,$branchId,$mainWarehouses,$branchWarehouses,$itemId):void{
+phase4Expect(DomainException::class,static function()use($inventoryEngine,$contexts,$branchId,$mainWarehouses,$branchWarehouses,$inventoryItemId):void{
     $inventoryEngine->createTransfer($contexts['restaurant'],$branchId,(int)$mainWarehouses[0]['id'],(int)$branchWarehouses[0]['id'],'P4-TRANSFER-001','transfer-key-0001',[
-        ['item_id'=>$itemId,'quantity'=>'1.000'],
+        ['item_id'=>$inventoryItemId,'quantity'=>'1.000'],
     ]);
 },'Transfer idempotency must reject a replay with changed quantities.');
 $inventoryEngine->shipTransfer($contexts['restaurant'],$transferId);
@@ -407,7 +407,7 @@ phase4Expect(DomainException::class,static function()use($inventoryEngine,$conte
     $inventoryEngine->shipTransfer($contexts['restaurant'],$transferId);
 },'A transfer cannot be shipped twice.');
 $inventoryEngine->receiveTransfer($branchContext,$transferId);
-$sourceAfterTransfer=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$itemId]);
+$sourceAfterTransfer=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$inventoryItemId]);
 $destinationAfterTransfer=(float)Database::scalar("SELECT quantity_on_hand FROM inventory_items WHERE tenant_id=? AND product_id=? AND branch_id=? AND warehouse_id=? AND sku='COFFEE-BEAN'",[$tenantIds['restaurant'],$productIds['restaurant'],$branchId,$secondaryWarehouseId]);
 $sourceSugarAfterTransfer=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$transferSecondItemId]);
 $destinationSugarAfterTransfer=(float)Database::scalar("SELECT quantity_on_hand FROM inventory_items WHERE tenant_id=? AND product_id=? AND branch_id=? AND warehouse_id=? AND sku='COFFEE-SUGAR'",[$tenantIds['restaurant'],$productIds['restaurant'],$branchId,$secondaryWarehouseId]);
@@ -430,19 +430,19 @@ phase4Assert(abs($raceTransferDestination-1.0)<0.001&&(string)Database::scalar('
 $supplierId=$inventoryEngine->createSupplier($contexts['restaurant'],['name'=>'Test Supplier','phone'=>'02100000000']);
 phase4Assert($supplierId>0,'Inventory supplier must be creatable in product scope.');
 $purchaseId=$inventoryEngine->createPurchaseReceipt($contexts['restaurant'],(int)$mainWarehouses[0]['id'],$supplierId,'P4-PURCHASE-001','purchase-key-0001',[
-    ['item_id'=>$itemId,'quantity'=>'3.000','unit_cost'=>'14.50'],
+    ['item_id'=>$inventoryItemId,'quantity'=>'3.000','unit_cost'=>'14.50'],
 ],'CI purchase receipt');
 $purchaseReplay=$inventoryEngine->createPurchaseReceipt($contexts['restaurant'],(int)$mainWarehouses[0]['id'],$supplierId,'P4-PURCHASE-001','purchase-key-0001',[
-    ['item_id'=>$itemId,'quantity'=>'3.000','unit_cost'=>'14.50'],
+    ['item_id'=>$inventoryItemId,'quantity'=>'3.000','unit_cost'=>'14.50'],
 ],'CI purchase receipt');
 phase4Assert($purchaseReplay===$purchaseId,'Purchase receipt idempotency must return the original draft.');
-phase4Expect(DomainException::class,static function()use($inventoryEngine,$contexts,$mainWarehouses,$supplierId,$itemId):void{
+phase4Expect(DomainException::class,static function()use($inventoryEngine,$contexts,$mainWarehouses,$supplierId,$inventoryItemId):void{
     $inventoryEngine->createPurchaseReceipt($contexts['restaurant'],(int)$mainWarehouses[0]['id'],$supplierId,'P4-PURCHASE-001','purchase-key-0001',[
-        ['item_id'=>$itemId,'quantity'=>'4.000','unit_cost'=>'14.50'],
+        ['item_id'=>$inventoryItemId,'quantity'=>'4.000','unit_cost'=>'14.50'],
     ],'CI purchase receipt');
 },'Purchase receipt idempotency must reject a replay with changed line quantities.');
 $inventoryEngine->receivePurchaseReceipt($contexts['restaurant'],$purchaseId);
-$stockAfterPurchase=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$itemId]);
+$stockAfterPurchase=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$inventoryItemId]);
 phase4Assert(abs($stockAfterPurchase-9.0)<0.001,'Receiving a purchase receipt must increase stock from its line quantities.');
 
 $returnItemId=$inventory->createItem($contexts['restaurant'],['sku'=>'RETURN-FLOW-ITEM','name'=>'Return flow test item','unit'=>'unit']);
@@ -490,16 +490,16 @@ $raceReceiptBalance=(float)Database::scalar('SELECT quantity_on_hand FROM invent
 $raceReceiptMovements=(int)Database::scalar("SELECT COUNT(*) FROM inventory_movements WHERE item_id=? AND movement_type='purchase'",[$raceReceiptItemId]);
 phase4Assert(abs($raceReceiptBalance-1.0)<0.001&&$raceReceiptMovements===1&&(string)Database::scalar('SELECT status FROM inventory_purchase_receipts WHERE id=?',[$raceReceiptId])==='received','Concurrent purchase receipt delivery must post exactly once.');
 $expiringReservationId=$inventoryEngine->reserve($contexts['restaurant'],(int)$mainWarehouses[0]['id'],'test_order',9010,'reservation-expire-0001',[
-    ['item_id'=>$itemId,'quantity'=>'2.000'],
+    ['item_id'=>$inventoryItemId,'quantity'=>'2.000'],
 ],(new DateTimeImmutable('+1 hour'))->format('Y-m-d H:i:s'));
 Database::run('UPDATE inventory_reservations SET expires_at=DATE_SUB(NOW(),INTERVAL 1 MINUTE) WHERE id=?',[$expiringReservationId]);
 phase4Assert($inventoryEngine->expireDueReservations($contexts['restaurant'],50)===1,'Expired reservations must be swept exactly once.');
 $expiredReservation=Database::one('SELECT status FROM inventory_reservations WHERE id=?',[$expiringReservationId]);
-$afterExpiry=(float)Database::scalar('SELECT reserved_quantity FROM inventory_items WHERE id=?',[$itemId]);
+$afterExpiry=(float)Database::scalar('SELECT reserved_quantity FROM inventory_items WHERE id=?',[$inventoryItemId]);
 phase4Assert(($expiredReservation['status']??'')==='expired'&&abs($afterExpiry)<0.001,'Expiring a reservation must release its reserved stock projection.');
-phase4Expect(DomainException::class,static function()use($inventoryEngine,$contexts,$mainWarehouses,$itemId):void{
+phase4Expect(DomainException::class,static function()use($inventoryEngine,$contexts,$mainWarehouses,$inventoryItemId):void{
     $inventoryEngine->reserve($contexts['restaurant'],(int)$mainWarehouses[0]['id'],'test_order',9010,'reservation-expire-0001',[
-        ['item_id'=>$itemId,'quantity'=>'2.000'],
+        ['item_id'=>$inventoryItemId,'quantity'=>'2.000'],
     ]);
 },'An expired reservation idempotency key must not create a new reservation.');
 
