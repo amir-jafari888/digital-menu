@@ -26,6 +26,9 @@ $handler=new class implements DashboardActionHandlerInterface{public function ex
 $r->register($d,$handler);
 $assert($r->get('education-management','demo.run')['handler']===$handler,'Handler lookup failed.');
 $assert(count($r->forProduct('education-management'))===1,'Product action catalog lookup failed.');
-$throws(static function()use($r,$d,$handler){$r->register($d,$handler);});
+try{$r->register($d,$handler);throw new RuntimeException('Duplicate action must be rejected.');}catch(LogicException){}
 try{$r->get('cafe-management','demo.run');throw new RuntimeException('Cross-product resolution must fail.');}catch(OutOfBoundsException){}
+$out=DashboardActionDefinition::fromArray(['id'=>'output.demo','product'=>'education-management','title'=>'Output','permission'=>'education.students.manage','input_schema'=>[],'output_schema'=>[['name'=>'id','type'=>'integer','required'=>true]]]);
+$assert((new DashboardActionValidator())->validateOutput($out,['id'=>5])['valid'],'Output contract must accept declared values.');
+$assert(!(new DashboardActionValidator())->validateOutput($out,['other'=>5])['valid'],'Output contract must reject unknown values.');
 echo "DashboardActionEngineTest: OK\n";
