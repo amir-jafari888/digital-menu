@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-namespace App\\Dashboard;
+namespace App\Dashboard;
 
 /** AES-256-GCM envelope encryption with an explicit, rotatable key ring. */
 final class DashboardFormDraftCipher
@@ -22,12 +22,12 @@ final class DashboardFormDraftCipher
         if ($applicationKeys === [] || $activeKeyId === null
             || preg_match('/^[a-z0-9_-]{1,32}$/', $activeKeyId) !== 1
             || !array_key_exists($activeKeyId, $applicationKeys)) {
-            throw new \\RuntimeException('A valid active dashboard form draft encryption key is required.');
+            throw new \RuntimeException('A valid active dashboard form draft encryption key is required.');
         }
         foreach ($applicationKeys as $keyId => $secret) {
             if (!is_string($keyId) || preg_match('/^[a-z0-9_-]{1,32}$/', $keyId) !== 1
                 || !is_string($secret) || strlen($secret) < 32) {
-                throw new \\RuntimeException('Every dashboard form draft key must have a valid id and at least 32 characters.');
+                throw new \RuntimeException('Every dashboard form draft key must have a valid id and at least 32 characters.');
             }
             $this->keys[$keyId] = hash('sha256', $secret, true);
         }
@@ -41,7 +41,7 @@ final class DashboardFormDraftCipher
         $tag = '';
         $ciphertext = openssl_encrypt($plaintext, 'aes-256-gcm', $this->keys[$this->activeKeyId], OPENSSL_RAW_DATA, $nonce, $tag, $associatedData, 16);
         if (!is_string($ciphertext) || strlen($tag) !== 16) {
-            throw new \\RuntimeException('Form draft encryption failed.');
+            throw new \RuntimeException('Form draft encryption failed.');
         }
         return ['ciphertext' => $ciphertext, 'nonce' => $nonce, 'tag' => $tag, 'key_id' => $this->activeKeyId];
     }
@@ -49,14 +49,14 @@ final class DashboardFormDraftCipher
     public function decrypt(string $ciphertext, string $nonce, string $tag, string $associatedData, string $keyId = 'legacy'): string
     {
         if (strlen($nonce) !== 12 || strlen($tag) !== 16) {
-            throw new \\UnexpectedValueException('Stored form draft envelope is invalid.');
+            throw new \UnexpectedValueException('Stored form draft envelope is invalid.');
         }
         if (!isset($this->keys[$keyId])) {
-            throw new \\RuntimeException('The encryption key required by a stored form draft is not configured.');
+            throw new \RuntimeException('The encryption key required by a stored form draft is not configured.');
         }
         $plaintext = openssl_decrypt($ciphertext, 'aes-256-gcm', $this->keys[$keyId], OPENSSL_RAW_DATA, $nonce, $tag, $associatedData);
         if (!is_string($plaintext)) {
-            throw new \\UnexpectedValueException('Form draft authentication failed.');
+            throw new \UnexpectedValueException('Form draft authentication failed.');
         }
         return $plaintext;
     }
