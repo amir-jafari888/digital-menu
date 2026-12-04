@@ -14,6 +14,8 @@
 - `DashboardFormDefinition`: قرارداد immutable و data-only برای فرم، فیلدها، مرحله‌ها و گروه‌های تکرارشونده.
 - `DashboardFormValidator`: اعتبارسنجی اجباری/اختیاری، نوع، طول، عدد، تاریخ، ایمیل، گزینه‌های select، شرط نمایش و گروه‌های تکرارشونده.
 - `DashboardFormRegistry`: ثبت و resolve فرم فقط از کد مورد اعتماد سرور؛ درخواست و Manifest قادر به معرفی کلاس یا callback نیستند.
+- `DashboardFormActionHandlerInterface` و `DashboardFormActionRegistry`: قرارداد adapterهای CRUD دامنه‌ای؛ هر فرم فقط به handler صریح همان Product/Form متصل می‌شود.
+- `DashboardFormActionService`: کنترل ProductAccess، Branch انتخاب‌شده، Permission و اعتبارسنجی سمت سرور پیش از dispatch عملیات create/update/delete.
 - تست واحد مستقل برای مسیرهای معتبر و نامعتبر.
 
 ## مرزهای عمدی
