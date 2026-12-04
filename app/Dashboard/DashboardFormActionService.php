@@ -20,6 +20,14 @@ final class DashboardFormActionService
     ) {
     }
 
+    /** @return array{state:string,values:array<string,mixed>,errors:array<string,string>} */
+    public function validate(TenantContext $context, DashboardFormDefinition $definition, array $input, ?string $step = null): array
+    {
+        $this->authorize($context, $definition);
+        $result = $this->validator->validate($definition, $input, $step);
+        return ['state' => $result['valid'] ? 'valid' : 'invalid', 'values' => $result['values'], 'errors' => $result['errors']];
+    }
+
     /** @return array<string,mixed> */
     public function create(TenantContext $context, DashboardFormDefinition $definition, array $input): array
     {
