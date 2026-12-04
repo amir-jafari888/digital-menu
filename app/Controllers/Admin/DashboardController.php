@@ -40,6 +40,13 @@ final class DashboardController extends BaseAdminController
         // The legacy aggregate dashboard remains only for platform administration.
         if (!Auth::isSuperAdmin()) {
             $productId = self::productId();
+            $productSlug = (string) Database::scalar(
+                'SELECT slug FROM saas_products WHERE id=? LIMIT 1',
+                [$productId]
+            );
+
+            // Keep the legacy generic compatibility product on its existing dashboard.
+            if ($productSlug !== 'menuchi-core') {
             try {
                 $context = TenantContext::resolve(
                     Auth::id(),
@@ -83,6 +90,7 @@ final class DashboardController extends BaseAdminController
                 ]);
                 self::render('dashboard-unavailable', ['reason' => 'access'], 'داشبورد محصول', 'dashboard');
                 return;
+            }
             }
         }
 
