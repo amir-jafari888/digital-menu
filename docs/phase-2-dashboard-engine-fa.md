@@ -16,6 +16,10 @@
 - **SaaS Preview UI:** مسیرهای `saas/{industry}` در صورت وجود Manifest معتبر، رابط Sidebar/Page/Widget را از همان JSON رندر می‌کنند؛ دو محصول رستوران و سالن زیبایی فعلاً نمونه قابل مشاهده دارند.
 - **Preview Data Boundary:** مقادیر نمودار، آمار، فعالیت و جدول در این رابط صرفاً Fixture ثابت هستند؛ این صفحه هیچ داده Tenant/Branch یا سرویس عملیاتی را نمی‌خواند و جایگزین داشبورد احراز هویت‌شده نیست.
 - **Preview Test:** تست `tests/Unit/DashboardPreviewViewTest.php` ساختار RTL، بارگذاری CSS، عنوان صفحه و برچسب داده آزمایشی را بررسی می‌کند.
+- **Authenticated Admin Rendering (partial):** داشبورد اصلی کاربران Tenant برای محصولات غیر legacy از `ProductAccessService`، `TenantContext`، Manifest مجازشده و `DashboardPageService` استفاده می‌کند؛ محصول generic قدیمی `menuchi-core` روی داشبورد سازگاری قبلی باقی می‌ماند.
+- **Operational Widget Providers (pilot):** آمار سفارش و جدول سفارش Restaurant و آمار نوبت، روند نوبت و جدول نوبت Salon با فیلتر دقیق Tenant + Product + Branch اجرا می‌شوند. Provider مالی و Activity تا تصویب قرارداد مالی و اتصال منبع رخداد، صریحاً unavailable برمی‌گردانند.
+- **Navigation Safety:** لینک‌های Manifest فقط وقتی وارد Sidebar می‌شوند که Route متناظر در پنل وجود داشته باشد و کنترل محصول/شعبه آن کامل باشد؛ فعلاً مسیرهای غیر از صفحه اصلی عمداً پنهان هستند تا به Controllerهای legacy با scope گسترده لینک نشوند.
+- **Widget State Contract:** Provider می‌تواند وضعیت `empty` یا `unavailable` را همراه پیام امن برگرداند؛ خطای داخلی Provider به Tenant افشا نمی‌شود.
 
 ## فایل‌های اصلی
 
@@ -35,11 +39,11 @@
 
 ## موارد باقی‌مانده برای پذیرش کامل فاز
 
-1. اتصال Manifest به رندر واقعی Sidebar و Page در پنل؛ در حال حاضر Shell قدیمی همچنان Navigation ثابت خود را نمایش می‌دهد.
-2. ثبت و پیاده‌سازی Providerهای واقعی Widgetها برای هر محصول، با Queryهای Tenant/Branch-scoped و تست منفی.
-3. اتصال مسیرهای Manifest به Routeهای واقعی و موجود؛ Manifest به‌تنهایی Route یا Controller ایجاد نمی‌کند.
-4. تست مرورگر در محیط اجرایی PHP/MySQL برای RTL، Responsive، Loading، Empty، Error و Success.
-5. اجرای موفق Workflowهای PHP lint و تست واحد Dashboard Engine و رفع هر خطای احتمالی پیش از پذیرش.
+1. تکمیل Sidebar/Page در پنل برای Routeهای عملیاتی؛ فعلاً صفحه اصلی به Engine متصل است و Routeهای غیر از آن تا Product/Branch-scoped شدن Controllerها پنهان‌اند.
+2. گسترش Providerهای واقعی از Restaurant/Salon به سایر محصولات؛ شاخص‌های مالی و Activity تا تعیین قرارداد/منبع معتبر unavailable می‌مانند.
+3. ساخت و اعتبارسنجی Manifest برای ۱۹ محصول باقی‌مانده؛ ثبت Manifest به معنی آماده بودن قابلیت‌های آن محصول نیست.
+4. تست مرورگر در محیط اجرایی PHP/MySQL برای RTL، Responsive، Loading، Empty، Error و Success و کنترل Branch selector.
+5. اجرای موفق کامل Workflowهای PHP lint و Integration روی MySQL/MariaDB و رفع خطاهای احتمالی پیش از پذیرش.
 
 ## تست
 
