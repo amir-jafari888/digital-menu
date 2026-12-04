@@ -22,7 +22,8 @@ final class DashboardActionDefinition
   foreach(['confirmation','idempotent','retryable','active'] as $flag)if(isset($v[$flag])&&!is_bool($v[$flag]))throw new \InvalidArgumentException('Action flags must be booleans.');
   $confirmation=$v['confirmation']??($sensitivity!=='normal');
   if($sensitivity==='destructive'&&!$confirmation)throw new \InvalidArgumentException('Destructive actions must require confirmation.');
-  return new self($id,$version,$product,$title,$description,$category,$permission,$entitlement,$input,$output,$sensitivity,$confirmation,$v['idempotent']??true,$v['retryable']??false,$timeout,$rate['max'],$rate['window'],$v['active']??true);
+   $idempotent=$v['idempotent']??true;$retryable=$v['retryable']??false;if($retryable&&!$idempotent)throw new \InvalidArgumentException('Retryable actions must be idempotent.');
+  return new self($id,$version,$product,$title,$description,$category,$permission,$entitlement,$input,$output,$sensitivity,$confirmation,$idempotent,$retryable,$timeout,$rate['max'],$rate['window'],$v['active']??true);
  }
  private static function schema(mixed $schema):array{
   if(!is_array($schema)||count($schema)>80)throw new \InvalidArgumentException('Invalid action schema.');

@@ -1,7 +1,7 @@
 # Dashboard Actions Engine — Phase 3
 
 ## Scope and trust boundary
-Actions are immutable, versioned, server-registered definitions paired with server-owned handlers. Client payloads contain only action IDs and data. They cannot select PHP classes, callbacks, SQL identifiers, or tables.
+Actions are immutable, versioned, server-registered definitions paired with server-owned handlers. The registry supports shared actions (scope `shared`) and product-specific overrides; exact product registrations win when IDs collide. Client payloads contain only action IDs and data. They cannot select PHP classes, callbacks, SQL identifiers, or tables.
 
 ## Contracts
 - `DashboardActionDefinition`: product/action identity, version, input/output metadata, permission, optional entitlement, sensitivity, confirmation, idempotency, retry policy, timeout metadata, rate limit and active state.
@@ -22,7 +22,7 @@ All routes are under `/api/tenant/products/{productId}/actions`:
 Migration `034_dashboard_actions_engine.sql` creates scoped idempotency and confirmation stores. A follow-up migration narrows idempotency uniqueness to tenant/product/branch/user/action/key so cached responses cannot cross branches or actors. Confirmation tokens are stored only as SHA-256 hashes, expire, are payload-bound and consumed under a row lock. An unexpected failure after handler dispatch deliberately leaves the idempotency row in `processing` rather than reopening a possibly committed mutation; investigate such rows before any manual recovery. The prune command removes expired completed/failed keys and expired/consumed confirmations, never in-flight keys.
 
 ## Real product adapter
-The initial catalog intentionally exposes only Education student create/update/archive, each calling `EducationService`. No generic SQL action exists. Archive is destructive and requires confirmation. The domain service continues to enforce its own tenant/product/branch and permission rules and records domain audit events.
+Idempotency and confirmation payload hashes include the action schema version so a changed contract cannot silently replay a result from an older version. The initial catalog intentionally exposes only Education student create/update/archive, each calling `EducationService`. No generic SQL action exists. Archive is destructive and requires confirmation. The domain service continues to enforce its own tenant/product/branch and permission rules and records domain audit events.
 
 ## Operational limits and extension
 Definitions carry timeout and retry metadata; handlers are synchronous and no queue is implied. PHP request execution limits remain controlled by hosting configuration; the executor does not pretend to provide hard preemption. A future asynchronous action must add a real durable worker before enabling async status or retry semantics. Add product actions only with a real domain service and matching integration tests.

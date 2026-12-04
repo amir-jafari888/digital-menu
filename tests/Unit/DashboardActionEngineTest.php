@@ -35,4 +35,11 @@ $unknownOutputRejected=false;try{(new \App\Dashboard\DashboardActionValidator())
 $assert($unknownOutputRejected,'Output contract must reject unknown values.');
 $missingOutput=(new \App\Dashboard\DashboardActionValidator())->validateOutput($out,[]);
 $assert(!$missingOutput['valid']&&isset($missingOutput['errors']['id']),'Output contract must enforce required fields.');
+
+$shared=\App\Dashboard\DashboardActionDefinition::fromArray(['id'=>'shared.read','product'=>'shared','title'=>'Shared','permission'=>'education.students.manage','input_schema'=>[]]);
+$sharedRegistry=new \App\Dashboard\DashboardActionRegistry();
+$sharedRegistry->register($shared,$handler);
+$assert($sharedRegistry->get('education-management','shared.read')['definition']===$shared,'Shared actions must resolve for a concrete product.');
+$assert(count($sharedRegistry->forProduct('education-management'))===1,'Shared actions must appear in product catalogs.');
+$throws(static fn()=>\App\Dashboard\DashboardActionDefinition::fromArray(['id'=>'unsafe.retry','product'=>'education-management','title'=>'Unsafe retry','permission'=>'x','input_schema'=>[],'idempotent'=>false,'retryable'=>true]));
 echo "DashboardActionEngineTest: OK\n";
