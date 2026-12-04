@@ -109,8 +109,11 @@
         return item;
     }
 
-    function showError(message) {
+    function showError(error) {
         if (!detailContent) return;
+        var message = error && error.payload && error.payload.error
+            ? error.payload.error
+            : (error && error.message ? error.message : error);
         detailContent.replaceChildren(element('p', message || 'عملیات انجام نشد. دوباره تلاش کنید.'));
         if (dialog && !dialog.open) dialog.showModal();
     }
@@ -180,7 +183,7 @@
                 }
                 detailContent.replaceChildren(fragment);
             }).catch(function (error) {
-                showError(error && error.message);
+                showError(error);
             });
             return;
         }
