@@ -1122,10 +1122,10 @@ $educationEnrollmentsTable=$educationDashboardProviders->resolve(['id'=>'enrollm
 phase4Assert($educationEnrollmentsTable['state']==='ready'&&count($educationEnrollmentsTable['data']['rows'])===1,'Education operations page must list enrollments through the selected class branch only.');
 $secondStudent=$education->createStudent($contexts['education'],['student_code'=>'STU-002','full_name'=>'Student Two']);
 $secondCustomerId=$customerEngine->create($contexts['education'],['display_name'=>'Student Two','phone'=>'09122222222']);
-$unlinkedStudentForms=\\App\\Dashboard\\DashboardFormCatalog::build($contexts['education']);
+$unlinkedStudentForms=\App\Dashboard\DashboardFormCatalog::build($contexts['education']);
 $unlinkedStudentFormIds=array_map(static fn($form):string=>$form->id,$unlinkedStudentForms['definitions']->forProduct('education-management'));
 phase4Assert(in_array('student-link-customer',$unlinkedStudentFormIds,true),'Education must expose a CRM-link form for active students that are not yet linked.');
-(new \\App\\Dashboard\\EducationWorkflowFormHandler('student.link-customer'))->create($contexts['education'],['student_id'=>$secondStudent,'customer_id'=>$secondCustomerId]);
+(new \App\Dashboard\EducationWorkflowFormHandler('student.link-customer'))->create($contexts['education'],['student_id'=>$secondStudent,'customer_id'=>$secondCustomerId]);
 phase4Assert((int)Database::scalar("SELECT COUNT(*) FROM industry_record_links WHERE tenant_id=? AND product_id=? AND branch_id=0 AND industry_slug='education-student' AND record_id=? AND customer_profile_id=?",[$tenantIds['education'],$productIds['education'],$secondStudent,$secondCustomerId])===1,'Education student CRM linking must use the domain service and scoped aggregate link.');
 $education->archiveStudent($contexts['education'],$secondStudent);
 phase4Assert(
