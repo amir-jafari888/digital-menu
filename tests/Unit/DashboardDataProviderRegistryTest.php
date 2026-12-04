@@ -12,9 +12,9 @@ $assert = static function (bool $condition, string $message): void {
     if (!$condition) throw new RuntimeException($message);
 };
 $provider = new DashboardRecordDataProvider();
-$products = $provider::supportedProducts();
+$products = $provider::supportedProducts();\n$operational = new DashboardOperationalRecordProvider();
 $assert(count($products) === 19, 'Generic provider must cover exactly the 19 non-pilot registered products.');
-$assert(!$provider->supports('restaurant-management') && !$provider->supports('salon-management'), 'Restaurant and salon must keep their specialized providers.');
+$assert(!$provider->supports('restaurant-management') && !$provider->supports('salon-management'), 'Restaurant and salon must keep their specialized providers.');\n$assert($operational->supports('restaurant-management') && $operational->supports('salon-management'), 'Specialized providers must cover the restaurant and salon pilot products.');\n$assert(count(array_unique(array_merge($products, ['restaurant-management', 'salon-management']))) === 21, 'Provider contracts must cover all 21 SaaS products.');
 
 $registry = DashboardDataProviderRegistry::withGenericRecordProvider();
 $context = new TenantContext(1, 1, 1, 5, 9);
