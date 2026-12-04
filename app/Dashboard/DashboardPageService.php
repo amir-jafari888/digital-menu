@@ -11,15 +11,45 @@ final class DashboardPageService
     /** @return array<string,mixed> */
     public function resolve(string $product, string $path, TenantContext $context): array
     {
+        return $this->resolvePath($this->authorizedManifest($product, $context), $path, $context);
+    }
+
+    /** @return array<string,mixed> */
+    public function resolveById(string $product, string $pageId, TenantContext $context): array
+    {
+        $manifest = $this->authorizedManifest($product, $context);
+        $page = null;
+
+        foreach (($manifest['pages'] ?? []) as $candidate) {
+            if (($candidate['id'] ?? null) === $pageId) {
+                $page = $candidate;
+                break;
+            }
+        }
+
+        if ($page === null) {
+            return $this->notFound($manifest);
+        }
+
+        return $this->resolvePath($manifest, (string) $page['route'], $context);
+    }
+
+    /** @return array<string,mixed> */
+    private function authorizedManifest(string $product, TenantContext $context): array
+    {
         $access = (new ProductAccessService())->assertOperational($context);
         $authorizedProduct = (string) ($access['product']['slug'] ?? '');
         if ($authorizedProduct === '' || $authorizedProduct !== $product) {
             throw new \DomainException('Dashboard product does not match the authorized product context.');
         }
 
-        $manifest = (new DashboardEngine())->resolve($authorizedProduct, $context);
-        $pageResult = (new PageEngine())->resolveManifest($manifest, $path);
+        return (new DashboardEngine())->resolve($authorizedProduct, $context);
+    }
 
+    /** @param array<string,mixed> $manifest @return array<string,mixed> */
+    private function resolvePath(array $manifest, string $path, TenantContext $context): array
+    {
+        $pageResult = (new PageEngine())->resolveManifest($manifest, $path);
         if ($pageResult['state'] !== 'ready' || !is_array($pageResult['page'])) {
             return [
                 'manifest' => $manifest,
@@ -44,6 +74,21 @@ final class DashboardPageService
             'theme' => $pageResult['theme'],
             'widgets' => $widgets,
             'state' => 'ready',
+        ];
+    }
+
+    /** @param array<string,mixed> $manifest @return array<string,mixed> */
+    private function notFound(array $manifest): array
+    {
+        $layout = (new LayoutEngine())->resolve($manifest);
+
+        return [
+            'manifest' => $manifest,
+            'page' => null,
+            'layout' => $layout,
+            'theme' => $manifest['theme'] ?? [],
+            'widgets' => [],
+            'state' => 'not_found',
         ];
     }
 }
