@@ -7,28 +7,61 @@ use App\Core\Database;
 use App\Core\TenantContext;
 
 /**
- * Registers the small, explicit set of dashboard data providers.
- * Every query is scoped by tenant + product + exact branch.
+ * Explicit, product-aware dashboard providers.
+ * Table/column identifiers are a source-controlled whitelist. Every record
+ * query is scoped by tenant + product + exact branch and avoids personal or
+ * financial columns.
  */
 final class DashboardWidgetProviderRegistry
 {
-    public static function create(): WidgetEngine
+    /**
+     * @var array<string,array{table:string,product_column:string,date_column:string,code_expression:string,unit:string}>
+     */
+    private const RECORD_CONFIG = [
+        'cafe-management' => ['table' => 'orders', 'product_column' => 'saas_product_id', 'date_column' => 'placed_at', 'code_expression' => 'code', 'unit' => 'سفارش'],
+        'education-management' => ['table' => 'education_students', 'product_column' => 'product_id', 'date_column' => 'created_at', 'code_expression' => "COALESCE(NULLIF(student_code,''),CONCAT('ST-',id))", 'unit' => 'هنرجو'],
+        'gym-management' => ['table' => 'gym_memberships', 'product_column' => 'product_id', 'date_column' => 'created_at', 'code_expression' => 'code', 'unit' => 'عضویت'],
+        'clinic-management' => ['table' => 'clinic_appointments', 'product_column' => 'product_id', 'date_column' => 'created_at', 'code_expression' => 'code', 'unit' => 'نوبت'],
+        'apparel-management' => ['table' => 'apparel_variants', 'product_column' => 'product_id', 'date_column' => 'created_at', 'code_expression' => 'code', 'unit' => 'تنوع کالا'],
+        'real-estate-management' => ['table' => 'real_estate_listings', 'product_column' => 'product_id', 'date_column' => 'created_at', 'code_expression' => 'code', 'unit' => 'فایل'],
+        'travel-agency-management' => ['table' => 'travel_bookings', 'product_column' => 'product_id', 'date_column' => 'created_at', 'code_expression' => 'code', 'unit' => 'رزرو'],
+        'hotel-management' => ['table' => 'hotel_reservations', 'product_column' => 'product_id', 'date_column' => 'created_at', 'code_expression' => 'code', 'unit' => 'رزرو'],
+        'auto-repair-management' => ['table' => 'auto_repair_work_orders', 'product_column' => 'product_id', 'date_column' => 'created_at', 'code_expression' => 'code', 'unit' => 'دستورکار'],
+        'car-wash-management' => ['table' => 'car_wash_queue', 'product_column' => 'product_id', 'date_column' => 'created_at', 'code_expression' => 'code', 'unit' => 'خودرو'],
+        'pet-shop-management' => ['table' => 'petshop_catalog_items', 'product_column' => 'product_id', 'date_column' => 'created_at', 'code_expression' => 'code', 'unit' => 'کالا'],
+        'veterinary-management' => ['table' => 'veterinary_appointments', 'product_column' => 'product_id', 'date_column' => 'created_at', 'code_expression' => 'code', 'unit' => 'نوبت'],
+        'bakery-management' => ['table' => 'bakery_custom_orders', 'product_column' => 'product_id', 'date_column' => 'created_at', 'code_expression' => 'code', 'unit' => 'سفارش'],
+        'florist-management' => ['table' => 'florist_orders', 'product_column' => 'product_id', 'date_column' => 'created_at', 'code_expression' => 'code', 'unit' => 'سفارش'],
+        'laundry-management' => ['table' => 'laundry_orders', 'product_column' => 'product_id', 'date_column' => 'created_at', 'code_expression' => 'code', 'unit' => 'پذیرش'],
+        'cleaning-management' => ['table' => 'cleaning_requests', 'product_column' => 'product_id', 'date_column' => 'created_at', 'code_expression' => 'code', 'unit' => 'درخواست'],
+        'photography-management' => ['table' => 'photography_projects', 'product_column' => 'product_id', 'date_column' => 'created_at', 'code_expression' => 'code', 'unit' => 'پروژه'],
+        'event-venue-management' => ['table' => 'event_bookings', 'product_column' => 'product_id', 'date_column' => 'created_at', 'code_expression' => 'code', 'unit' => 'رزرو'],
+        'field-service-management' => ['table' => 'service_work_orders', 'product_column' => 'product_id', 'date_column' => 'created_at', 'code_expression' => 'code', 'unit' => 'دستورکار'],
+    ];
+
+    public static function create(string $product): WidgetEngine
     {
         $engine = new WidgetEngine();
-        $engine->register('stat', [self::class, 'stat']);
-        $engine->register('chart', [self::class, 'chart']);
+        $engine->register('stat', static fn (TenantContext $context, array $widget): array => self::stat($product, $context, $widget));
+        $engine->register('chart', static fn (TenantContext $context, array $widget): array => self::chart($product, $context, $widget));
         $engine->register('activity', [self::class, 'activity']);
-        $engine->register('table', [self::class, 'table']);
+        $engine->register('table', static fn (TenantContext $context, array $widget): array => self::table($product, $context, $widget));
 
         return $engine;
     }
 
+    /** @return list<string> */
+    public static function supportedRecordProducts(): array
+    {
+        return array_keys(self::RECORD_CONFIG);
+    }
+
     /** @param array<string,mixed> $widget @return array<string,mixed> */
-    public static function stat(TenantContext $context, array $widget): array
+    private static function stat(string $product, TenantContext $context, array $widget): array
     {
         $id = (string) ($widget['id'] ?? '');
 
-        if ($id === 'today-orders') {
+        if ($id === 'today-orders' && $product === 'restaurant-management') {
             $value = (int) Database::scalar(
                 "SELECT COUNT(*) FROM orders
                  WHERE tenant_id=? AND saas_product_id=? AND branch_id=?
@@ -41,7 +74,7 @@ final class DashboardWidgetProviderRegistry
             return ['value' => $value, 'unit' => 'سفارش'];
         }
 
-        if ($id === 'today-appointments') {
+        if ($id === 'today-appointments' && $product === 'salon-management') {
             $value = (int) Database::scalar(
                 "SELECT COUNT(*) FROM salon_appointments
                  WHERE tenant_id=? AND product_id=? AND branch_id=?
@@ -58,11 +91,28 @@ final class DashboardWidgetProviderRegistry
             return self::unavailable('نمایش شاخص مالی تا تصویب قرارداد مالی منوچی غیرفعال است.');
         }
 
+        if ($id === 'today-records') {
+            $config = self::recordConfig($product);
+            if ($config === null) {
+                return self::unavailable('برای این محصول هنوز Data Provider ثبت نشده است.');
+            }
+
+            $value = (int) Database::scalar(
+                'SELECT COUNT(*) FROM ' . $config['table'] . '
+                 WHERE tenant_id=? AND ' . $config['product_column'] . '=? AND branch_id=?
+                   AND ' . $config['date_column'] . '>=CURDATE()
+                   AND ' . $config['date_column'] . '<DATE_ADD(CURDATE(), INTERVAL 1 DAY)',
+                [$context->tenantId, $context->productId, $context->branchId]
+            );
+
+            return ['value' => $value, 'unit' => $config['unit']];
+        }
+
         return self::unavailable('برای این شاخص هنوز Data Provider ثبت نشده است.');
     }
 
     /** @param array<string,mixed> $widget @return array<string,mixed> */
-    public static function chart(TenantContext $context, array $widget): array
+    private static function chart(string $product, TenantContext $context, array $widget): array
     {
         $id = (string) ($widget['id'] ?? '');
 
@@ -70,47 +120,57 @@ final class DashboardWidgetProviderRegistry
             return self::unavailable('نمودار مالی تا تصویب قرارداد مالی منوچی غیرفعال است.');
         }
 
-        if ($id !== 'appointment-trend') {
+        if ($id === 'appointment-trend' && $product === 'salon-management') {
+            $rows = Database::all(
+                "SELECT DATE(starts_at) AS day, COUNT(*) AS total
+                 FROM salon_appointments
+                 WHERE tenant_id=? AND product_id=? AND branch_id=?
+                   AND starts_at>=DATE_SUB(CURDATE(), INTERVAL 6 DAY)
+                   AND starts_at<DATE_ADD(CURDATE(), INTERVAL 1 DAY)
+                   AND status<>'canceled'
+                 GROUP BY DATE(starts_at)
+                 ORDER BY day ASC",
+                [$context->tenantId, $context->productId, $context->branchId]
+            );
+
+            return self::chartPoints($rows, 'در بازه انتخاب‌شده نوبتی ثبت نشده است.');
+        }
+
+        if ($id !== 'records-trend') {
             return self::unavailable('برای این نمودار هنوز Data Provider ثبت نشده است.');
         }
 
+        $config = self::recordConfig($product);
+        if ($config === null) {
+            return self::unavailable('برای این محصول هنوز Data Provider ثبت نشده است.');
+        }
+
         $rows = Database::all(
-            "SELECT DATE(starts_at) AS day, COUNT(*) AS total
-             FROM salon_appointments
-             WHERE tenant_id=? AND product_id=? AND branch_id=?
-               AND starts_at>=DATE_SUB(CURDATE(), INTERVAL 6 DAY)
-               AND starts_at<DATE_ADD(CURDATE(), INTERVAL 1 DAY)
-               AND status<>'canceled'
-             GROUP BY DATE(starts_at)
-             ORDER BY day ASC",
+            'SELECT DATE(' . $config['date_column'] . ') AS day, COUNT(*) AS total
+             FROM ' . $config['table'] . '
+             WHERE tenant_id=? AND ' . $config['product_column'] . '=? AND branch_id=?
+               AND ' . $config['date_column'] . '>=DATE_SUB(CURDATE(), INTERVAL 6 DAY)
+               AND ' . $config['date_column'] . '<DATE_ADD(CURDATE(), INTERVAL 1 DAY)
+             GROUP BY DATE(' . $config['date_column'] . ')
+             ORDER BY day ASC',
             [$context->tenantId, $context->productId, $context->branchId]
         );
 
-        $points = array_map(
-            static fn (array $row): array => [
-                'label' => (string) $row['day'],
-                'value' => (int) $row['total'],
-            ],
-            $rows
-        );
-
-        return $points === []
-            ? self::empty('در بازه انتخاب‌شده نوبتی ثبت نشده است.')
-            : ['points' => $points];
+        return self::chartPoints($rows, 'در بازه هفت‌روزه رکوردی ثبت نشده است.');
     }
 
     /** @param array<string,mixed> $widget @return array<string,mixed> */
     public static function activity(TenantContext $context, array $widget): array
     {
-        return self::unavailable('اتصال جریان فعالیت‌ها به رویدادهای محصول هنوز تکمیل نشده است.');
+        return self::unavailable('اتصال جریان فعالیت‌ها به منبع رویدادهای محصول هنوز تکمیل نشده است.');
     }
 
     /** @param array<string,mixed> $widget @return array<string,mixed> */
-    public static function table(TenantContext $context, array $widget): array
+    private static function table(string $product, TenantContext $context, array $widget): array
     {
         $id = (string) ($widget['id'] ?? '');
 
-        if ($id === 'orders-table') {
+        if ($id === 'orders-table' && $product === 'restaurant-management') {
             $rows = Database::all(
                 'SELECT code,status,placed_at
                  FROM orders
@@ -119,19 +179,7 @@ final class DashboardWidgetProviderRegistry
                 [$context->tenantId, $context->productId, $context->branchId]
             );
 
-            $statusLabels = [
-                'pending' => 'در انتظار تأیید',
-                'confirmed' => 'تأیید شده',
-                'preparing' => 'در حال آماده‌سازی',
-                'ready' => 'آماده تحویل',
-                'completed' => 'تکمیل شده',
-                'canceled' => 'لغو شده',
-            ];
-
-            foreach ($rows as &$row) {
-                $row['status'] = $statusLabels[(string) $row['status']] ?? 'نامشخص';
-            }
-            unset($row);
+            self::translateStatuses($rows);
 
             return $rows === []
                 ? self::empty('هنوز سفارشی در این شعبه ثبت نشده است.')
@@ -141,7 +189,7 @@ final class DashboardWidgetProviderRegistry
                 ];
         }
 
-        if ($id === 'appointments-table') {
+        if ($id === 'appointments-table' && $product === 'salon-management') {
             $rows = Database::all(
                 'SELECT id,status,starts_at,ends_at
                  FROM salon_appointments
@@ -150,18 +198,7 @@ final class DashboardWidgetProviderRegistry
                 [$context->tenantId, $context->productId, $context->branchId]
             );
 
-            $statusLabels = [
-                'pending' => 'در انتظار',
-                'confirmed' => 'تأیید شده',
-                'completed' => 'تکمیل شده',
-                'canceled' => 'لغو شده',
-                'no_show' => 'عدم مراجعه',
-            ];
-
-            foreach ($rows as &$row) {
-                $row['status'] = $statusLabels[(string) $row['status']] ?? 'نامشخص';
-            }
-            unset($row);
+            self::translateStatuses($rows);
 
             return $rows === []
                 ? self::empty('هنوز نوبتی در این شعبه ثبت نشده است.')
@@ -171,7 +208,106 @@ final class DashboardWidgetProviderRegistry
                 ];
         }
 
+        if ($id === 'records-table') {
+            $config = self::recordConfig($product);
+            if ($config === null) {
+                return self::unavailable('برای این محصول هنوز Data Provider ثبت نشده است.');
+            }
+
+            $rows = Database::all(
+                'SELECT ' . $config['code_expression'] . ' AS code,status,' . $config['date_column'] . ' AS created_at
+                 FROM ' . $config['table'] . '
+                 WHERE tenant_id=? AND ' . $config['product_column'] . '=? AND branch_id=?
+                 ORDER BY ' . $config['date_column'] . ' DESC,id DESC LIMIT 8',
+                [$context->tenantId, $context->productId, $context->branchId]
+            );
+
+            self::translateStatuses($rows);
+
+            return $rows === []
+                ? self::empty('هنوز رکوردی در این شعبه ثبت نشده است.')
+                : [
+                    'columns' => ['code' => 'شناسه', 'status' => 'وضعیت', 'created_at' => 'زمان ثبت'],
+                    'rows' => $rows,
+                ];
+        }
+
         return self::unavailable('برای این جدول هنوز Data Provider ثبت نشده است.');
+    }
+
+    /** @param list<array<string,mixed>> $rows */
+    private static function translateStatuses(array &$rows): void
+    {
+        $labels = [
+            'active' => 'فعال',
+            'inactive' => 'غیرفعال',
+            'archived' => 'بایگانی',
+            'pending' => 'در انتظار',
+            'confirmed' => 'تأیید شده',
+            'completed' => 'تکمیل شده',
+            'canceled' => 'لغو شده',
+            'draft' => 'پیش‌نویس',
+            'published' => 'منتشر شده',
+            'reserved' => 'رزرو شده',
+            'sold' => 'فروخته شده',
+            'rented' => 'اجاره داده شده',
+            'expired' => 'منقضی',
+            'suspended' => 'تعلیق',
+            'queued' => 'در صف',
+            'washing' => 'در حال شست‌وشو',
+            'quality_check' => 'کنترل کیفیت',
+            'ready' => 'آماده',
+            'received' => 'دریافت شده',
+            'sorting' => 'تفکیک',
+            'drying' => 'در حال خشک‌کردن',
+            'ironing' => 'در حال اتوکشی',
+            'delivered' => 'تحویل شده',
+            'requested' => 'درخواست شده',
+            'scheduled' => 'زمان‌بندی شده',
+            'assigned' => 'تخصیص یافته',
+            'in_progress' => 'در حال انجام',
+            'blocked' => 'متوقف',
+            'inspecting' => 'در حال بررسی',
+            'awaiting_approval' => 'در انتظار تأیید',
+            'approved' => 'تأیید شده',
+            'preparing' => 'در حال آماده‌سازی',
+            'out_for_delivery' => 'در مسیر تحویل',
+            'in_production' => 'در حال تولید',
+            'inquiry' => 'استعلام',
+            'quoted' => 'قیمت‌گذاری شده',
+            'checked_in' => 'پذیرش شده',
+            'checked_out' => 'تسویه خروج',
+            'no_show' => 'عدم مراجعه',
+        ];
+
+        foreach ($rows as &$row) {
+            if (isset($row['status'])) {
+                $row['status'] = $labels[(string) $row['status']] ?? (string) $row['status'];
+            }
+        }
+        unset($row);
+    }
+
+    /** @param list<array<string,mixed>> $rows @return array<string,mixed> */
+    private static function chartPoints(array $rows, string $emptyMessage): array
+    {
+        $points = array_map(
+            static fn (array $row): array => [
+                'label' => (string) $row['day'],
+                'value' => (int) $row['total'],
+            ],
+            $rows
+        );
+
+        return $points === []
+            ? self::empty($emptyMessage)
+            : ['points' => $points];
+    }
+
+    /** @return array<string,mixed>|null */
+    private static function recordConfig(string $product): ?array
+    {
+        return self::RECORD_CONFIG[$product] ?? null;
     }
 
     /** @return array<string,mixed> */
