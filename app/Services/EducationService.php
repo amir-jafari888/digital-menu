@@ -44,16 +44,16 @@ final class EducationService
     public function updateStudent(TenantContext $context, int $studentId, array $input): void
     {
         $this->authorize($context, 'education.students.manage');
-        if ($studentId < 1) throw new \\InvalidArgumentException('Invalid student identifier.');
+        if ($studentId < 1) throw new \InvalidArgumentException('Invalid student identifier.');
         $name = trim((string) ($input['full_name'] ?? ''));
         $code = trim((string) ($input['student_code'] ?? ''));
         $phone = trim((string) ($input['phone'] ?? ''));
         $email = trim((string) ($input['email'] ?? ''));
         if ($name === '' || mb_strlen($name) > 160 || mb_strlen($code) > 60 || mb_strlen($phone) > 20 || mb_strlen($email) > 190) {
-            throw new \\InvalidArgumentException('Invalid student details.');
+            throw new \InvalidArgumentException('Invalid student details.');
         }
         if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            throw new \\InvalidArgumentException('Invalid student email.');
+            throw new \InvalidArgumentException('Invalid student email.');
         }
 
         $pdo = Database::pdo();
@@ -63,7 +63,7 @@ final class EducationService
                 "SELECT id FROM education_students WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status<>'archived' LIMIT 1 FOR UPDATE",
                 [$studentId, $context->tenantId, $context->productId, $context->branchId]
             );
-            if (!$existing) throw new \\DomainException('Student not found in the selected branch.');
+            if (!$existing) throw new \DomainException('Student not found in the selected branch.');
             Database::run(
                 "UPDATE education_students SET student_code=?,full_name=?,phone=?,email=? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status<>'archived'",
                 [$code !== '' ? $code : null, $name, $phone, $email !== '' ? $email : null, $studentId, $context->tenantId, $context->productId, $context->branchId]
@@ -74,7 +74,7 @@ final class EducationService
                     json_encode(['branch_id'=>$context->branchId,'changed_fields'=>['student_code','full_name','phone','email']], JSON_THROW_ON_ERROR)]
             );
             $pdo->commit();
-        } catch (\\Throwable $e) {
+        } catch (\Throwable $e) {
             if ($pdo->inTransaction()) $pdo->rollBack();
             throw $e;
         }
@@ -84,7 +84,7 @@ final class EducationService
     public function archiveStudent(TenantContext $context, int $studentId): void
     {
         $this->authorize($context, 'education.students.manage');
-        if ($studentId < 1) throw new \\InvalidArgumentException('Invalid student identifier.');
+        if ($studentId < 1) throw new \InvalidArgumentException('Invalid student identifier.');
         $pdo = Database::pdo();
         $pdo->beginTransaction();
         try {
@@ -92,7 +92,7 @@ final class EducationService
                 "SELECT id FROM education_students WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status<>'archived' LIMIT 1 FOR UPDATE",
                 [$studentId, $context->tenantId, $context->productId, $context->branchId]
             );
-            if (!$existing) throw new \\DomainException('Student not found in the selected branch.');
+            if (!$existing) throw new \DomainException('Student not found in the selected branch.');
             Database::run(
                 "UPDATE education_students SET status='archived' WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status<>'archived'",
                 [$studentId, $context->tenantId, $context->productId, $context->branchId]
@@ -103,7 +103,7 @@ final class EducationService
                     json_encode(['branch_id'=>$context->branchId,'preserves_enrollments'=>true], JSON_THROW_ON_ERROR)]
             );
             $pdo->commit();
-        } catch (\\Throwable $e) {
+        } catch (\Throwable $e) {
             if ($pdo->inTransaction()) $pdo->rollBack();
             throw $e;
         }
