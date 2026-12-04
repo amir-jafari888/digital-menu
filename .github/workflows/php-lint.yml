@@ -9,6 +9,7 @@ on:
       - "phase-2/**"
       - "phase-3/**"
       - "phase-4/**"
+      - "feat/dashboard-data-provider-phase-1"
   pull_request:
     branches:
       - main
@@ -16,6 +17,7 @@ on:
       - "phase-2/**"
       - "phase-3/**"
       - "phase-4/**"
+      - "feat/dashboard-data-provider-phase-1"
   workflow_dispatch:
 
 jobs:
@@ -48,6 +50,10 @@ jobs:
         run: php tests/Unit/SaaSCorePolicyTest.php
       - name: Run Dashboard Engine unit tests
         run: php tests/Unit/DashboardEngineTest.php
+      - name: Run Dashboard data contract tests
+        run: php tests/Unit/DashboardDataContractTest.php
+      - name: Run Dashboard data provider registry tests
+        run: php tests/Unit/DashboardDataProviderRegistryTest.php
       - name: Run Dashboard Preview view tests
         run: php tests/Unit/DashboardPreviewViewTest.php
       - name: Check Dashboard Engine JavaScript syntax
