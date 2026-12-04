@@ -6,6 +6,7 @@ use App\Core\TenantContext;
 use App\Services\IndustryVerticalService;
 use App\Services\EducationService;
 use App\Services\ResourceBookingService;
+use App\Services\CustomerCRMService;
 /** Server-owned form catalog. Client manifests never supply handlers or schemas. */
 final class DashboardFormCatalog
 {
@@ -30,11 +31,12 @@ final class DashboardFormCatalog
  }
  private static function registerEducationWorkflowForms(DashboardFormRegistry $definitions,DashboardFormActionRegistry $actions,TenantContext $context):void{
   if((string)Database::scalar('SELECT slug FROM saas_products WHERE id=? LIMIT 1',[$context->productId])!=='education-management')return;
-  $edu=new EducationService();$courses=[];$classes=[];$students=[];$resources=[];$enrollments=[];
+  $edu=new EducationService();$courses=[];$classes=[];$students=[];$resources=[];$enrollments=[];$customers=[];
   try{$courses=$edu->courses($context);}catch(\DomainException){}
   try{$classes=$edu->classes($context);}catch(\DomainException){}
   try{$students=$edu->students($context);}catch(\DomainException){}
   try{$resources=(new ResourceBookingService())->resources($context);}catch(\DomainException){}
+  try{$customers=(new CustomerCRMService())->list($context,100);}catch(\DomainException){}
   try{$enrollments=Database::all("SELECT e.id,cl.title AS class_title,s.full_name FROM education_enrollments e JOIN education_classes cl ON cl.id=e.class_id AND cl.tenant_id=e.tenant_id AND cl.product_id=e.product_id JOIN education_students s ON s.id=e.student_id AND s.tenant_id=e.tenant_id AND s.product_id=e.product_id WHERE e.tenant_id=? AND e.product_id=? AND cl.branch_id=? AND s.branch_id IN (0,?) AND e.status='active' ORDER BY e.id DESC LIMIT 100",[$context->tenantId,$context->productId,$context->branchId,$context->branchId]);}catch(\Throwable){}
   $opts=static function(array $rows,callable $label):array{$out=[];foreach(array_slice($rows,0,100) as $row){$id=(int)($row['id']??0);if($id>0)$out[]=['value'=>(string)$id,'label'=>$label($row)];}return $out;};
   $courseOptions=$opts(array_values(array_filter($courses,static fn(array $r):bool=>($r['status']??'')==='published')),static fn(array $r):string=>(string)($r['title']??$r['id']));
@@ -42,7 +44,15 @@ final class DashboardFormCatalog
   $classOptions=$opts($classes,static fn(array $r):string=>(string)($r['title']??'کلاس').' (#'.(string)$r['id'].')');
   $openClasses=$opts(array_values(array_filter($classes,static fn(array $r):bool=>($r['status']??'')==='open'&&(int)($r['booking_id']??0)>0)),static fn(array $r):string=>(string)($r['title']??'کلاس').' (#'.(string)$r['id'].')');
   $linkableClasses=$opts(array_values(array_filter($classes,static fn(array $r):bool=>in_array(($r['status']??''),['planned','open'],true)&&(int)($r['booking_id']??0)<1)),static fn(array $r):string=>(string)($r['title']??'کلاس').' (#'.(string)$r['id'].')');
-  $studentOptions=$opts(array_values(array_filter($students,static fn(array $r):bool=>($r['status']??'')==='active')),static fn(array $r):string=>(string)($r['full_name']??'هنرجو').' (#'.(string)$r['id'].')');
+  $activeStudents=array_values(array_filter($students,static fn(array $r):bool=>($r['status']??'')==='active'));
+  $linkedRows=Database::all("SELECT record_id FROM industry_record_links WHERE tenant_id=? AND product_id=? AND branch_id=? AND industry_slug='education-student' AND customer_profile_id IS NOT NULL",[$context->tenantId,$context->productId,$context->branchId]);
+  $linkedIds=array_fill_keys(array_map('intval',array_column($linkedRows,'record_id')),true);
+  $linkedStudents=array_values(array_filter($activeStudents,static fn(array $r):bool=>isset($linkedIds[(int)$r['id']])));
+  $unlinkedStudents=array_values(array_filter($activeStudents,static fn(array $r):bool=>!isset($linkedIds[(int)$r['id']])));
+  $studentOptions=$opts($linkedStudents,static fn(array $r):string=>(string)($r['full_name']??'هنرجو').' (#'.(string)$r['id'].')');
+  $activeStudentOptions=$opts($activeStudents,static fn(array $r):string=>(string)($r['full_name']??'هنرجو').' (#'.(string)$r['id'].')');
+  $unlinkedStudentOptions=$opts($unlinkedStudents,static fn(array $r):string=>(string)($r['full_name']??'هنرجو').' (#'.(string)$r['id'].')');
+  $customerOptions=$opts($customers,static fn(array $r):string=>(string)($r['display_name']??'مشتری').' (#'.(string)$r['id'].')');
   $classrooms=$opts(array_values(array_filter($resources,static fn(array $r):bool=>($r['resource_type']??'')==='classroom'&&($r['status']??'')==='active')),static fn(array $r):string=>(string)($r['name']??$r['code']??$r['id']));
   $staff=$opts(array_values(array_filter($resources,static fn(array $r):bool=>($r['resource_type']??'')==='staff'&&($r['status']??'')==='active')),static fn(array $r):string=>(string)($r['name']??$r['code']??$r['id']));
   $register=static function(string $id,string $title,string $permission,array $fields,string $operation)use($definitions,$actions):void{
@@ -78,13 +88,17 @@ final class DashboardFormCatalog
    ['name'=>'classroom_resource_id','type'=>'select','label'=>'کلاس‌درس','required'=>true,'options'=>$classrooms],
    ['name'=>'instructor_resource_id','type'=>'select','label'=>'منبع مدرس','required'=>true,'options'=>$staff]
   ],'class.link-booking');
+  if($unlinkedStudentOptions!==[]&&$customerOptions!==[])$register('student-link-customer','اتصال هنرجو به پرونده مشتری','customers.manage',[
+   ['name'=>'student_id','type'=>'select','label'=>'هنرجوی بدون پرونده مشتری','required'=>true,'options'=>$unlinkedStudentOptions],
+   ['name'=>'customer_id','type'=>'select','label'=>'پرونده مشتری','required'=>true,'options'=>$customerOptions]
+  ],'student.link-customer');
   if($openClasses!==[]&&$studentOptions!==[])$register('class-enroll','ثبت‌نام هنرجو در کلاس','education.classes.manage',[
    ['name'=>'class_id','type'=>'select','label'=>'کلاس باز','required'=>true,'options'=>$openClasses],
    ['name'=>'student_id','type'=>'select','label'=>'هنرجوی فعال','required'=>true,'options'=>$studentOptions]
   ],'class.enroll');
-  if($classOptions!==[]&&$studentOptions!==[])$register('attendance-mark','ثبت حضور و غیاب','education.attendance.manage',[
+  if($classOptions!==[]&&$activeStudentOptions!==[])$register('attendance-mark','ثبت حضور و غیاب','education.attendance.manage',[
    ['name'=>'class_id','type'=>'select','label'=>'کلاس','required'=>true,'options'=>$classOptions],
-   ['name'=>'student_id','type'=>'select','label'=>'هنرجو','required'=>true,'options'=>$studentOptions],
+   ['name'=>'student_id','type'=>'select','label'=>'هنرجو','required'=>true,'options'=>$activeStudentOptions],
    ['name'=>'date','type'=>'date','label'=>'تاریخ جلسه','required'=>true],
    ['name'=>'status','type'=>'select','label'=>'وضعیت حضور','required'=>true,'options'=>[['value'=>'present','label'=>'حاضر'],['value'=>'absent','label'=>'غایب'],['value'=>'late','label'=>'با تأخیر'],['value'=>'excused','label'=>'موجه']]],
    ['name'=>'note','type'=>'textarea','label'=>'یادداشت','required'=>false,'max_length'=>255]

@@ -16,6 +16,7 @@ final class EducationWorkflowFormHandler implements DashboardFormActionHandlerIn
    'class.transition'=>$this->classTransition($service,$context,$values),
    'class.link-booking'=>$service->linkClassBooking($context,(int)$values['class_id'],['classroom_resource_id'=>(int)$values['classroom_resource_id'],'instructor_resource_id'=>(int)$values['instructor_resource_id']]),
    'class.enroll'=>['id'=>$service->enroll($context,(int)$values['class_id'],(int)$values['student_id']),'enrolled'=>true],
+   'student.link-customer'=>$this->linkStudentCustomer($service,$context,$values),
    'attendance.mark'=>$this->attendance($service,$context,$values),
    'enrollment.transfer'=>['id'=>$service->transferEnrollment($context,(int)$values['enrollment_id'],(int)$values['target_class_id']),'transferred'=>true],
    default=>throw new \DomainException('Unsupported Education workflow form operation.'),
@@ -32,6 +33,10 @@ final class EducationWorkflowFormHandler implements DashboardFormActionHandlerIn
  private function attendance(EducationService $service,TenantContext $context,array $values):array{
   $service->markAttendance($context,(int)$values['class_id'],(int)$values['student_id'],(string)$values['date'],(string)$values['status'],(string)($values['note']??''));
   return ['class_id'=>(int)$values['class_id'],'student_id'=>(int)$values['student_id'],'marked'=>true];
+ }
+ private function linkStudentCustomer(EducationService $service,TenantContext $context,array $values):array{
+  $service->linkStudentCustomer($context,(int)$values['student_id'],(int)$values['customer_id']);
+  return ['student_id'=>(int)$values['student_id'],'customer_id'=>(int)$values['customer_id'],'linked'=>true];
  }
  public function update(TenantContext $context,int $recordId,array $values):array{throw new \DomainException('Education workflow forms do not support generic updates.');}
  public function delete(TenantContext $context,int $recordId):void{throw new \DomainException('Education workflow forms do not support deletion.');}

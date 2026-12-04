@@ -245,7 +245,7 @@
         var isEducation = !!root.getAttribute('data-education-forms-api');
         var pageId = root.getAttribute('data-dashboard-page') || 'overview';
         var visibleEducationForms = pageId === 'operations'
-            ? ['course-create','course-status','class-create','class-transition','class-resource-link','class-enroll','attendance-mark','enrollment-transfer']
+            ? ['course-create','course-status','class-create','class-transition','class-resource-link','student-link-customer','class-enroll','attendance-mark','enrollment-transfer']
             : ['student-create'];
         forms = forms.filter(function (definition) {
             return !isEducation || visibleEducationForms.indexOf(definition.id) !== -1;
