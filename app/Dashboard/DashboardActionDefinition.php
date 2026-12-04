@@ -21,7 +21,7 @@ final class DashboardActionDefinition
   $entitlement=$v['entitlement']??null;if($entitlement!==null&&(!is_string($entitlement)||$entitlement===''||strlen($entitlement)>120||!preg_match('/^[a-z0-9][a-z0-9._-]*$/',$entitlement)))throw new \InvalidArgumentException('Invalid action entitlement.');
   foreach(['confirmation','idempotent','retryable','active'] as $flag)if(isset($v[$flag])&&!is_bool($v[$flag]))throw new \InvalidArgumentException('Action flags must be booleans.');
   $confirmation=$v['confirmation']??($sensitivity!=='normal');if($sensitivity!=='normal'&&!$confirmation)throw new \InvalidArgumentException('Destructive actions must require confirmation.');
-  $idempotent=$v['idempotent']??true;$retryable=$v['retryable']??false;if($retryable&&!$idempotent)throw new \InvalidArgumentException('Retryable actions must be idempotent.');
+  $idempotent=$v['idempotent']??true;$retryable=$v['retryable']??false;if($retryable&&!$idempotent)throw new \InvalidArgumentException('Retryable actions must be idempotent.');if($retryable)throw new \InvalidArgumentException('Automatic retries are not supported by the synchronous Actions Engine.');
   return new self($id,$version,$product,$title,$description,$category,$permission,$entitlement,$input,$output,$sensitivity,$confirmation,$idempotent,$retryable,$timeout,$rate['max'],$rate['window'],$v['active']??true);
  }
  private static function schema(mixed $schema,int $depth=0):array{
