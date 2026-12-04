@@ -7,7 +7,7 @@ namespace App\Dashboard;
 final class DashboardFormValidator
 {
     /** @return array{valid:bool,values:array<string,mixed>,errors:array<string,string>} */
-    public function validate(DashboardFormDefinition $definition, array $input, ?string $step = null): array
+    public function validate(DashboardFormDefinition $definition, array $input, ?string $step = null, bool $allowIncomplete = false): array
     {
         $stepIndex = null;
         if ($step !== null) {
@@ -48,16 +48,22 @@ final class DashboardFormValidator
                 continue;
             }
             if ($field['type'] === 'group') {
-                $groupResult = $this->validateGroup($field, $raw);
+                $groupResult = $this->validateGroup($field, $raw, $allowIncomplete);
                 if (isset($groupResult['error'])) $errors[$name] = $groupResult['error'];
                 else $values[$name] = $groupResult['value'];
                 continue;
             }
-            $result = $this->validateField($field, $raw);
+            $result = $this->validateField($field, $raw, $allowIncomplete);
             if (isset($result['error'])) $errors[$name] = $result['error'];
             elseif ($result['present']) $values[$name] = $result['value'];
         }
         return ['valid' => $errors === [], 'values' => $values, 'errors' => $errors];
+    }
+
+    /** Validate a partial, not-yet-submittable draft without relaxing type or allowlist checks. */
+    public function validateDraft(DashboardFormDefinition $definition, array $input): array
+    {
+        return $this->validate($definition, $input, null, true);
     }
 
     private function visible(array $field, array $input): bool
@@ -74,11 +80,11 @@ final class DashboardFormValidator
         };
     }
 
-    private function validateGroup(array $field, mixed $raw): array
+    private function validateGroup(array $field, mixed $raw, bool $allowIncomplete = false): array
     {
         if (!is_array($raw) || !array_is_list($raw)) return ['error' => 'ساختار گروه تکرارشونده معتبر نیست.'];
         $count = count($raw);
-        if ($count < $field['min_items'] || $count > $field['max_items']) return ['error' => 'تعداد موارد گروه خارج از محدوده مجاز است.'];
+        if ((!$allowIncomplete && $count < $field['min_items']) || $count > $field['max_items']) return ['error' => 'تعداد موارد گروه خارج از محدوده مجاز است.'];
         $result = [];
         foreach ($raw as $index => $item) {
             if (!is_array($item)) return ['error' => 'یکی از موارد گروه معتبر نیست.'];
@@ -92,7 +98,7 @@ final class DashboardFormValidator
                     if (isset($item[$child['name']]) && $item[$child['name']] !== '' && $item[$child['name']] !== null) return ['error' => 'فیلد شرطی گروه در وضعیت فعلی قابل ارسال نیست.'];
                     continue;
                 }
-                $validated = $this->validateField($child, $item[$child['name']] ?? null);
+                $validated = $this->validateField($child, $item[$child['name']] ?? null, $allowIncomplete);
                 if (isset($validated['error'])) return ['error' => 'مورد ' . ($index + 1) . ': ' . $validated['error']];
                 if ($validated['present']) $normal[$child['name']] = $validated['value'];
             }
@@ -101,16 +107,16 @@ final class DashboardFormValidator
         return ['value' => $result];
     }
 
-    private function validateField(array $field, mixed $raw): array
+    private function validateField(array $field, mixed $raw, bool $allowIncomplete = false): array
     {
         $type = $field['type'];
         if ($type === 'checkbox') {
             if (!is_bool($raw) && !in_array($raw, [0, 1, '0', '1', null], true)) return ['error' => 'مقدار گزینه معتبر نیست.'];
             $value = in_array($raw, [true, 1, '1'], true);
-            if (($field['required'] ?? false) && !$value) return ['error' => 'این گزینه باید فعال باشد.'];
+            if (!$allowIncomplete && ($field['required'] ?? false) && !$value) return ['error' => 'این گزینه باید فعال باشد.'];
             return ['present' => true, 'value' => $value];
         }
-        if ($raw === null || $raw === '') return ($field['required'] ?? false) ? ['error' => 'تکمیل این فیلد الزامی است.'] : ['present' => false];
+        if ($raw === null || $raw === '') return (!$allowIncomplete && ($field['required'] ?? false)) ? ['error' => 'تکمیل این فیلد الزامی است.'] : ['present' => false];
         if (!is_scalar($raw)) return ['error' => 'نوع مقدار فیلد معتبر نیست.'];
 
         $value = trim((string) $raw);
