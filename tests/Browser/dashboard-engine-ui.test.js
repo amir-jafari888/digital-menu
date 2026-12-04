@@ -82,13 +82,25 @@ const { chromium } = require('playwright');
         await course.selectOption('101');
         assert.equal(await course.inputValue(), '101', 'The selected course option must be retained.');
         assert.equal(await form.evaluate((node) => node.checkValidity()), true, 'All required form fields must be valid before submission.');
+        await page.evaluate(() => {
+            window.__dashboardSubmitEvents = 0;
+            document.querySelector('.dashboard-engine').addEventListener('submit', () => {
+                window.__dashboardSubmitEvents += 1;
+            }, true);
+        });
+        const observedPosts = [];
+        page.on('request', (request) => {
+            if (request.method() === 'POST') observedPosts.push(request.url());
+        });
         const responsePromise = page.waitForResponse(
-            (candidate) => candidate.url().includes('/forms/class-create/records'),
+            (candidate) => candidate.request().method() === 'POST',
             { timeout: 10000 }
         );
         await form.locator('button[type="submit"]').click();
+        assert.equal(await page.evaluate(() => window.__dashboardSubmitEvents), 1, 'The browser must dispatch a submit event.');
         const response = await responsePromise;
         assert.equal(response.status(), 422, 'The stubbed Forms Engine error response must be received.');
+        assert.match(response.url(), /forms\\/class-create\\/records/, 'The request must target the selected Forms Engine definition.');
         await page.waitForFunction(() => {
             const error = document.querySelector('[data-education-form-error]');
             return !!error && error.textContent === 'دوره انتخاب‌شده معتبر نیست.';
