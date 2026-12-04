@@ -46,9 +46,9 @@ The first CI run caught a namespace separator syntax issue; it was corrected. Su
 
 ## Known remaining work — do not mark Stage 4 complete yet
 
-1. Integrate Education's existing Dashboard Actions catalog and student operations into the Dashboard Engine UI.
-2. Integrate the remaining specialist workflows that do not use `IndustryVerticalService` (including any product-specific commerce/booking lifecycles discovered by the capability audit).
-3. Connect workflow creation/edit forms to the shared Forms Engine contract where that contract supports the required domain fields; the current generic form renderer consumes server-owned domain metadata and is not a substitute for that integration.
+1. Complete Education workflows beyond the student lifecycle: courses, classes, enrollments, attendance and class booking operations.
+2. Integrate the travel-agency departure lifecycle and any remaining specialist workflows not represented by the generic industry service, restaurant/cafe, salon or Education student adapters.
+3. Connect generic workflow creation/edit forms to the shared Forms Engine contract where the contract supports the required domain fields; the current generic form renderer consumes server-owned domain metadata and is not a substitute for that integration.
 4. Add workflow-specific update/edit experiences for industries whose domain services support updates.
 5. Add end-to-end browser coverage for representative workflows, including the empty, loading, forbidden and failure states.
 6. Complete negative tests for cross-tenant, cross-product, cross-branch, forged transitions, duplicate requests, concurrency and rollback for each specialist workflow.
