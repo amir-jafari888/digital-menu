@@ -774,14 +774,13 @@ phase4Expect(DomainException::class,static function()use($workflowEngine,$contex
 phase4Expect(DomainException::class,static function()use($workflowEngine,$otherContext,$bookingId):void{
     $workflowEngine->enqueueDomainEvent($otherContext,'booking.created','booking',$bookingId,'booking-event-key-0002',['status'=>'pending']);
 },'Domain events must not cross tenant and product boundaries.');
-$publishedAutomatic=false;$deadManual=false;
+$deadManual=false;
 for($eventAttempt=0;$eventAttempt<50;$eventAttempt++){
     $claimedDomainEvent=$workflowEngine->claimDomainEvent($contexts['salon']);
     if(!$claimedDomainEvent)break;
     $claimedId=(int)$claimedDomainEvent['id'];
     if($claimedId===$domainEventId){$workflowEngine->markDomainEventFailed($contexts['salon'],$claimedId,'CI permanent handler failure',1);$deadManual=true;break;}
     $workflowEngine->markDomainEventPublished($contexts['salon'],$claimedId);
-    if($claimedId===(int)$automaticEvent['id'])$publishedAutomatic=true;
 }
 $automaticEventStatus=(string)Database::scalar('SELECT status FROM domain_event_outbox WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=0',[(int)$automaticEvent['id'],$tenantIds['salon'],$productIds['salon']]);
 phase4Assert($automaticEventStatus==='published','The event publisher must persist automatically emitted workflow events as published.');
@@ -848,7 +847,7 @@ phase4Assert((string)Database::scalar('SELECT status FROM orders WHERE id=? AND 
 $hospitality->transition($contexts['restaurant'],$ticketId,'preparing');
 $recipeBalance=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$recipeItemId,$tenantIds['restaurant'],$productIds['restaurant'],0]);
 $recipeConsumptionCount=(int)Database::scalar('SELECT COUNT(*) FROM inventory_recipe_consumptions WHERE tenant_id=? AND product_id=? AND branch_id=0 AND kitchen_ticket_id=?',[$tenantIds['restaurant'],$productIds['restaurant'],$ticketId]);
-phase4Assert(abs($recipeBalance-964.0)<0.001&&$recipeConsumptionCount===1,'Starting kitchen preparation must consume recipe ingredients exactly once; balance='.$recipeBalance.', consumption_count='.$recipeConsumptionCount.'.');
+phase4Assert(abs($recipeBalance-964.0)<0.001&&$recipeConsumptionCount===1,'Starting kitchen preparation must consume recipe ingredients exactly once.');
 phase4Assert($inventory->reconcileItem($contexts['restaurant'],$recipeItemId)['balanced']===true,'Recipe consumption must remain balanced against the inventory movement ledger.');
 $hospitality->transition($contexts['restaurant'],$ticketId,'ready');
 phase4Assert((string)Database::scalar('SELECT status FROM orders WHERE id=? AND tenant_id=? AND saas_product_id=? AND branch_id=0',[$orderId,$tenantIds['restaurant'],$productIds['restaurant']])==='ready','Kitchen readiness must advance the linked order.');
@@ -1124,7 +1123,7 @@ $crmEngine->linkOperationalAggregate($contexts['education'],'education_student',
 $eventRouting->saveRoute($contexts['education'],['event_key'=>'workflow.transitioned','aggregate_type'=>'education_enrollment','action_key'=>'status.changed','template_key'=>'education.enrollment']);
 $educationDispatch=$eventRouting->process($contexts['education'],50);
 $educationEventId=(int)Database::scalar("SELECT id FROM domain_event_outbox WHERE tenant_id=? AND product_id=? AND branch_id=0 AND event_key='workflow.transitioned' AND aggregate_type='education_enrollment' AND aggregate_id=? ORDER BY id DESC LIMIT 1",[$tenantIds['education'],$productIds['education'],$enrollmentId]);
-phase4Assert($educationEventId>0&&(int)Database::scalar('SELECT COUNT(*) FROM notification_outbox WHERE tenant_id=? AND product_id=? AND idempotency_key=?',[$tenantIds['education'],$productIds['education'],'domain-event:'.$educationEventId])===1,'Education enrollment events must route through the student CRM link and consent exactly once; event='.$educationEventId.', notification_count='.(int)Database::scalar('SELECT COUNT(*) FROM notification_outbox WHERE tenant_id=? AND product_id=? AND idempotency_key=?',[$tenantIds['education'],$productIds['education'],'domain-event:'.$educationEventId]).', dispatch='.json_encode($educationDispatch).'.');
+phase4Assert($educationEventId>0&&(int)Database::scalar('SELECT COUNT(*) FROM notification_outbox WHERE tenant_id=? AND product_id=? AND idempotency_key=?',[$tenantIds['education'],$productIds['education'],'domain-event:'.$educationEventId])===1,'Education enrollment events must route through the student CRM link and consent exactly once.');
 phase4Assert($educationDispatch['notifications_enqueued']>=1,'Education enrollment consumer must enqueue a consent-checked notification.');
 
 $vipTagId=$crmEngine->createTag($contexts['restaurant'],'vip','VIP');
