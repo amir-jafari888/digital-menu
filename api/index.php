@@ -2204,7 +2204,7 @@ $router->get('/tenant/products/{productId}/industry-workflow/{recordId}/history'
             Response::error('جریان عملیاتی برای این محصول تعریف نشده است.',404);
             return;
         }
-        $history=(new \\App\\Services\\WorkflowReportingService())->historyPage(
+        $history=(new \App\Services\WorkflowReportingService())->historyPage(
             $context,
             (string)$definition['subject_type'],
             (int)$params['recordId'],
