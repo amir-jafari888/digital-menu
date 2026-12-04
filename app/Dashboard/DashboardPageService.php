@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\Dashboard;
 
 use App\Core\TenantContext;
+use App\Services\ProductAccessService;
 
 final class DashboardPageService
 {
@@ -13,7 +14,7 @@ final class DashboardPageService
         $access = (new ProductAccessService())->assertOperational($context);
         $authorizedProduct = (string) ($access['product']['slug'] ?? '');
         if ($authorizedProduct === '' || $authorizedProduct !== $product) {
-            throw new \\DomainException('Dashboard product does not match the authorized product context.');
+            throw new \DomainException('Dashboard product does not match the authorized product context.');
         }
 
         $manifest = (new DashboardEngine())->resolve($authorizedProduct, $context);
