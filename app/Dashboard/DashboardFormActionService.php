@@ -14,7 +14,8 @@ final class DashboardFormActionService
         private readonly DashboardFormActionRegistry $handlers,
         private readonly DashboardFormValidator $validator = new DashboardFormValidator(),
         private readonly ProductAccessService $productAccess = new ProductAccessService(),
-        private readonly AuthorizationService $authorization = new AuthorizationService()
+        private readonly AuthorizationService $authorization = new AuthorizationService(),
+        private readonly EntitlementService $entitlements = new EntitlementService()
     ) {
     }
 
@@ -53,6 +54,7 @@ final class DashboardFormActionService
             throw new \DomainException('Form does not belong to the authorized product context.');
         }
         $this->authorization->require($context, $definition->permission);
+        if ($definition->entitlement !== null) $this->entitlements->require($context, $definition->entitlement);
         return $this->handlers->get($definition->product, $definition->id);
     }
 }
