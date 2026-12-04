@@ -27,11 +27,11 @@ final class DashboardFormDraftService
             if ($keyringJson !== '') {
                 try {
                     $keyring = json_decode($keyringJson, true, 16, JSON_THROW_ON_ERROR);
-                } catch (\\JsonException $e) {
-                    throw new \\RuntimeException('DASHBOARD_FORM_DRAFT_KEYRING_JSON must contain a valid JSON object.', 0, $e);
+                } catch (\JsonException $e) {
+                    throw new \RuntimeException('DASHBOARD_FORM_DRAFT_KEYRING_JSON must contain a valid JSON object.', 0, $e);
                 }
                 if (!is_array($keyring) || array_is_list($keyring)) {
-                    throw new \\RuntimeException('DASHBOARD_FORM_DRAFT_KEYRING_JSON must map key ids to secrets.');
+                    throw new \RuntimeException('DASHBOARD_FORM_DRAFT_KEYRING_JSON must map key ids to secrets.');
                 }
                 $activeKeyId = (string) Env::get('DASHBOARD_FORM_DRAFT_ACTIVE_KEY_ID', '');
                 $this->cipher = new DashboardFormDraftCipher($keyring, $activeKeyId);
