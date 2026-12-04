@@ -216,7 +216,9 @@ $router->post('/tenant/products/{productId}/forms/{formId}/validate', static fun
     try {
         $definition = $catalog['definitions']->get($productSlug, (string) $params['formId']);
         $step = Request::string('step');
-        $result = (new DashboardFormActionService($catalog['actions']))->validate($context, $definition, Request::input('values', []), $step !== '' ? $step : null);
+        $values = Request::input('values', []);
+        if (!is_array($values)) Response::error('ساختار داده‌های فرم معتبر نیست.',422);
+        $result = (new DashboardFormActionService($catalog['actions']))->validate($context, $definition, $values, $step !== '' ? $step : null);
         Response::ok(['validation'=>$result], ($result['state'] ?? '') === 'invalid' ? 422 : 200);
     } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
     catch (OutOfBoundsException $e) { Response::error('فرم مورد نظر پیدا نشد.',404); }
