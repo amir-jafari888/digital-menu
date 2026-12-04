@@ -108,3 +108,5 @@
 .dashboard-engine__workflow-create button:disabled{opacity:.6;cursor:wait}
 .dashboard-engine__workflow-form-error{margin:0;color:#a12626;font-size:.88rem}
 @media(max-width:640px){.dashboard-engine__workflow-form-grid{grid-template-columns:1fr}}
+
+.dashboard-engine__workflow-ticket-status{display:inline-flex;align-items:center;padding:5px 8px;border-radius:7px;background:var(--dashboard-muted-surface,#eef2ee);font-size:.82rem;white-space:nowrap}
