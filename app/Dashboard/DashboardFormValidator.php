@@ -95,6 +95,7 @@ final class DashboardFormValidator
         if (!is_scalar($raw)) return ['error' => 'نوع مقدار فیلد معتبر نیست.'];
 
         $value = trim((string) $raw);
+        if ($value === '') return ($field['required'] ?? false) ? ['error' => 'تکمیل این فیلد الزامی است.'] : ['present' => false];
         if (in_array($type, ['text','textarea','email','tel','date','select'], true)) {
             $length = mb_strlen($value);
             $hardMax = match ($type) {
