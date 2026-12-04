@@ -46,6 +46,12 @@ final class DashboardRecordDataProvider implements DashboardDataProviderInterfac
         if (!$this->supports($product)) {
             return DashboardDataResult::unavailable('No generic record provider is registered for this product.');
         }
+        if ($context->tenantId < 1 || $context->productId < 1) {
+            throw new \\DomainException('A tenant and product context are required.');
+        }
+        if ($context->branchId < 1) {
+            return DashboardDataResult::unavailable('Select an accessible branch to view its dashboard data.');
+        }
         $contextProduct = $this->productSlugForContext($context);
         if ($contextProduct !== $product) {
             throw new \\DomainException('Requested dashboard product does not match the authorized product context.');
