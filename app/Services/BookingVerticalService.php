@@ -62,6 +62,31 @@ final class BookingVerticalService
         );
     }
 
+    /** @return list<array<string,mixed>> */
+    public function dashboardDepartureResources(TenantContext $context): array
+    {
+        $this->authorizeIndustry($context,'travel-agency','industry.travel-agency.manage');
+        return Database::all(
+            "SELECT id,code,name,capacity_units FROM resources
+             WHERE tenant_id=? AND product_id=? AND branch_id IN (0,?)
+               AND resource_type='travel-departure' AND status='active'
+             ORDER BY name,id LIMIT 200",
+            [$context->tenantId,$context->productId,$context->branchId]
+        );
+    }
+
+    /** @return list<array<string,mixed>> */
+    public function dashboardCustomers(TenantContext $context): array
+    {
+        $this->authorizeIndustry($context,'travel-agency','industry.travel-agency.manage');
+        return Database::all(
+            "SELECT id,display_name,phone FROM customer_profiles
+             WHERE tenant_id=? AND product_id=? AND branch_id IN (0,?) AND status='active'
+             ORDER BY display_name,id LIMIT 200",
+            [$context->tenantId,$context->productId,$context->branchId]
+        );
+    }
+
     public function createClinicService(TenantContext $context,array $input): int
     {
         return $this->createAppointmentService($context,'clinic',$input);
