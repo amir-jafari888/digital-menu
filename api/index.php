@@ -236,7 +236,7 @@ $router->post('/tenant/products/{productId}/forms/{formId}/drafts', static funct
         $definition = $catalog['definitions']->get($productSlug, (string) $params['formId']);
         $values = Request::input('values', []);
         if (!is_array($values)) Response::error('ساختار پیش‌نویس معتبر نیست.',422);
-        $draftId = (new \App\Dashboard\\DashboardFormDraftService())->save($context, $definition, $values, Request::string('draft_id') ?: null);
+        $draftId = (new \App\Dashboard\DashboardFormDraftService())->save($context, $definition, $values, Request::string('draft_id') ?: null);
         Response::ok(['draft_id'=>$draftId],201);
     } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
     catch (OutOfBoundsException $e) { Response::error('فرم مورد نظر پیدا نشد.',404); }
@@ -251,7 +251,7 @@ $router->get('/tenant/products/{productId}/forms/{formId}/drafts/{draftId}', sta
     $catalog = DashboardFormCatalog::build();
     try {
         $definition = $catalog['definitions']->get($productSlug, (string) $params['formId']);
-        $values = (new \App\Dashboard\\DashboardFormDraftService())->load($context, $definition, (string) $params['draftId']);
+        $values = (new \App\Dashboard\DashboardFormDraftService())->load($context, $definition, (string) $params['draftId']);
         Response::ok(['values'=>$values]);
     } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
     catch (OutOfBoundsException $e) { Response::error('پیش‌نویس پیدا نشد یا منقضی شده است.',404); }
@@ -267,7 +267,7 @@ $router->delete('/tenant/products/{productId}/forms/{formId}/drafts/{draftId}', 
     $catalog = DashboardFormCatalog::build();
     try {
         $definition = $catalog['definitions']->get($productSlug, (string) $params['formId']);
-        (new \App\Dashboard\\DashboardFormDraftService())->delete($context, $definition, (string) $params['draftId']);
+        (new \App\Dashboard\DashboardFormDraftService())->delete($context, $definition, (string) $params['draftId']);
         Response::ok(['deleted'=>true]);
     } catch (InvalidArgumentException $e) { Response::error($e->getMessage(),422); }
     catch (OutOfBoundsException $e) { Response::error('فرم مورد نظر پیدا نشد.',404); }
