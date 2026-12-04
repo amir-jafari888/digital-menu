@@ -115,12 +115,10 @@
     var educationActionsBase = null;
     var educationFormsBase = null;
     try {
-        if (root.getAttribute('data-education-actions-api')) {
-            educationActionsBase = new URL(root.getAttribute('data-education-actions-api'), global.location.href).pathname;
-        }
-        if (root.getAttribute('data-education-forms-api')) {
-            educationFormsBase = new URL(root.getAttribute('data-education-forms-api'), global.location.href).pathname;
-        }
+        var actionsUrl = root.getAttribute('data-dashboard-actions-api') || root.getAttribute('data-education-actions-api');
+        var formsUrl = root.getAttribute('data-dashboard-forms-api') || root.getAttribute('data-education-forms-api');
+        if (actionsUrl) educationActionsBase = new URL(actionsUrl, global.location.href).pathname;
+        if (formsUrl) educationFormsBase = new URL(formsUrl, global.location.href).pathname;
     } catch (_) {
         educationActionsBase = null;
         educationFormsBase = null;
@@ -239,17 +237,20 @@
             : (error && error.message ? String(error.message) : 'عملیات انجام نشد.');
     }
 
+    var dashboardFormDefinitions = new Map();
     function renderEducationForms(forms) {
-        var container = root.querySelector('[data-education-forms]');
+        var container = root.querySelector('[data-dashboard-forms]');
         if (!container || !Array.isArray(forms)) return;
         container.replaceChildren();
         forms.forEach(function (definition) {
+            dashboardFormDefinitions.set(definition.id, definition);
+            if (String(definition.id || '').indexOf('update') !== -1) return;
             var details = element('details', '');
             details.className = 'dashboard-engine__workflow-create';
             var summary = element('summary', definition.title || definition.id || 'فرم جدید');
             details.appendChild(summary);
             var form = element('form', '');
-            form.setAttribute('data-education-form', definition.id);
+            form.setAttribute('data-dashboard-form', definition.id);
             (Array.isArray(definition.fields) ? definition.fields : []).forEach(function (field) {
                 var label = element('label', field.label || field.name);
                 var input = element('input', '');
@@ -258,6 +259,7 @@
                 input.name = field.name;
                 if (field.required) input.required = true;
                 if (field.max_length) input.maxLength = Number(field.max_length);
+                if (field.min != null) input.min = String(field.min);
                 label.appendChild(input);
                 form.appendChild(label);
             });
@@ -285,6 +287,9 @@
             var available = new Set((payload && Array.isArray(payload.actions) ? payload.actions : []).map(function (action) { return action.id; }));
             root.querySelectorAll('[data-education-action]').forEach(function (button) {
                 if (!available.has(button.getAttribute('data-education-action'))) button.hidden = true;
+            });
+            root.querySelectorAll('[data-workflow-action-engine]').forEach(function (button) {
+                if (!available.has(button.getAttribute('data-workflow-action-engine'))) button.hidden = true;
             });
         }).catch(function () {
             root.querySelectorAll('[data-education-action]').forEach(function (button) { button.hidden = true; });
@@ -434,16 +439,20 @@
             return;
         }
 
-        var educationForm = event.target.closest('[data-education-form]');
+        var educationForm = event.target.closest('[data-dashboard-form]');
         if (educationForm && educationFormsBase) {
             event.preventDefault();
-            var formId = educationForm.getAttribute('data-education-form');
+            var formId = educationForm.getAttribute('data-dashboard-form');
+            var recordId = Number(educationForm.getAttribute('data-dashboard-record-id') || 0);
             var payload = {};
             new FormData(educationForm).forEach(function (value, key) { if (value !== '') payload[key] = value; });
             var submit = educationForm.querySelector('button[type="submit"]');
             if (submit) submit.disabled = true;
-            request(educationFormsBase + '/' + encodeURIComponent(formId) + '/records', 'POST', payload)
-                .then(function () { global.location.reload(); })
+            var updateForm = formId === 'industry-record-update' && recordId > 0;
+            var formRequest = updateForm
+                ? request(educationFormsBase + '/' + encodeURIComponent(formId) + '/records/' + encodeURIComponent(recordId), 'PUT', payload)
+                : request(educationFormsBase + '/' + encodeURIComponent(formId) + '/records', 'POST', payload);
+            formRequest.then(function () { global.location.reload(); })
                 .catch(function (error) {
                     setFormError(educationForm, error);
                     if (submit) submit.disabled = false;
