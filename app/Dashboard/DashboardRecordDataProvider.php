@@ -94,6 +94,11 @@ final class DashboardRecordDataProvider implements DashboardDataProviderInterfac
                 . ',(SELECT kt.status FROM hospitality_kitchen_tickets kt WHERE kt.tenant_id=' . $config['table'] . '.tenant_id AND kt.product_id=' . $config['table'] . '.saas_product_id AND kt.branch_id=' . $config['table'] . '.branch_id AND kt.order_id=' . $config['table'] . '.id LIMIT 1) AS kitchen_ticket_status'
                 . ',EXISTS(SELECT 1 FROM hospitality_kitchen_tickets kt WHERE kt.tenant_id=' . $config['table'] . '.tenant_id AND kt.product_id=' . $config['table'] . '.saas_product_id AND kt.branch_id=' . $config['table'] . '.branch_id AND kt.order_id=' . $config['table'] . '.id) AS has_kitchen_ticket',
             'education-management' => ',full_name,phone,email',
+            'apparel-management' => ',product_name,sku,size_label,color_label,unit_price',
+            'pet-shop-management' => ',sku,item_name,category,species,unit_price',
+            'bakery-management' => ',customer_name,contact_phone,product_name,quantity,delivery_at,price,design_notes',
+            'florist-management' => ',customer_name,contact_phone,occasion,delivery_at,message,price',
+            'laundry-management' => ',customer_name,contact_phone,item_count,service_type,due_at,total_price',
             'travel-agency-management' => ',departure_at,arrival_at,capacity'
                 . ',(SELECT t.title FROM travel_trips t WHERE t.id=travel_departures.trip_id AND t.tenant_id=travel_departures.tenant_id AND t.product_id=travel_departures.product_id AND t.branch_id=travel_departures.branch_id) AS trip_title'
                 . ',(SELECT COALESCE(SUM(br.capacity_units),0) FROM booking_resources br JOIN bookings b ON b.id=br.booking_id WHERE br.resource_id=travel_departures.resource_id AND br.tenant_id=travel_departures.tenant_id AND br.product_id=travel_departures.product_id AND b.status IN (\'pending\',\'confirmed\')) AS allocated_capacity',
