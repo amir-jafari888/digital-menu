@@ -41,4 +41,22 @@ foreach ($industries as $slug => $industry) {
     }
 }
 
+
+$restaurantManifest = $loader->load('restaurant-management');
+$dashboardHtml = View::capture('admin/dashboard-engine', [
+    'dashboard' => [
+        'manifest' => $restaurantManifest,
+        'page' => $restaurantManifest['pages'][0],
+        'widgets' => [],
+        'layout' => $restaurantManifest['layout'],
+        'theme' => $restaurantManifest['theme'],
+        'branches' => [
+            ['id' => 0, 'name' => 'بدون تخصیص به شعبه'],
+            ['id' => 7, 'name' => 'شعبه آزمایشی'],
+        ],
+        'branch_id' => 7,
+    ],
+]);
+$assert(str_contains($dashboardHtml, 'name="branch_id"'), 'Operational dashboard must expose a branch selector when multiple branches are accessible.');
+$assert(str_contains($dashboardHtml, 'value="7" selected'), 'Branch selector must retain the current authorized branch.');
 echo "DashboardPreviewViewTest: OK\n";
