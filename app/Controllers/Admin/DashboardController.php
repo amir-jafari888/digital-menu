@@ -5,6 +5,11 @@ namespace App\Controllers\Admin;
 
 use App\Core\Auth;
 use App\Core\Database;
+use App\Core\Request;
+use App\Core\TenantContext;
+use App\Dashboard\DashboardConfigException;
+use App\Dashboard\DashboardPageService;
+use App\Services\ProductAccessService;
 use App\Models\AuditLog;
 use App\Models\ContactMessage;
 use App\Models\Customer;
@@ -29,7 +34,58 @@ final class DashboardController extends BaseAdminController
             return;
         }
 
-        $tenant  = self::tenant();
+        $tenant = self::tenant();
+
+        // Industry products use the manifest-driven, product/branch-scoped dashboard.
+        // The legacy aggregate dashboard remains only for platform administration.
+        if (!Auth::isSuperAdmin()) {
+            $productId = self::productId();
+            try {
+                $context = TenantContext::resolve(
+                    Auth::id(),
+                    (int) $tenantId,
+                    max(0, Request::int('branch_id')),
+                    $productId
+                );
+                $access = (new ProductAccessService())->assertOperational($context);
+                $dashboard = (new DashboardPageService())->resolve(
+                    (string) $access['product']['slug'],
+                    '/',
+                    $context
+                );
+
+                if ($dashboard['state'] !== 'ready') {
+                    self::render('dashboard-unavailable', ['reason' => 'page'], 'داشبورد محصول', 'dashboard');
+                    return;
+                }
+
+                self::render(
+                    'dashboard-engine',
+                    [
+                        'dashboard' => $dashboard,
+                        'dashboardManifest' => $dashboard['manifest'],
+                    ],
+                    (string) $dashboard['page']['title'],
+                    'dashboard'
+                );
+                return;
+            } catch (DashboardConfigException $exception) {
+                \App\Core\Logger::warning('Dashboard manifest unavailable', [
+                    'product_id' => $productId,
+                    'reason' => $exception->getMessage(),
+                ]);
+                self::render('dashboard-unavailable', ['reason' => 'config'], 'داشبورد محصول', 'dashboard');
+                return;
+            } catch (\DomainException|\InvalidArgumentException $exception) {
+                \App\Core\Logger::warning('Dashboard operational access unavailable', [
+                    'product_id' => $productId,
+                    'reason' => $exception->getMessage(),
+                ]);
+                self::render('dashboard-unavailable', ['reason' => 'access'], 'داشبورد محصول', 'dashboard');
+                return;
+            }
+        }
+
         $orders  = new Order();
         $stats   = $orders->todayStats($tenantId);
         $counts  = $orders->statusCounts($tenantId);
