@@ -67,3 +67,5 @@
 .dashboard-engine__table th{background:var(--dashboard-surface-variant);color:var(--dashboard-on-surface);font-weight:700}
 .dashboard-engine__table td{color:var(--md-sys-color-on-surface-variant)}
 @media(max-width:760px){.dashboard-engine__heading{flex-direction:column}.dashboard-engine__scope{white-space:normal}.dashboard-engine__widget{padding:14px}.dashboard-engine__chart{height:170px}}
+
+.dashboard-engine__widget--table{grid-column:1/-1}
