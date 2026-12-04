@@ -80,25 +80,34 @@ if (Auth::isSuperAdmin()) {
 
 $dashboardManifest = $dashboardManifest ?? null;
 if (is_array($dashboardManifest)) {
-    // Only link to routes that are actually registered in the admin front controller.
-    $routeMap = [
-        // Other manifest routes stay hidden until their admin controllers enforce
-        // the same product + exact branch context as the Dashboard Engine.
-        '/' => ['key' => 'dashboard', 'href' => admin_url(), 'icon' => 'dashboard', 'ability' => null],
-    ];
+    // Only expose manifest navigation entries that resolve to an authorized page.
+    $pageIds = [];
+    foreach (($dashboardManifest['pages'] ?? []) as $page) {
+        $pageId = (string) ($page['id'] ?? '');
+        if ($pageId !== '') {
+            $pageIds[$pageId] = true;
+        }
+    }
+    $branchId = \App\Core\Request::int('branch_id');
+    $branchQuery = $branchId > 0 ? '?branch_id=' . $branchId : '';
     $productItems = [];
     foreach (($dashboardManifest['navigation'] ?? []) as $navItem) {
-        $route = (string) ($navItem['route'] ?? '');
-        if (!isset($routeMap[$route])) {
+        $pageId = (string) ($navItem['id'] ?? '');
+        if ($pageId === '' || !isset($pageIds[$pageId])) {
             continue;
         }
-        $target = $routeMap[$route];
+        $icon = match ($pageId) {
+            'overview' => 'dashboard',
+            'orders' => 'orders',
+            'appointments' => 'calendar',
+            default => 'dashboard',
+        };
         $productItems[] = [
-            'key' => $target['key'],
+            'key' => 'dashboard-' . $pageId,
             'label' => (string) ($navItem['label'] ?? ''),
-            'href' => $target['href'],
-            'icon' => $target['icon'],
-            'ability' => $target['ability'],
+            'href' => admin_url('dashboard/' . rawurlencode($pageId)) . $branchQuery,
+            'icon' => $icon,
+            'ability' => null,
         ];
     }
 
