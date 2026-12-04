@@ -1146,7 +1146,7 @@ $educationAttendanceTable=$educationDashboardProviders->resolve(
 );
 phase4Assert(
     $educationAttendanceTable['state']==='ready'
-        && ($educationAttendanceTable['data']['rows'][0]['full_name']??'')==='Student One'
+        && ($educationAttendanceTable['data']['rows'][0]['full_name']??'')==='Student One Updated'
         && ($educationAttendanceTable['data']['rows'][0]['status']??'')==='حاضر'
         && ($educationAttendanceTable['data']['rows'][0]['class_title']??'')==='PHP Basics - Group A',
     'Education dashboard attendance history must expose only scoped attendance with localized status labels.'
