@@ -256,6 +256,23 @@ final class DashboardWidgetProviderRegistry
             }
         }
 
+        if ($product === 'education-management' && $id === 'attendance-table') {
+            $rows = Database::all(
+                'SELECT a.id,cl.title AS class_title,s.full_name,a.session_date,a.status,a.note
+                 FROM education_attendance a
+                 JOIN education_classes cl ON cl.id=a.class_id AND cl.tenant_id=a.tenant_id AND cl.product_id=a.product_id
+                 JOIN education_students s ON s.id=a.student_id AND s.tenant_id=a.tenant_id AND s.product_id=a.product_id
+                 WHERE a.tenant_id=? AND a.product_id=? AND cl.branch_id=? AND s.branch_id IN (0,?)
+                 ORDER BY a.session_date DESC,a.id DESC LIMIT 8',
+                [$context->tenantId,$context->productId,$context->branchId,$context->branchId]
+            );
+            self::translateStatuses($rows);
+            return $rows === [] ? self::empty('هنوز سابقه حضور و غیابی ثبت نشده است.') : [
+                'columns' => ['class_title' => 'کلاس', 'full_name' => 'هنرجو', 'session_date' => 'تاریخ جلسه', 'status' => 'وضعیت حضور', 'note' => 'یادداشت'],
+                'rows' => $rows,
+            ];
+        }
+
         if ($product === 'education-management' && $id === 'enrollments-table') {
             $rows = Database::all(
                 'SELECT e.id,s.full_name,cl.title AS class_title,e.status,e.enrolled_at
@@ -335,6 +352,10 @@ final class DashboardWidgetProviderRegistry
             'inspecting' => 'در حال بررسی',
             'awaiting_approval' => 'در انتظار تأیید',
             'approved' => 'تأیید شده',
+            'present' => 'حاضر',
+            'absent' => 'غایب',
+            'late' => 'با تأخیر',
+            'excused' => 'موجه',
             'preparing' => 'در حال آماده‌سازی',
             'out_for_delivery' => 'در مسیر تحویل',
             'in_production' => 'در حال تولید',
