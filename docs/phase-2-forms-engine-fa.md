@@ -54,5 +54,5 @@ Draft persistence نیز تا آماده شدن لایه حفاظت داده ف�
 
 - اعتبارسنجی Draft با همان قواعد نوع، قالب، allowlist و محدودیت‌های فیلد انجام می‌شود؛ فقط الزامی‌بودن فیلدهای تکمیل‌نشده و حداقل تعداد گروه برای Draft ناقص موقتاً اعمال نمی‌شود.
 - چرخش کلید رمزنگاری با شناسه ذخیره‌شده در ستون `key_id` و Migration `033_dashboard_form_draft_key_rotation.sql` پشتیبانی می‌شود. هنگام بازنویسی یک Draft با کلید فعال رمزنگاری مجدد انجام می‌شود.
-- Update و Archive هنرجو از Domain Service واقعی عبور می‌کنند؛ هر دو تغییر همراه با Audit Event در یک تراکنش ثبت می‌شوند.
+- Create، Update و Archive هنرجو از Domain Service واقعی عبور می‌کنند؛ هر سه تغییر همراه با Audit Event در یک تراکنش ثبت می‌شوند.
 - دستور عملیاتی شمارش وابستگی کلیدها: `php bin/dashboard-form-drafts-key-usage.php`.
