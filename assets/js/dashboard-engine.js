@@ -519,6 +519,11 @@
             var payload = {};
             new FormData(educationForm).forEach(function (value, key) { if (value !== '') payload[key] = value; });
             var submit = educationForm.querySelector('button[type="submit"]');
+            var confirmationMessage = '';
+            if (formId === 'course-status' && payload.status === 'archived') confirmationMessage = 'این دوره بایگانی می‌شود. ادامه می‌دهید؟';
+            if (formId === 'class-transition' && payload.status === 'canceled') confirmationMessage = 'کلاس لغو می‌شود و رزرو منابع آن تحت قوانین دامنه آزاد خواهد شد. ادامه می‌دهید؟';
+            if (formId === 'enrollment-transfer') confirmationMessage = 'ثبت‌نام به کلاس مقصد منتقل می‌شود و ثبت‌نام قبلی لغو خواهد شد. ادامه می‌دهید؟';
+            if (confirmationMessage && !global.confirm(confirmationMessage)) return;
             if (submit) submit.disabled = true;
             var updateForm = formId === 'industry-record-update' && recordId > 0;
             var formRequest = updateForm
