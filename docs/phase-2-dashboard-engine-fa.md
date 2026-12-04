@@ -13,6 +13,9 @@
 - **API Integration:** Endpoint احراز هویت‌شده `GET /api/index.php/tenant/products/{productId}/dashboard` که محصول، Tenant، اشتراک فعال و مجوزها را سمت سرور بررسی می‌کند. کلاینت JS درخواست GET را deduplicate می‌کند و خطاهای 401/403/419 را تفکیک می‌کند؛ برای Mutation توکن CSRF را از meta می‌خواند.
 - **نمونه محصول:** دو Manifest مستقل برای `restaurant-management` و `salon-management` با Schema مشترک.
 - **Shell Assets:** فایل‌های CSS/JS موتور در Layout فعلی پنل بارگذاری می‌شوند.
+- **SaaS Preview UI:** مسیرهای `saas/{industry}` در صورت وجود Manifest معتبر، رابط Sidebar/Page/Widget را از همان JSON رندر می‌کنند؛ دو محصول رستوران و سالن زیبایی فعلاً نمونه قابل مشاهده دارند.
+- **Preview Data Boundary:** مقادیر نمودار، آمار، فعالیت و جدول در این رابط صرفاً Fixture ثابت هستند؛ این صفحه هیچ داده Tenant/Branch یا سرویس عملیاتی را نمی‌خواند و جایگزین داشبورد احراز هویت‌شده نیست.
+- **Preview Test:** تست `tests/Unit/DashboardPreviewViewTest.php` ساختار RTL، بارگذاری CSS، عنوان صفحه و برچسب داده آزمایشی را بررسی می‌کند.
 
 ## فایل‌های اصلی
 
