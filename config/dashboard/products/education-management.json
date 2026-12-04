@@ -123,6 +123,13 @@
           "title": "ثبت‌نام‌ها",
           "permission": "education.classes.view",
           "entitlement": "education.operations.enabled"
+        },
+        {
+          "id": "attendance-table",
+          "type": "table",
+          "title": "گزارش حضور و غیاب",
+          "permission": "education.attendance.view",
+          "entitlement": "education.operations.enabled"
         }
       ]
     }
