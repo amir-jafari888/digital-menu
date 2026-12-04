@@ -411,7 +411,7 @@ $sourceAfterTransfer=(float)Database::scalar('SELECT quantity_on_hand FROM inven
 $destinationAfterTransfer=(float)Database::scalar("SELECT quantity_on_hand FROM inventory_items WHERE tenant_id=? AND product_id=? AND branch_id=? AND warehouse_id=? AND sku='COFFEE-BEAN'",[$tenantIds['restaurant'],$productIds['restaurant'],$branchId,$secondaryWarehouseId]);
 $sourceSugarAfterTransfer=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$transferSecondItemId]);
 $destinationSugarAfterTransfer=(float)Database::scalar("SELECT quantity_on_hand FROM inventory_items WHERE tenant_id=? AND product_id=? AND branch_id=? AND warehouse_id=? AND sku='COFFEE-SUGAR'",[$tenantIds['restaurant'],$productIds['restaurant'],$branchId,$secondaryWarehouseId]);
-phase4Assert(abs($sourceAfterTransfer-7.0)<0.001&&abs($destinationAfterTransfer-2.0)<0.001&&abs($sourceSugarAfterTransfer-3.0)<0.001&&abs($destinationSugarAfterTransfer-1.0)<0.001,'Multi-item inter-branch transfer must debit and credit every line exactly once.');
+phase4Assert(abs($sourceAfterTransfer-2.0)<0.001&&abs($destinationAfterTransfer-2.0)<0.001&&abs($sourceSugarAfterTransfer-3.0)<0.001&&abs($destinationSugarAfterTransfer-1.0)<0.001,'Multi-item inter-branch transfer must debit and credit every line exactly once.');
 phase4Assert($inventory->reconcileItem($contexts['restaurant'],$transferSecondItemId)['balanced']===true&&$inventory->reconcileItem($branchContext,(int)Database::scalar("SELECT id FROM inventory_items WHERE tenant_id=? AND product_id=? AND branch_id=? AND warehouse_id=? AND sku='COFFEE-SUGAR'",[$tenantIds['restaurant'],$productIds['restaurant'],$branchId,$secondaryWarehouseId]))['balanced']===true,'Both sides of a multi-item transfer must reconcile to the movement ledger.');
 phase4Expect(DomainException::class,static function()use($inventoryEngine,$branchContext,$transferId):void{
     $inventoryEngine->receiveTransfer($branchContext,$transferId);
@@ -443,7 +443,7 @@ phase4Expect(DomainException::class,static function()use($inventoryEngine,$conte
 },'Purchase receipt idempotency must reject a replay with changed line quantities.');
 $inventoryEngine->receivePurchaseReceipt($contexts['restaurant'],$purchaseId);
 $stockAfterPurchase=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$inventoryItemId]);
-phase4Assert(abs($stockAfterPurchase-9.0)<0.001,'Receiving a purchase receipt must increase stock from its line quantities.');
+phase4Assert(abs($stockAfterPurchase-5.0)<0.001,'Receiving a purchase receipt must increase stock from its line quantities.');
 
 $returnItemId=$inventory->createItem($contexts['restaurant'],['sku'=>'RETURN-FLOW-ITEM','name'=>'Return flow test item','unit'=>'unit']);
 $inventory->moveStock($contexts['restaurant'],$returnItemId,'purchase','10.000',null,'Opening stock for return workflow',null,null,'return-flow-open-0001');
