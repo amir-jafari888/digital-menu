@@ -49,7 +49,9 @@ final class DashboardFormDraftService
     public function save(TenantContext $context, DashboardFormDefinition $definition, array $values, ?string $draftId = null): string
     {
         $this->assertScope($context, $definition);
-        $this->assertDraftShape($definition->fields, $values);
+        $draftValidation = (new DashboardFormValidator())->validateDraft($definition, $values);
+        if (!$draftValidation['valid']) throw new \InvalidArgumentException('Draft contains invalid field values: ' . implode(' ', $draftValidation['errors']));
+        $values = $draftValidation['values'];
         $json = json_encode($values, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
         if (strlen($json) > self::MAX_PAYLOAD_BYTES) {
             throw new \InvalidArgumentException('Draft payload exceeds the allowed size.');
@@ -93,8 +95,9 @@ final class DashboardFormDraftService
         $plain = $this->cipher->decrypt((string) $row['payload_ciphertext'], (string) $row['nonce'], (string) $row['auth_tag'], $this->aad($context, $definition, $draftId), (string) ($row['key_id'] ?? 'legacy'));
         $values = json_decode($plain, true, 32, JSON_THROW_ON_ERROR);
         if (!is_array($values)) throw new \UnexpectedValueException('Stored draft payload is invalid.');
-        $this->assertDraftShape($definition->fields, $values);
-        return $values;
+        $draftValidation = (new DashboardFormValidator())->validateDraft($definition, $values);
+        if (!$draftValidation['valid']) throw new \UnexpectedValueException('Stored draft contains invalid field values.');
+        return $draftValidation['values'];
     }
 
     public function delete(TenantContext $context, DashboardFormDefinition $definition, string $draftId): void
