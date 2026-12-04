@@ -234,29 +234,6 @@ final class DashboardWidgetProviderRegistry
             } catch (\DomainException) { return self::unavailable('دسترسی مشاهده کلاس‌ها فعال نیست.'); }
         }
         if ($product === 'education-management' && $id === 'attendance-table') {
-            try {
-                $rows = Database::all(
-                    'SELECT a.session_date,s.full_name,cl.title AS class_title,a.status,a.note
-                     FROM education_attendance a
-                     JOIN education_classes cl ON cl.id=a.class_id
-                       AND cl.tenant_id=a.tenant_id AND cl.product_id=a.product_id
-                     JOIN education_students s ON s.id=a.student_id
-                       AND s.tenant_id=a.tenant_id AND s.product_id=a.product_id
-                     WHERE a.tenant_id=? AND a.product_id=? AND cl.branch_id=?
-                     ORDER BY a.session_date DESC,a.updated_at DESC,a.id DESC LIMIT 8',
-                    [$context->tenantId,$context->productId,$context->branchId]
-                );
-                self::translateStatuses($rows);
-                return $rows === [] ? self::empty('هنوز گزارشی برای حضور و غیاب ثبت نشده است.') : [
-                    'columns' => ['session_date' => 'تاریخ جلسه', 'full_name' => 'هنرجو', 'class_title' => 'کلاس', 'status' => 'وضعیت حضور', 'note' => 'یادداشت'],
-                    'rows' => $rows,
-                ];
-            } catch (\\DomainException) {
-                return self::unavailable('دسترسی مشاهده حضور و غیاب فعال نیست.');
-            }
-        }
-
-        if ($product === 'education-management' && $id === 'attendance-table') {
             $rows = Database::all(
                 'SELECT a.id,cl.title AS class_title,s.full_name,a.session_date,a.status,a.note
                  FROM education_attendance a
