@@ -124,4 +124,11 @@ $duplicate = false;
 try { $registry->register($definition); } catch (LogicException) { $duplicate = true; }
 $assert($duplicate, 'Duplicate form definitions must be rejected.');
 
+$publicSchema = $definition->toArray();
+$assert($publicSchema['id'] === 'student-enrollment' && !isset($publicSchema['handler']), 'Client schema serialization must expose data only.');
+$catalog = \\App\\Dashboard\\DashboardFormCatalog::build();
+$educationForms = $catalog['definitions']->forProduct('education-management');
+$assert(count($educationForms) === 1 && $educationForms[0]->id === 'student-create', 'The first real product form must be registered server-side.');
+$assert($educationForms[0]->supportsDrafts === false, 'Drafts must remain disabled until encrypted persistence and retention policy are available.');
+
 echo "DashboardFormEngineTest: OK\n";
