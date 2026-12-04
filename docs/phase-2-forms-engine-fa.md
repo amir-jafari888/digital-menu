@@ -41,7 +41,7 @@ Draft persistence نیز تا آماده شدن لایه حفاظت داده ف�
 - API ایجاد رکورد: `POST /api/index.php/tenant/products/{productId}/forms/{formId}/records`.
 - اولین فرم متصل به عملیات واقعی: ایجاد هنرجو در محصول آموزش؛ از `EducationService::createStudent` استفاده می‌کند و permission در لایه فرم و سرویس دامنه دوباره بررسی می‌شود.
 - ویرایش/حذف هنرجو عمداً در این فرم فعال نیست؛ `EducationService` در حال حاضر عملیات دامنه‌ای متناظر را ارائه نمی‌کند. Adapter این عملیات را رد می‌کند، نه اینکه SQL عمومی اجرا کند.
-- پیش‌نویس‌ها در جدول جداگانه و با AES-256-GCM رمز می‌شوند؛ AAD شامل Tenant، Product، Branch، User، Form و Draft ID است. بازیابی/ویرایش/حذف فقط در scope مالک ممکن است.
+- پیش‌نویس‌ها در جدول جداگانه و با AES-256-GCM رمز می‌شوند؛ AAD شامل Tenant، Product، Branch، User، Form، Draft ID و نسخه Schema است. نسخه Schema بخشی از تعریف immutable فرم است و هنگام بازیابی با نسخه ذخیره‌شده تطبیق داده می‌شود؛ بازیابی/ویرایش/حذف فقط در scope مالک ممکن است.
 - API پیش‌نویس: `POST .../forms/{formId}/drafts`، `GET .../forms/{formId}/drafts/{draftId}` و `DELETE .../forms/{formId}/drafts/{draftId}`.
 - Migration جدید: `032_dashboard_form_drafts.sql`. پاکسازی منقضی‌ها از طریق `DashboardFormDraftService::purgeExpired()` انجام می‌شود؛ زمان انقضا در هر ذخیره/به‌روزرسانی تمدید می‌شود.
 - برای فعال‌سازی Draft باید `APP_KEY` واقعی و حداقل ۳۲ کاراکتری و `DASHBOARD_FORM_DRAFT_TTL_SECONDS` در بازه ۳۰۰ تا ۲۵۹۲۰۰۰ ثانیه تنظیم شده باشد. اگر کلید یا TTL موجود نباشد، سرویس fail-closed است.
