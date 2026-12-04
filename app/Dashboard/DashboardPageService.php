@@ -75,8 +75,11 @@ final class DashboardPageService
             if (
                 in_array(($resolved['state'] ?? ''), ['ready', 'empty'], true)
                 && ($widget['type'] ?? '') === 'table'
-                && ($widget['id'] ?? '') === 'records-table'
-                && !in_array($product, ['restaurant-management', 'salon-management'], true)
+                && (
+                    ($product === 'restaurant-management' && ($widget['id'] ?? '') === 'orders-table')
+                    || ($product === 'salon-management' && ($widget['id'] ?? '') === 'appointments-table')
+                    || (!in_array($product, ['restaurant-management', 'salon-management'], true) && ($widget['id'] ?? '') === 'records-table')
+                )
             ) {
                 $queryInput = is_array($widget['data_query'] ?? null) ? $widget['data_query'] : [];
                 $query = DashboardDataQuery::fromArray(
@@ -84,11 +87,16 @@ final class DashboardPageService
                     ['created_at', 'id', 'status'],
                     ['status']
                 );
-                $dataResult = DashboardDataProviderRegistry::withGenericRecordProvider()->fetch($product, $context, $query);
+                $dataResult = DashboardDataProviderRegistry::withDefaultProviders()->fetch($product, $context, $query);
                 $resolved['state'] = $dataResult->state;
                 $resolved['message'] = $dataResult->message;
+                $columns = match ($product) {
+                    'restaurant-management' => ['code' => 'کد سفارش', 'status' => 'وضعیت', 'created_at' => 'زمان ثبت'],
+                    'salon-management' => ['id' => 'شناسه', 'status' => 'وضعیت', 'created_at' => 'شروع', 'ends_at' => 'پایان'],
+                    default => ['code' => 'شناسه', 'status' => 'وضعیت', 'created_at' => 'زمان ثبت'],
+                };
                 $resolved['data'] = [
-                    'columns' => ['code' => 'شناسه', 'status' => 'وضعیت', 'created_at' => 'زمان ثبت'],
+                    'columns' => $columns,
                     'rows' => $dataResult->rows,
                     'pagination' => $dataResult->meta,
                 ];
