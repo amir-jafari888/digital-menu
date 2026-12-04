@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\Dashboard;
 
 use App\Core\TenantContext;
+use App\Core\Logger;
 
 /** Resolves server-registered data providers; manifests never name PHP classes. */
 final class DashboardDataProviderRegistry
@@ -28,9 +29,9 @@ final class DashboardDataProviderRegistry
             if ($provider->supports($product)) {
                 try {
                     return $provider->fetch($product, $context, $query);
-                } catch (\\InvalidArgumentException|\\DomainException $error) {
+                } catch (\InvalidArgumentException|\DomainException $error) {
                     throw $error;
-                } catch (\\Throwable $error) {
+                } catch (\Throwable $error) {
                     Logger::error('Dashboard data provider failed', [
                         'product' => $product,
                         'exception' => $error::class,
