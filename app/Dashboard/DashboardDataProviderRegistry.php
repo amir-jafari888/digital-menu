@@ -35,4 +35,12 @@ final class DashboardDataProviderRegistry
         $registry->register(new DashboardRecordDataProvider());
         return $registry;
     }
+
+    public static function withDefaultProviders(): self
+    {
+        $registry = new self();
+        $registry->register(new DashboardOperationalRecordProvider());
+        $registry->register(new DashboardRecordDataProvider());
+        return $registry;
+    }
 }
