@@ -9,13 +9,32 @@ final class DashboardFormValidator
     /** @return array{valid:bool,values:array<string,mixed>,errors:array<string,string>} */
     public function validate(DashboardFormDefinition $definition, array $input, ?string $step = null): array
     {
-        if ($step !== null && !array_filter($definition->steps, static fn (array $item): bool => $item['id'] === $step)) {
-            throw new \InvalidArgumentException('Unknown form step.');
+        $stepIndex = null;
+        if ($step !== null) {
+            foreach ($definition->steps as $index => $item) {
+                if ($item['id'] === $step) { $stepIndex = $index; break; }
+            }
+            if ($stepIndex === null) throw new \InvalidArgumentException('Unknown form step.');
         }
         $known = [];
-        foreach ($definition->fields as $field) $known[$field['name']] = true;
+        $fieldStepIndexes = [];
+        $stepIndexes = [];
+        foreach ($definition->steps as $index => $item) $stepIndexes[$item['id']] = $index;
+        foreach ($definition->fields as $field) {
+            $known[$field['name']] = true;
+            if (isset($field['step'], $stepIndexes[$field['step']])) {
+                $fieldStepIndexes[$field['name']] = $stepIndexes[$field['step']];
+            }
+        }
         foreach (array_keys($input) as $key) {
-            if (!is_string($key) || !isset($known[$key])) throw new \InvalidArgumentException('Form contains an unknown field.');
+            if (!is_string($key) || !isset($known[$key])) {
+                throw new \InvalidArgumentException('Form contains an unknown field.');
+            }
+            // Previous-step values may be supplied as condition context. Future-step
+            // values are rejected instead of being silently ignored.
+            if ($stepIndex !== null && isset($fieldStepIndexes[$key]) && $fieldStepIndexes[$key] > $stepIndex) {
+                throw new \InvalidArgumentException('Form contains a field from a later step.');
+            }
         }
 
         $values = [];
