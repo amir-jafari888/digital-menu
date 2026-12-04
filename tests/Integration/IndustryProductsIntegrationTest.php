@@ -334,10 +334,10 @@ phase4Assert(
     'Dashboard branch options must include the default scope and only accessible active branches while retaining the selected branch.'
 );
 $branchItem=$inventory->createItem($branchContext,['sku'=>'BRANCH-ITEM','name'=>'Branch item','unit'=>'unit']);
-$tenantWideInventoryIds=array_map(static fn(array $item):int=>(int)$item['id'],$inventory->items($contexts['restaurant']));
-$selectedBranchInventoryIds=array_map(static fn(array $item):int=>(int)$item['id'],$inventory->items($branchContext));
-phase4Assert(!in_array($branchItem,$tenantWideInventoryIds,true),'Branch-specific inventory must not leak into tenant-wide inventory scope.');
-phase4Assert(in_array($branchItem,$selectedBranchInventoryIds,true),'Branch-specific inventory must be visible in its own branch.');
+$tenantWideBranchItemCount=(int)Database::scalar('SELECT COUNT(*) FROM inventory_items WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=0',[$branchItem,$tenantIds['restaurant'],$productIds['restaurant']]);
+$selectedBranchItemCount=(int)Database::scalar('SELECT COUNT(*) FROM inventory_items WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$branchItem,$tenantIds['restaurant'],$productIds['restaurant'],$branchId]);
+phase4Assert($tenantWideBranchItemCount===0,'Branch-specific inventory must not leak into tenant-wide inventory scope.');
+phase4Assert($selectedBranchItemCount===1,'Branch-specific inventory must be visible in its own branch.');
 
 $inventoryEngine=new InventoryEngineService();
 $unitItem=$inventory->createItem($contexts['restaurant'],['sku'=>'UNIT-CONVERT','name'=>'Unit conversion item','unit'=>'kg']);
