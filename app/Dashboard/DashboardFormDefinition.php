@@ -3,10 +3,7 @@ declare(strict_types=1);
 
 namespace App\Dashboard;
 
-/**
- * Immutable, data-only form definition. Definitions must be registered by
- * trusted server code; request payloads can never introduce executable rules.
- */
+/** Immutable, data-only form definition. Only trusted server code registers definitions. */
 final class DashboardFormDefinition
 {
     private const FIELD_TYPES = ['text','textarea','email','tel','number','date','select','checkbox','group'];
@@ -58,16 +55,9 @@ final class DashboardFormDefinition
         foreach ($fields as $field) {
             $normalFields[] = self::normaliseField($field, $fieldIds, $stepIds, 0);
         }
+        self::validateConditions($normalFields);
 
-        return new self(
-            $id,
-            $product,
-            trim($title),
-            $permission,
-            $normalFields,
-            $normalSteps,
-            ($input['supports_drafts'] ?? false) === true
-        );
+        return new self($id, $product, trim($title), $permission, $normalFields, $normalSteps, ($input['supports_drafts'] ?? false) === true);
     }
 
     /** @param array<string,bool> $ids @param array<string,bool> $stepIds */
@@ -80,12 +70,7 @@ final class DashboardFormDefinition
         }
         $ids[$field['name']] = true;
         $type = $field['type'];
-        $normal = [
-            'name' => $field['name'],
-            'type' => $type,
-            'label' => trim($field['label']),
-            'required' => ($field['required'] ?? false) === true,
-        ];
+        $normal = ['name' => $field['name'], 'type' => $type, 'label' => trim($field['label']), 'required' => ($field['required'] ?? false) === true];
 
         if (isset($field['step'])) {
             if (!is_string($field['step']) || !isset($stepIds[$field['step']])) {
@@ -106,11 +91,22 @@ final class DashboardFormDefinition
             $normal['visible_when'] = $condition;
         }
 
-        foreach (['min_length','max_length','min','max'] as $key) {
-            if (isset($field[$key]) && (!is_numeric($field[$key]) || (float) $field[$key] < 0)) {
-                throw new \InvalidArgumentException('Form field constraint is invalid.');
+        foreach (['min_length','max_length'] as $key) {
+            if (isset($field[$key])) {
+                $value = filter_var($field[$key], FILTER_VALIDATE_INT);
+                if ($value === false || $value < 0 || ($key === 'max_length' && $value > 10000)) {
+                    throw new \InvalidArgumentException('Form field length constraint is invalid.');
+                }
+                $normal[$key] = $value;
             }
-            if (isset($field[$key])) $normal[$key] = $field[$key];
+        }
+        foreach (['min','max'] as $key) {
+            if (isset($field[$key])) {
+                if (!is_numeric($field[$key]) || !is_finite((float) $field[$key])) {
+                    throw new \InvalidArgumentException('Form field numeric constraint is invalid.');
+                }
+                $normal[$key] = (float) $field[$key];
+            }
         }
         if (isset($normal['min_length'], $normal['max_length']) && $normal['min_length'] > $normal['max_length']) {
             throw new \InvalidArgumentException('Form field length range is invalid.');
@@ -155,8 +151,20 @@ final class DashboardFormDefinition
                 $normal['fields'][] = self::normaliseField($child, $ids, $stepIds, $depth + 1);
             }
         }
-
         return $normal;
+    }
+
+    /** @param list<array<string,mixed>> $fields */
+    private static function validateConditions(array $fields): void
+    {
+        $ids = array_fill_keys(array_column($fields, 'name'), true);
+        foreach ($fields as $field) {
+            $condition = $field['visible_when'] ?? null;
+            if (is_array($condition) && (!isset($ids[$condition['field']]) || $condition['field'] === $field['name'])) {
+                throw new \InvalidArgumentException('Form visibility condition references an unknown or self field.');
+            }
+            if ($field['type'] === 'group') self::validateConditions($field['fields']);
+        }
     }
 
     private static function validIdentifier(mixed $value): bool
