@@ -15,9 +15,7 @@ final class DashboardFormValidator
         $known = [];
         foreach ($definition->fields as $field) $known[$field['name']] = true;
         foreach (array_keys($input) as $key) {
-            if (!is_string($key) || !isset($known[$key])) {
-                throw new \InvalidArgumentException('Form contains an unknown field.');
-            }
+            if (!is_string($key) || !isset($known[$key])) throw new \InvalidArgumentException('Form contains an unknown field.');
         }
 
         $values = [];
@@ -27,9 +25,7 @@ final class DashboardFormValidator
             $name = $field['name'];
             $raw = $input[$name] ?? null;
             if (!$this->visible($field, $input)) {
-                if ($raw !== null && $raw !== '' && $raw !== [] && $raw !== false) {
-                    $errors[$name] = 'این فیلد در وضعیت فعلی فرم قابل ارسال نیست.';
-                }
+                if ($raw !== null && $raw !== '' && $raw !== [] && $raw !== false) $errors[$name] = 'این فیلد در وضعیت فعلی فرم قابل ارسال نیست.';
                 continue;
             }
             if ($field['type'] === 'group') {
@@ -42,7 +38,6 @@ final class DashboardFormValidator
             if (isset($result['error'])) $errors[$name] = $result['error'];
             elseif ($result['present']) $values[$name] = $result['value'];
         }
-
         return ['valid' => $errors === [], 'values' => $values, 'errors' => $errors];
     }
 
@@ -75,9 +70,7 @@ final class DashboardFormValidator
             $normal = [];
             foreach ($field['fields'] as $child) {
                 if (!$this->visible($child, $item)) {
-                    if (isset($item[$child['name']]) && $item[$child['name']] !== '' && $item[$child['name']] !== null) {
-                        return ['error' => 'فیلد شرطی گروه در وضعیت فعلی قابل ارسال نیست.'];
-                    }
+                    if (isset($item[$child['name']]) && $item[$child['name']] !== '' && $item[$child['name']] !== null) return ['error' => 'فیلد شرطی گروه در وضعیت فعلی قابل ارسال نیست.'];
                     continue;
                 }
                 $validated = $this->validateField($child, $item[$child['name']] ?? null);
@@ -98,23 +91,30 @@ final class DashboardFormValidator
             if (($field['required'] ?? false) && !$value) return ['error' => 'این گزینه باید فعال باشد.'];
             return ['present' => true, 'value' => $value];
         }
-        if ($raw === null || $raw === '') {
-            return ($field['required'] ?? false) ? ['error' => 'تکمیل این فیلد الزامی است.'] : ['present' => false];
-        }
+        if ($raw === null || $raw === '') return ($field['required'] ?? false) ? ['error' => 'تکمیل این فیلد الزامی است.'] : ['present' => false];
         if (!is_scalar($raw)) return ['error' => 'نوع مقدار فیلد معتبر نیست.'];
 
         $value = trim((string) $raw);
         if (in_array($type, ['text','textarea','email','tel','date','select'], true)) {
             $length = mb_strlen($value);
-            if (isset($field['min_length']) && $length < (int) $field['min_length']) return ['error' => 'مقدار کوتاه‌تر از حد مجاز است.'];
-            if (isset($field['max_length']) && $length > (int) $field['max_length']) return ['error' => 'مقدار طولانی‌تر از حد مجاز است.'];
+            $hardMax = match ($type) {
+                'textarea' => 10000,
+                'email' => 254,
+                'tel' => 32,
+                'date' => 10,
+                'select' => 100,
+                default => 2000,
+            };
+            $max = min((int) ($field['max_length'] ?? $hardMax), $hardMax);
+            $min = (int) ($field['min_length'] ?? 0);
+            if ($length < $min) return ['error' => 'مقدار کوتاه‌تر از حد مجاز است.'];
+            if ($length > $max) return ['error' => 'مقدار طولانی‌تر از حد مجاز است.'];
             if ($type === 'email' && filter_var($value, FILTER_VALIDATE_EMAIL) === false) return ['error' => 'نشانی ایمیل معتبر نیست.'];
+            if ($type === 'tel' && preg_match('/^[0-9+() .-]{3,32}$/u', $value) !== 1) return ['error' => 'شماره تماس معتبر نیست.'];
             if ($type === 'date') {
                 $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $value);
                 $dateErrors = \DateTimeImmutable::getLastErrors();
-                if (!$date || ($dateErrors !== false && ($dateErrors['warning_count'] > 0 || $dateErrors['error_count'] > 0)) || $date->format('Y-m-d') !== $value) {
-                    return ['error' => 'تاریخ معتبر نیست.'];
-                }
+                if (!$date || ($dateErrors !== false && ($dateErrors['warning_count'] > 0 || $dateErrors['error_count'] > 0)) || $date->format('Y-m-d') !== $value) return ['error' => 'تاریخ معتبر نیست.'];
             }
             if ($type === 'select') {
                 $allowed = array_map(static fn (array $option): string => $option['value'], $field['options']);
@@ -126,8 +126,8 @@ final class DashboardFormValidator
             if (!is_numeric($raw)) return ['error' => 'مقدار باید عددی باشد.'];
             $number = (float) $raw;
             if (!is_finite($number)) return ['error' => 'مقدار عددی معتبر نیست.'];
-            if (isset($field['min']) && $number < (float) $field['min']) return ['error' => 'مقدار کمتر از حد مجاز است.'];
-            if (isset($field['max']) && $number > (float) $field['max']) return ['error' => 'مقدار بیشتر از حد مجاز است.'];
+            if (isset($field['min']) && $number < $field['min']) return ['error' => 'مقدار کمتر از حد مجاز است.'];
+            if (isset($field['max']) && $number > $field['max']) return ['error' => 'مقدار بیشتر از حد مجاز است.'];
             return ['present' => true, 'value' => $number];
         }
         return ['error' => 'نوع فیلد پشتیبانی نمی‌شود.'];
