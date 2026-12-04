@@ -29,6 +29,23 @@ Pull request: #21 (draft)
 - Adds a booking form whose service and staff options are loaded from the existing branch-scoped catalog endpoints.
 - Keeps the booking form hidden if the user lacks appointment-manage or service/staff-view permissions.
 
+### Travel agency
+- Adds branch-scoped trip and departure resource catalogs and CRM-backed customer options.
+- Adds trip/departure creation and passenger booking entry points.
+- Displays departure capacity allocation and passenger details in the workflow dialog.
+- Adds passenger cancellation and departure rescheduling through the dedicated booking/departure domain service.
+- Uses the dedicated departure lifecycle; it does not expose generic IndustryVerticalService transitions for travel bookings.
+
+### Education
+- Connects student creation to the Forms Engine.
+- Connects student update and archive to the Actions Engine; archive requires confirmation and idempotency.
+- Other Education service methods (courses, classes, enrollment, attendance, Resource linking and class transitions) still need Dashboard UI/catalog integration.
+
+### Shared generic workflow engines
+- Generic vertical create forms and supported partial-edit forms are registered through the Forms Engine.
+- Generic vertical transitions are registered through the Actions Engine using server-owned status options.
+- Both adapters delegate to IndustryVerticalService; module permissions and domain invariants are rechecked by the domain service.
+
 ### Security and scope
 - Every command sends the selected branch in the request body; GET requests also carry the branch in the query string.
 - Domain services re-check permissions and validate transitions. UI visibility is not treated as authorization.
@@ -46,28 +63,28 @@ The first CI run caught a namespace separator syntax issue; it was corrected. Su
 
 ## Known remaining work — do not mark Stage 4 complete yet
 
-1. Complete Education workflows beyond the student lifecycle: courses, classes, enrollments, attendance and class booking operations.
-2. Integrate the travel-agency departure lifecycle and any remaining specialist workflows not represented by the generic industry service, restaurant/cafe, salon or Education student adapters.
-3. Connect generic workflow creation/edit forms to the shared Forms Engine contract where the contract supports the required domain fields; the current generic form renderer consumes server-owned domain metadata and is not a substitute for that integration.
-4. Add workflow-specific update/edit experiences for industries whose domain services support updates.
-5. Add end-to-end browser coverage for representative workflows, including the empty, loading, forbidden and failure states.
-6. Complete negative tests for cross-tenant, cross-product, cross-branch, forged transitions, duplicate requests, concurrency and rollback for each specialist workflow.
-7. Verify the 21 product Preview pages and the workflows in local XAMPP/browser. This environment has not been represented as locally tested.
-8. Record the final capability matrix and evidence for each of the 21 products.
+1. Complete Education specialist workflows: courses, classes, enrollments, attendance, Resource linking, class booking and class lifecycle UI.
+2. Complete any additional specialist workflows found by the final capability audit that are not covered by the generic vertical, restaurant/cafe, salon, travel or Education student adapters.
+3. Add end-to-end browser coverage for representative workflows, including empty, loading, forbidden and failure states.
+4. Complete specialist negative tests for cross-tenant, cross-product, cross-branch, forged transitions, duplicate requests, concurrency and rollback.
+5. Verify all 21 product Preview pages and workflows in local XAMPP/browser. This environment has not been represented as locally tested.
+6. Record the final capability matrix and evidence for each of the 21 products.
 
 ## Acceptance rule
 
 This document records delivered implementation work, not final acceptance. Stage 4 is complete only when each applicable workflow has a real domain-service connection, server-side authorization and scope checks, positive and negative tests, usable UI states, and evidence. Any workflow not browser-tested must remain explicitly marked untested.
 
 
+
+
 ## Shared Forms/Actions Engine bridge (2026-12-05)
 
-The generic vertical workflow dashboard now uses the existing shared engines for common commands:
+The generic vertical dashboard now uses the existing shared engines for common commands:
 
 - `DashboardFormCatalog::build($context)` registers a trusted create form for supported vertical workflows and an edit form only for the five verticals whose domain service explicitly supports safe partial updates (apparel, pet shop, bakery, florist, laundry).
 - Form handlers delegate to `IndustryVerticalService`; they do not issue generic SQL and do not expose delete operations.
 - `DashboardActionCatalog::build($context)` registers `industry.workflow.transition` with status options taken from the server-owned workflow definition. Its handler delegates to the same domain transition service.
-- Dashboard create/edit submissions use the Forms Engine API. Generic vertical state transitions use the Actions Engine API, including authorization, entitlement, rate-limit, audit and idempotency checks.
-- Domain services retain their own module permission, tenant/product/branch scope, transition and invariant checks.
+- Dashboard create/edit submissions use the Forms Engine API. Generic vertical state transitions use the Actions Engine API, including authorization, rate-limit, audit and idempotency checks.
+- Domain services retain their own module permission, tenant/product/branch scope, transition and invariant checks. Module entitlements are enforced by the domain module-access boundary rather than an invented generic entitlement key.
 
-Automated integration assertions cover the generated gym form and transition action metadata. Browser/XAMPP execution and specialist workflows for Education, restaurant/cafe, salon and other domain sub-workflows remain separate acceptance work.
+The shared-engine integration has passed PHP syntax, MySQL 8.0 and MariaDB 10.11 pipelines at commit `57f7f9c02bf56236a3bbfe1d2e537091bb217658`. Travel workflow UI and tests subsequently passed at commit `796be444fd3d405f10e81197506758eabbe4270e`. The latest CRM option-scoping test is pending its own CI result. Browser/XAMPP acceptance remains untested.
