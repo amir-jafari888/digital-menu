@@ -58,13 +58,13 @@ $nestedBad=(new \App\Dashboard\DashboardActionValidator())->validate($nested,['c
 $assert(!$nestedBad['valid'],'Nested objects must reject unknown fields.');
 $badArrayShape=(new \App\Dashboard\DashboardActionValidator())->validate($nested,['contacts'=>['primary'=>['label'=>'primary']]]);
 $assert(!$badArrayShape['valid']&&isset($badArrayShape['errors']['contacts']),'Array fields must reject associative object payloads.');
-$catalog=\\App\\Dashboard\\DashboardActionCatalog::build();
+$catalog=\App\Dashboard\DashboardActionCatalog::build();
 $educationActions=$catalog->forProduct('education-management');
 $assert(count($educationActions)===3,'Only the three server-backed Education actions should be published in the initial catalog.');
 $actionById=[];foreach($educationActions as $definition)$actionById[$definition->id]=$definition;
 $assert(isset($actionById['student.create'],$actionById['student.update'],$actionById['student.archive']),'The initial Education action catalog is incomplete.');
 $assert($actionById['student.archive']->confirmation&&$actionById['student.archive']->sensitivity==='destructive','Student archive must remain confirmation-protected.');
 foreach($educationActions as $definition)$assert(!$definition->retryable,'Synchronous actions must not advertise automatic retries.');
-$throws(static fn()=>\\App\\Dashboard\\DashboardActionDefinition::fromArray(['id'=>'bad.version','product'=>'education-management','title'=>'Bad version','permission'=>'x','input_schema'=>[],'version'=>0]));
-$throws(static fn()=>\\App\\Dashboard\\DashboardActionDefinition::fromArray(['id'=>'bad.rate','product'=>'education-management','title'=>'Bad rate','permission'=>'x','input_schema'=>[],'rate_limit'=>['max'=>0,'window'=>60]]));
+$throws(static fn()=>\App\Dashboard\DashboardActionDefinition::fromArray(['id'=>'bad.version','product'=>'education-management','title'=>'Bad version','permission'=>'x','input_schema'=>[],'version'=>0]));
+$throws(static fn()=>\App\Dashboard\DashboardActionDefinition::fromArray(['id'=>'bad.rate','product'=>'education-management','title'=>'Bad rate','permission'=>'x','input_schema'=>[],'rate_limit'=>['max'=>0,'window'=>60]]));
 echo "DashboardActionEngineTest: OK\n";
