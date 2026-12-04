@@ -13,17 +13,19 @@ $assert = static function (bool $condition, string $message): void {
     }
 };
 
-foreach (['restaurant-management', 'salon-management'] as $product) {
+$industries = require ROOT_PATH . '/config/saas/industries.php';
+$assert(count($industries) === 21, 'The preview registry must contain all 21 industries.');
+
+foreach ($industries as $slug => $industry) {
+    $product = (string) $industry['product'];
     $manifest = $loader->load($product);
     $page = $manifest['pages'][0] ?? [];
-    $industry = [
-        'label' => $manifest['name'],
-        'product' => $product,
-    ];
+
+    $assert(($manifest['product'] ?? null) === $product, 'Manifest product id must match the central industry registry.');
 
     $html = View::capture('saas/dashboard-preview', [
         'industry' => $industry,
-        'slug' => $product === 'restaurant-management' ? 'restaurant' : 'salon',
+        'slug' => (string) $slug,
         'manifest' => $manifest,
         'page' => $page,
     ]);
