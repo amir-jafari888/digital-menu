@@ -3,7 +3,7 @@ declare(strict_types=1);
 namespace App\Dashboard;
 final class DashboardActionValidator
 {
- public function validate(DashboardActionDefinition $d,array $input):array{if(count($input)>80)throw new \InvalidArgumentException('Action payload contains too many fields.');return $this->validateSchema($d->inputSchema,$input);}
+ public function validate(DashboardActionDefinition $d,array $input):array{if(count($input)>80)throw new \InvalidArgumentException('Action payload contains too many fields.');try{$encoded=json_encode($input,JSON_THROW_ON_ERROR);}catch(\JsonException $error){throw new \InvalidArgumentException('Action payload must be valid JSON data.',0,$error);}if(strlen($encoded)>65536)throw new \InvalidArgumentException('Action payload exceeds the 64 KB limit.');return $this->validateSchema($d->inputSchema,$input);}
  public function validateOutput(DashboardActionDefinition $d,array $output):array{if($d->outputSchema===[])return ['valid'=>true,'values'=>$output,'errors'=>[]];return $this->validateSchema($d->outputSchema,$output);}
  private function validateSchema(array $fields,array $input):array{
   if(count($input)>100)throw new \InvalidArgumentException('Action payload contains too many fields.');
