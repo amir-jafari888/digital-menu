@@ -217,6 +217,7 @@ $inventory=new InventoryService();
 $itemId=$inventory->createItem($contexts['restaurant'],[
     'sku'=>'COFFEE-BEAN','name'=>'Coffee beans','unit'=>'kg','reorder_level'=>'2.000','unit_cost'=>'12.50'
 ]);
+$inventoryItemId=$itemId;
 $purchaseMovement=$inventory->moveStock($contexts['restaurant'],$itemId,'purchase','10.000','12.50','Opening stock',null,null,'stock-move-0001');
 $purchaseReplay=$inventory->moveStock($contexts['restaurant'],$itemId,'purchase','10.000','12.50','Opening stock',null,null,'stock-move-0001');
 phase4Assert(($purchaseReplay['idempotent_replay']??false)===true,'Stock movement idempotency must prevent duplicate posting.');
@@ -358,38 +359,38 @@ phase4Assert($secondaryItemId>0,'The same SKU must be allowed in a second wareho
 $transferSecondItemId=$inventory->createItem($contexts['restaurant'],['sku'=>'COFFEE-SUGAR','name'=>'Coffee sugar','unit'=>'kg']);
 $inventory->moveStock($contexts['restaurant'],$transferSecondItemId,'purchase','4.000',null,'Opening multi-item transfer stock',null,null,'transfer-sugar-open-01');
 $reservationId=$inventoryEngine->reserve($contexts['restaurant'],(int)$mainWarehouses[0]['id'],'test_order',9001,'reservation-key-0001',[
-    ['item_id'=>$itemId,'quantity'=>'2.000'],
+    ['item_id'=>$inventoryItemId,'quantity'=>'2.000'],
     ['item_id'=>$transferSecondItemId,'quantity'=>'1.000'],
 ]);
-phase4Expect(DomainException::class,static function()use($inventoryEngine,$contexts,$mainWarehouses,$itemId):void{
+phase4Expect(DomainException::class,static function()use($inventoryEngine,$contexts,$mainWarehouses,$inventoryItemId):void{
     $inventoryEngine->reserve($contexts['restaurant'],(int)$mainWarehouses[0]['id'],'test_order',9001,'reservation-key-0001',[
-        ['item_id'=>$itemId,'quantity'=>'1.000'],
+        ['item_id'=>$inventoryItemId,'quantity'=>'1.000'],
     ]);
 },'Reservation idempotency must reject a replay with changed line quantities.');
-phase4Expect(DomainException::class,static function()use($inventory,$contexts,$itemId):void{
-    $inventory->moveStock($contexts['restaurant'],$itemId,'sale','6.000');
+phase4Expect(DomainException::class,static function()use($inventory,$contexts,$inventoryItemId):void{
+    $inventory->moveStock($contexts['restaurant'],$inventoryItemId,'sale','6.000');
 },'Direct stock movements must not consume quantities reserved by open reservations.');
-phase4Expect(DomainException::class,static function()use($inventoryEngine,$contexts,$mainWarehouses,$itemId):void{
+phase4Expect(DomainException::class,static function()use($inventoryEngine,$contexts,$mainWarehouses,$inventoryItemId):void{
     $inventoryEngine->reserve($contexts['restaurant'],(int)$mainWarehouses[0]['id'],'test_order',9002,'reservation-key-0002',[
-        ['item_id'=>$itemId,'quantity'=>'6.000'],
+        ['item_id'=>$inventoryItemId,'quantity'=>'6.000'],
     ]);
 },'Reservations must not exceed unreserved available stock.');
 $inventoryEngine->releaseReservation($contexts['restaurant'],$reservationId,'test release');
 $reservationId2=$inventoryEngine->reserve($contexts['restaurant'],(int)$mainWarehouses[0]['id'],'test_order',9003,'reservation-key-0003',[
-    ['item_id'=>$itemId,'quantity'=>'1.000'],
+    ['item_id'=>$inventoryItemId,'quantity'=>'1.000'],
 ]);
 $inventoryEngine->consumeReservation($contexts['restaurant'],$reservationId2,'test consumption');
 $consumedReplay=$inventoryEngine->reserve($contexts['restaurant'],(int)$mainWarehouses[0]['id'],'test_order',9003,'reservation-key-0003',[
-    ['item_id'=>$itemId,'quantity'=>'1.000'],
+    ['item_id'=>$inventoryItemId,'quantity'=>'1.000'],
 ]);
 phase4Assert($consumedReplay===$reservationId2,'A finalized reservation idempotency replay must return the original reservation without reserving stock again.');
 $reservationToExpire=$inventoryEngine->reserve($contexts['restaurant'],(int)$mainWarehouses[0]['id'],'test_order',9004,'reservation-key-0004',[
-    ['item_id'=>$itemId,'quantity'=>'1.000'],
+    ['item_id'=>$inventoryItemId,'quantity'=>'1.000'],
 ],(new DateTimeImmutable('+1 hour'))->format('Y-m-d H:i:s'));
 Database::run('UPDATE inventory_reservations SET expires_at=DATE_SUB(NOW(),INTERVAL 1 MINUTE) WHERE id=?',[$reservationToExpire]);
 $expiredCount=$inventoryEngine->expireDueReservations($contexts['restaurant']);
 $expiredStatus=(string)Database::scalar('SELECT status FROM inventory_reservations WHERE id=?',[$reservationToExpire]);
-$expiredReserved=(float)Database::scalar('SELECT reserved_quantity FROM inventory_items WHERE id=?',[$itemId]);
+$expiredReserved=(float)Database::scalar('SELECT reserved_quantity FROM inventory_items WHERE id=?',[$inventoryItemId]);
 phase4Assert($expiredCount===1&&$expiredStatus==='expired'&&abs($expiredReserved)<0.001,'Expired reservations must release their reserved quantity exactly once.');
 $stockAfterReservation=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$itemId]);
 phase4Assert(abs($stockAfterReservation-4.0)<0.001,'Consuming a reservation must decrement physical stock exactly once; observed='.$stockAfterReservation);
