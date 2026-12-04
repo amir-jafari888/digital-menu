@@ -1529,7 +1529,7 @@
 .auth-shell {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    min-height: calc(100svh - 76px);
+    min-height: 100svh;
 }
 
 .auth-aside {

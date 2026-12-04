@@ -73,7 +73,6 @@ $page = [
 ];
 
 require __DIR__ . '/partials/head.php';
-require __DIR__ . '/partials/header.php';
 ?>
 <main id="main-content">
     <div class="auth-shell">
@@ -126,4 +125,4 @@ require __DIR__ . '/partials/header.php';
         </div>
     </div>
 </main>
-<?php require __DIR__ . '/partials/footer.php'; ?>
+<?php require __DIR__ . '/partials/auth-footer.php'; ?>
