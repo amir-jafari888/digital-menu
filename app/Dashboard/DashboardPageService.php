@@ -106,16 +106,16 @@ final class DashboardPageService
                     if ($dataResult->state === 'ready') {
                         try {
                             if (in_array($product, ['restaurant-management', 'cafe-management'], true)) {
-                                $workflowDefinition = \\App\\Services\\OrderService::dashboardWorkflowDefinition($context);
+                                $workflowDefinition = \App\Services\OrderService::dashboardWorkflowDefinition($context);
                             } elseif ($product === 'salon-management') {
-                                $workflowDefinition = (new \\App\\Services\\SalonService())->dashboardWorkflowDefinition($context);
+                                $workflowDefinition = (new \App\Services\SalonService())->dashboardWorkflowDefinition($context);
                             } else {
-                                $workflowDefinition = (new \\App\\Services\\IndustryVerticalService())->dashboardDefinition($context);
+                                $workflowDefinition = (new \App\Services\IndustryVerticalService())->dashboardDefinition($context);
                             }
                             if ($workflowDefinition !== null) {
                                 $resolved['workflow'] = $workflowDefinition;
                             }
-                        } catch (\\DomainException) {
+                        } catch (\DomainException) {
                             // Keep the record table read-only when the industry module is not available.
                         }
                     }
