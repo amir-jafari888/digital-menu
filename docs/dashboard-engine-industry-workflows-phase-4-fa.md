@@ -38,7 +38,7 @@ Pull request: #21 (draft)
 
 ### Education
 - Connects student creation to the Forms Engine and student update/archive to the Actions Engine; archive requires confirmation and idempotency.
-- Registers Forms Engine workflows for course creation/publication/archive, class creation/lifecycle, classroom and instructor Resource linking, enrollment, attendance marking and enrollment transfer.
+- Registers Forms Engine workflows for student-to-CRM linking, course creation/publication/archive, class creation/lifecycle, classroom and instructor Resource linking, enrollment, attendance marking and enrollment transfer.
 - Builds select options from the selected branch's courses, classes, active students, Resources and enrollments; domain services revalidate every submitted identifier and invariant.
 - Uses the shared Resource Booking engine to reserve classroom and instructor availability before opening a class.
 - Lists courses, classes and enrollments through Education dashboard widgets.
@@ -66,10 +66,9 @@ An initial CI run caught a namespace separator syntax issue; it was corrected. T
 
 ## Remaining work — implementation vs acceptance
 
-1. Complete a final 21-product capability/evidence matrix and confirm no additional specialist workflow is omitted. The current implementation covers the 16 generic vertical workflows plus restaurant, cafe, salon, travel agency and education adapters.
-2. Add browser-level end-to-end coverage for representative workflows, including empty, loading, forbidden and failure states. The repository currently has no Playwright/Cypress/Puppeteer browser-test harness; PHP integration and JavaScript syntax checks are not a substitute for browser acceptance.
-3. Run local XAMPP/browser acceptance for all 21 product Preview pages and representative workflow paths. This environment has not been represented as locally tested.
-4. Record screenshots or other reproducible evidence for the 21 Preview pages and explicitly mark any workflow that was not browser-tested.
+1. Build and run browser-level end-to-end coverage for representative workflows, including empty, loading, forbidden and failure states. The repository currently has no Playwright/Cypress/Puppeteer browser-test harness; PHP integration and JavaScript syntax checks are not a substitute for browser acceptance.
+2. Run local XAMPP/browser acceptance for all 21 product Preview pages and representative workflow paths. This environment has not been represented as locally tested.
+3. Record screenshots or other reproducible evidence for the 21 Preview pages and explicitly mark any workflow that was not browser-tested.
 
 Backend workflow implementations and service-level integration tests should not be treated as blocked by these user-environment acceptance items.
 
@@ -90,4 +89,4 @@ The generic vertical dashboard now uses the existing shared engines for common c
 - Dashboard create/edit submissions use the Forms Engine API. Generic vertical state transitions use the Actions Engine API, including authorization, rate-limit, audit and idempotency checks.
 - Domain services retain their own module permission, tenant/product/branch scope, transition and invariant checks. Module entitlements are enforced by the domain module-access boundary rather than an invented generic entitlement key.
 
-The shared-engine, Education, restaurant/cafe, salon and travel workflow changes are included in this branch. Latest changes also add Education attendance history to the operations dashboard and tighten Forms Engine dropdown validation so required selects cannot silently submit their first option. CI results for the current head must be read before this implementation slice is considered green. Browser/XAMPP acceptance remains untested.
+The shared-engine, Education, restaurant/cafe, salon and travel workflow changes are included in this branch. Latest changes add Education attendance history, filter classroom/staff choices to usable Resources, and prevent required dropdowns from silently submitting their first option. Code head `b9e25f60cb5ef0654560359c33f297900666ba62` passed all three CI jobs: PHP 8.1 syntax/unit checks, MySQL 8.0 integration and MariaDB 10.11 integration. The 21-product capability matrix is documented in `docs/dashboard-engine-industry-workflows-capability-matrix-fa.md`. Browser/XAMPP acceptance remains untested.
