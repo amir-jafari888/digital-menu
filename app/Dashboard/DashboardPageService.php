@@ -10,7 +10,13 @@ final class DashboardPageService
     /** @return array<string,mixed> */
     public function resolve(string $product, string $path, TenantContext $context): array
     {
-        $manifest = (new DashboardEngine())->resolve($product, $context);
+        $access = (new ProductAccessService())->assertOperational($context);
+        $authorizedProduct = (string) ($access['product']['slug'] ?? '');
+        if ($authorizedProduct === '' || $authorizedProduct !== $product) {
+            throw new \\DomainException('Dashboard product does not match the authorized product context.');
+        }
+
+        $manifest = (new DashboardEngine())->resolve($authorizedProduct, $context);
         $pageResult = (new PageEngine())->resolveManifest($manifest, $path);
 
         if ($pageResult['state'] !== 'ready' || !is_array($pageResult['page'])) {
