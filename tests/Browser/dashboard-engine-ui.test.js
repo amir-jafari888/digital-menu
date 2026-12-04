@@ -80,6 +80,8 @@ const { chromium } = require('playwright');
         assert.equal(requests.length, 0, 'The form must not submit while the required select is empty.');
 
         await course.selectOption('101');
+        assert.equal(await course.inputValue(), '101', 'The selected course option must be retained.');
+        assert.equal(await form.evaluate((node) => node.checkValidity()), true, 'All required form fields must be valid before submission.');
         await form.locator('button[type="submit"]').click();
         const response = await page.waitForResponse(
             (candidate) => candidate.url().includes('/forms/class-create/records'),
