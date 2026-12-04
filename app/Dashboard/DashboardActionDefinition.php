@@ -25,7 +25,7 @@ final class DashboardActionDefinition
   return new self($id,$version,$product,$title,$description,$category,$permission,$entitlement,$input,$output,$sensitivity,$confirmation,$idempotent,$retryable,$timeout,$rate['max'],$rate['window'],$v['active']??true);
  }
  private static function schema(mixed $schema,int $depth=0):array{
-  if(!is_array($schema)||count($schema)>80||$depth>2)throw new \InvalidArgumentException('Invalid or excessively nested action schema.');
+  if(!is_array($schema)||count($schema)>80||$depth>3)throw new \InvalidArgumentException('Invalid or excessively nested action schema.');
   $seen=[];$allowed=['name','type','required','max_length','min','max','enum','max_items','items','fields'];
   foreach($schema as $field){
    if(!is_array($field)||array_diff(array_keys($field),$allowed)||!isset($field['name'],$field['type']))throw new \InvalidArgumentException('Invalid action schema field.');
@@ -46,10 +46,10 @@ final class DashboardActionDefinition
   elseif(isset($field['enum']))throw new \InvalidArgumentException('Enum options are only valid for enum fields.');
   if($type==='array'){
    if(isset($field['max_items'])&&(!is_int($field['max_items'])||$field['max_items']<1||$field['max_items']>100))throw new \InvalidArgumentException('Invalid array bound.');
-   if(!is_array($field['items']??null)||$depth>=2)throw new \InvalidArgumentException('Array fields require a bounded item schema.');
+   if(!is_array($field['items']??null)||$depth>=3)throw new \InvalidArgumentException('Array fields require a bounded item schema.');
    self::fieldSpec($field['items'],$depth+1);
   }elseif(isset($field['items'])||isset($field['max_items']))throw new \InvalidArgumentException('Array item constraints require array fields.');
-  if($type==='object'){if(!is_array($field['fields']??null)||$depth>=2)throw new \InvalidArgumentException('Object fields require a bounded nested schema.');self::schema($field['fields'],$depth+1);}
+  if($type==='object'){if(!is_array($field['fields']??null)||$depth>=3)throw new \InvalidArgumentException('Object fields require a bounded nested schema.');self::schema($field['fields'],$depth+1);}
   elseif(isset($field['fields']))throw new \InvalidArgumentException('Nested fields are only valid for object types.');
  }
  public function toArray():array{return ['id'=>$this->id,'version'=>$this->version,'product'=>$this->product,'title'=>$this->title,'description'=>$this->description,'category'=>$this->category,'permission'=>$this->permission,'entitlement'=>$this->entitlement,'input_schema'=>$this->inputSchema,'output_schema'=>$this->outputSchema,'sensitivity'=>$this->sensitivity,'confirmation'=>$this->confirmation,'idempotent'=>$this->idempotent,'retryable'=>$this->retryable,'timeout_seconds'=>$this->timeoutSeconds,'rate_limit'=>['max'=>$this->rateMax,'window'=>$this->rateWindow],'active'=>$this->active];}
