@@ -1,0 +1,109 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { chromium } = require('playwright');
+
+(async () => {
+    const browser = await chromium.launch({ headless: true });
+    try {
+        const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+        const requests = [];
+
+        await page.route('**/api/index.php/tenant/products/42/forms**', async (route) => {
+            const request = route.request();
+            if (request.method() === 'GET') {
+                await route.fulfill({
+                    status: 200,
+                    contentType: 'application/json',
+                    body: JSON.stringify({
+                        forms: [{
+                            id: 'class-create',
+                            title: 'ایجاد کلاس',
+                            fields: [
+                                { name: 'course_id', type: 'select', label: 'دوره', required: true, options: [{ value: '101', label: 'دوره آزمایشی' }] },
+                                { name: 'title', type: 'text', label: 'عنوان کلاس', required: true, max_length: 160 },
+                                { name: 'starts_at', type: 'text', label: 'شروع', required: true, max_length: 19 },
+                                { name: 'ends_at', type: 'text', label: 'پایان', required: true, max_length: 19 },
+                                { name: 'capacity', type: 'number', label: 'ظرفیت', required: true, min: 1, max: 500 }
+                            ]
+                        }]
+                    })
+                });
+                return;
+            }
+
+            requests.push({
+                method: request.method(),
+                url: request.url(),
+                body: request.postDataJSON()
+            });
+            await route.fulfill({
+                status: 422,
+                contentType: 'application/json',
+                body: JSON.stringify({ error: 'دوره انتخاب‌شده معتبر نیست.' })
+            });
+        });
+
+        await page.route('**/api/index.php/tenant/products/42/actions**', async (route) => {
+            await route.fulfill({
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify({ actions: [] })
+            });
+        });
+
+        await page.setContent(`<!doctype html>
+<html lang="fa" dir="rtl">
+<head><meta charset="utf-8"><meta name="csrf-token" content="test-token"></head>
+<body>
+<section class="dashboard-engine"
+ data-dashboard-page="operations"
+ data-workflow-api="/api/index.php/tenant/products/42/industry-workflow"
+ data-workflow-branch="7"
+ data-dashboard-actions-api="/api/index.php/tenant/products/42/actions"
+ data-dashboard-forms-api="/api/index.php/tenant/products/42/forms"
+ data-education-actions-api="/api/index.php/tenant/products/42/actions"
+ data-education-forms-api="/api/index.php/tenant/products/42/forms">
+ <div data-dashboard-forms></div>
+ <dialog data-workflow-dialog><div data-workflow-detail-content></div></dialog>
+</section>
+</body></html>`);
+
+        await page.addScriptTag({ path: path.resolve(__dirname, '../../assets/js/dashboard-engine.js') });
+
+        const form = page.locator('form[data-dashboard-form="class-create"]');
+        await form.waitFor();
+        const course = form.locator('select[name="course_id"]');
+        assert.equal(await course.inputValue(), '', 'A required select must start on an empty placeholder.');
+        assert.equal(await course.locator('option').first().isDisabled(), true, 'The empty placeholder must be disabled.');
+        assert.equal(await course.getAttribute('required'), '', 'The select must remain required.');
+
+        await form.locator('input[name="title"]').fill('کلاس آزمایشی');
+        await form.locator('input[name="starts_at"]').fill('2027-01-15 09:00:00');
+        await form.locator('input[name="ends_at"]').fill('2027-01-15 10:00:00');
+        await form.locator('input[name="capacity"]').fill('12');
+
+        // Browser-native required validation must stop a submit without a real selection.
+        await form.locator('button[type="submit"]').click();
+        assert.equal(requests.length, 0, 'The form must not submit while the required select is empty.');
+
+        await course.selectOption('101');
+        await form.locator('button[type="submit"]').click();
+        await page.getByText('دوره انتخاب‌شده معتبر نیست.').waitFor();
+
+        assert.equal(requests.length, 1, 'A valid form submission must reach the Forms Engine API.');
+        assert.equal(requests[0].method, 'POST');
+        assert.match(requests[0].url, /class-create\/records\?branch_id=7$/);
+        assert.equal(requests[0].body.branch_id, 7, 'The selected branch must be sent in the request body.');
+        assert.equal(requests[0].body.course_id, '101');
+        assert.equal(requests[0].body.title, 'کلاس آزمایشی');
+
+        process.stdout.write('Dashboard workflow browser smoke test: OK\n');
+    } finally {
+        await browser.close();
+    }
+})().catch((error) => {
+    process.stderr.write(String(error && error.stack ? error.stack : error) + '\n');
+    process.exitCode = 1;
+});
