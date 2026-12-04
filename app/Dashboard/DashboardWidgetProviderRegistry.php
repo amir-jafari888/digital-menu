@@ -21,7 +21,7 @@ final class DashboardWidgetProviderRegistry
         'cafe-management' => ['table' => 'orders', 'product_column' => 'saas_product_id', 'date_column' => 'placed_at', 'code_expression' => 'code', 'unit' => 'سفارش'],
         'education-management' => ['table' => 'education_students', 'product_column' => 'product_id', 'date_column' => 'created_at', 'code_expression' => "COALESCE(NULLIF(student_code,''),CONCAT('ST-',id))", 'unit' => 'هنرجو'],
         'gym-management' => ['table' => 'gym_memberships', 'product_column' => 'product_id', 'date_column' => 'created_at', 'code_expression' => 'code', 'unit' => 'عضویت'],
-        'clinic-management' => ['table' => 'clinic_appointments', 'product_column' => 'product_id', 'date_column' => 'created_at', 'code_expression' => 'code', 'unit' => 'نوبت'],
+        'clinic-management' => ['table' => 'clinic_appointments', 'product_column' => 'product_id', 'date_column' => 'starts_at', 'code_expression' => 'code', 'unit' => 'نوبت', 'date_label' => 'زمان نوبت'],
         'apparel-management' => ['table' => 'apparel_variants', 'product_column' => 'product_id', 'date_column' => 'created_at', 'code_expression' => 'code', 'unit' => 'تنوع کالا'],
         'real-estate-management' => ['table' => 'real_estate_listings', 'product_column' => 'product_id', 'date_column' => 'created_at', 'code_expression' => 'code', 'unit' => 'فایل'],
         'travel-agency-management' => ['table' => 'travel_bookings', 'product_column' => 'product_id', 'date_column' => 'created_at', 'code_expression' => 'code', 'unit' => 'رزرو'],
@@ -29,7 +29,7 @@ final class DashboardWidgetProviderRegistry
         'auto-repair-management' => ['table' => 'auto_repair_work_orders', 'product_column' => 'product_id', 'date_column' => 'created_at', 'code_expression' => 'code', 'unit' => 'دستورکار'],
         'car-wash-management' => ['table' => 'car_wash_queue', 'product_column' => 'product_id', 'date_column' => 'created_at', 'code_expression' => 'code', 'unit' => 'خودرو'],
         'pet-shop-management' => ['table' => 'petshop_catalog_items', 'product_column' => 'product_id', 'date_column' => 'created_at', 'code_expression' => 'code', 'unit' => 'کالا'],
-        'veterinary-management' => ['table' => 'veterinary_appointments', 'product_column' => 'product_id', 'date_column' => 'created_at', 'code_expression' => 'code', 'unit' => 'نوبت'],
+        'veterinary-management' => ['table' => 'veterinary_appointments', 'product_column' => 'product_id', 'date_column' => 'starts_at', 'code_expression' => 'code', 'unit' => 'نوبت', 'date_label' => 'زمان نوبت'],
         'bakery-management' => ['table' => 'bakery_custom_orders', 'product_column' => 'product_id', 'date_column' => 'created_at', 'code_expression' => 'code', 'unit' => 'سفارش'],
         'florist-management' => ['table' => 'florist_orders', 'product_column' => 'product_id', 'date_column' => 'created_at', 'code_expression' => 'code', 'unit' => 'سفارش'],
         'laundry-management' => ['table' => 'laundry_orders', 'product_column' => 'product_id', 'date_column' => 'created_at', 'code_expression' => 'code', 'unit' => 'پذیرش'],
@@ -227,7 +227,7 @@ final class DashboardWidgetProviderRegistry
             return $rows === []
                 ? self::empty('هنوز رکوردی در این شعبه ثبت نشده است.')
                 : [
-                    'columns' => ['code' => 'شناسه', 'status' => 'وضعیت', 'created_at' => 'زمان ثبت'],
+                    'columns' => ['code' => 'شناسه', 'status' => 'وضعیت', 'created_at' => (string) ($config['date_label'] ?? 'زمان ثبت')],
                     'rows' => $rows,
                 ];
         }
