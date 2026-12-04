@@ -12,7 +12,7 @@ final class DashboardOperationalRecordProvider implements DashboardDataProviderI
     private const CONFIG = [
         'restaurant-management' => [
             'table' => 'orders', 'product_column' => 'saas_product_id', 'date_column' => 'placed_at',
-            'select' => 'id,code,status,placed_at AS created_at,EXISTS(SELECT 1 FROM hospitality_kitchen_tickets kt WHERE kt.tenant_id=orders.tenant_id AND kt.product_id=orders.saas_product_id AND kt.branch_id=orders.branch_id AND kt.order_id=orders.id) AS has_kitchen_ticket', 'unit' => 'سفارش',
+            'select' => 'id,code,status,placed_at AS created_at,(SELECT kt.id FROM hospitality_kitchen_tickets kt WHERE kt.tenant_id=orders.tenant_id AND kt.product_id=orders.saas_product_id AND kt.branch_id=orders.branch_id AND kt.order_id=orders.id LIMIT 1) AS kitchen_ticket_id,(SELECT kt.status FROM hospitality_kitchen_tickets kt WHERE kt.tenant_id=orders.tenant_id AND kt.product_id=orders.saas_product_id AND kt.branch_id=orders.branch_id AND kt.order_id=orders.id LIMIT 1) AS kitchen_ticket_status,EXISTS(SELECT 1 FROM hospitality_kitchen_tickets kt WHERE kt.tenant_id=orders.tenant_id AND kt.product_id=orders.saas_product_id AND kt.branch_id=orders.branch_id AND kt.order_id=orders.id) AS has_kitchen_ticket', 'unit' => 'سفارش',
             'sorts' => ['created_at' => 'placed_at', 'id' => 'id', 'status' => 'status'],
         ],
         'salon-management' => [
