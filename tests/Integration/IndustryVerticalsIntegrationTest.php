@@ -515,8 +515,20 @@ $travelContext=$contexts['travel-agency'];
 $legacyTravelInput=$products['travel-agency']['input'];$legacyTravelInput['code']='LEGACY-TRIP-TEXT';
 verticalExpect(DomainException::class,static function()use($service,$travelContext,$legacyTravelInput):void{$service->create($travelContext,$legacyTravelInput);},'Travel workflow must reject trip-name-only records without a persisted Trip/Departure.');
 $travelResourceId=$resourceBookingEngine->createResource($travelContext,['resource_type'=>'travel-departure','code'=>'NORTH-DEP-RESOURCE','name'=>'North tour departure seats','capacity_units'=>3]);
+$travelWorkflowDefinition=$bookingVerticalEngine->dashboardDepartureWorkflowDefinition($travelContext);
+$travelResources=$bookingVerticalEngine->dashboardDepartureResources($travelContext);
+verticalAssert(
+    in_array('departed',$travelWorkflowDefinition['transitions']['scheduled']??[],true)
+        && count(array_filter($travelResources,static fn(array $resource):bool=>(int)$resource['id']===$travelResourceId))===1,
+    'Travel Dashboard Engine metadata and resource choices must come from the scoped departure service.'
+);
 $travelTripId=$bookingVerticalEngine->createTrip($travelContext,['code'=>'NORTH-TRIP','title'=>'North Tour']);
 $travelDepartureId=$bookingVerticalEngine->createDeparture($travelContext,$travelTripId,['code'=>'NORTH-DEP-01','resource_id'=>$travelResourceId,'departure_at'=>'2027-01-15 08:00:00','arrival_at'=>'2027-01-15 12:00:00','capacity'=>3]);
+$travelDashboardDepartures=$bookingVerticalEngine->dashboardDepartures($travelContext);
+verticalAssert(
+    count(array_filter($travelDashboardDepartures,static fn(array $departure):bool=>(int)$departure['id']===$travelDepartureId))===1,
+    'Travel Dashboard Engine must list departures scoped to the selected tenant, product and branch.'
+);
 $bookingVerticalEngine->rescheduleDeparture($travelContext,$travelDepartureId,'2027-01-16 08:00:00','2027-01-16 12:00:00');
 verticalAssert((string)Database::scalar('SELECT departure_at FROM travel_departures WHERE id=?',[$travelDepartureId])==='2027-01-16 08:00:00','Unbooked departure may be rescheduled safely.');
 $travelCustomerId=$verticalCrm->create($travelContext,['display_name'=>'Test Lead','phone'=>'09120000001']);
