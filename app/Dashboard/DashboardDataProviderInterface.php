@@ -10,5 +10,5 @@ interface DashboardDataProviderInterface
 {
     public function supports(string $product): bool;
 
-    public function fetch(TenantContext $context, DashboardDataQuery $query): DashboardDataResult;
+    public function fetch(string $product, TenantContext $context, DashboardDataQuery $query): DashboardDataResult;
 }
