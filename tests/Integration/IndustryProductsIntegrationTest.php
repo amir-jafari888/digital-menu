@@ -196,6 +196,15 @@ phase4Assert(
 phase4Expect(DomainException::class,static function()use($dashboardService,$contexts):void{
     $dashboardService->resolve('salon-management','/',$contexts['restaurant']);
 },'Dashboard Page Service must reject a product slug that does not match the authorized product context.');
+$salonAppointmentsPage=$dashboardService->resolveById('salon-management','appointments',$contexts['salon']);
+phase4Assert(
+    $salonAppointmentsPage['state']==='ready'
+        && ($salonAppointmentsPage['page']['id']??'')==='appointments'
+        && count($salonAppointmentsPage['widgets']??[])===1,
+    'Dashboard Page Service must resolve non-home pages only when their manifest page id is authorized.'
+);
+$missingDashboardPage=$dashboardService->resolveById('salon-management','not-a-page',$contexts['salon']);
+phase4Assert($missingDashboardPage['state']==='not_found','Dashboard Page Service must reject page ids absent from the authorized manifest.');
 
 $inventory=new InventoryService();
 $itemId=$inventory->createItem($contexts['restaurant'],[
