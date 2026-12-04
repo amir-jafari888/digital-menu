@@ -1,0 +1,93 @@
+{
+  "schema_version": 1,
+  "product": "veterinary-management",
+  "name": "داشبورد دامپزشکی",
+  "layout": {
+    "sidebar": "right",
+    "header": true,
+    "content_width": "wide",
+    "responsive": true
+  },
+  "theme": {
+    "colors": {
+      "primary": "#4C796A",
+      "on_primary": "#FFFFFF",
+      "surface": "#F7F8F4",
+      "on_surface": "#202520",
+      "surface_variant": "#E8EEE7",
+      "outline": "#7A857B",
+      "danger": "#B3261E"
+    }
+  },
+  "navigation": [
+    {
+      "id": "overview",
+      "label": "نمای کلی",
+      "route": "/",
+      "permission": "reports.view",
+      "entitlement": "veterinary.operations.enabled"
+    },
+    {
+      "id": "records",
+      "label": "نوبت‌های اداری دامپزشکی",
+      "route": "/records",
+      "permission": "industry.veterinary.view",
+      "entitlement": "veterinary.operations.enabled"
+    }
+  ],
+  "pages": [
+    {
+      "id": "overview",
+      "route": "/",
+      "title": "نمای کلی",
+      "permission": "reports.view",
+      "entitlement": "veterinary.operations.enabled",
+      "widgets": [
+        {
+          "id": "today-records",
+          "type": "stat",
+          "title": "تعداد نوبت‌های اداری دامپزشکی امروز",
+          "permission": "industry.veterinary.view",
+          "entitlement": "veterinary.operations.enabled"
+        },
+        {
+          "id": "records-trend",
+          "type": "chart",
+          "title": "روند نوبت‌های اداری دامپزشکی",
+          "permission": "reports.view",
+          "entitlement": "veterinary.operations.enabled"
+        },
+        {
+          "id": "recent-activity",
+          "type": "activity",
+          "title": "فعالیت‌های اخیر",
+          "permission": "reports.view",
+          "entitlement": "veterinary.operations.enabled"
+        },
+        {
+          "id": "records-table",
+          "type": "table",
+          "title": "آخرین نوبت‌های اداری دامپزشکی",
+          "permission": "industry.veterinary.view",
+          "entitlement": "veterinary.operations.enabled"
+        }
+      ]
+    },
+    {
+      "id": "records",
+      "route": "/records",
+      "title": "نوبت‌های اداری دامپزشکی",
+      "permission": "industry.veterinary.view",
+      "entitlement": "veterinary.operations.enabled",
+      "widgets": [
+        {
+          "id": "records-table",
+          "type": "table",
+          "title": "فهرست نوبت‌های اداری دامپزشکی",
+          "permission": "industry.veterinary.view",
+          "entitlement": "veterinary.operations.enabled"
+        }
+      ]
+    }
+  ]
+}
