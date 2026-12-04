@@ -89,6 +89,7 @@ final class DashboardPageService
                     $columns = match ($product) {
                         'restaurant-management' => ['code' => 'کد سفارش', 'status' => 'وضعیت', 'created_at' => 'زمان ثبت'],
                         'salon-management' => ['id' => 'شناسه', 'status' => 'وضعیت', 'created_at' => 'شروع', 'ends_at' => 'پایان'],
+                        'education-management' => ['code' => 'کد هنرجو', 'full_name' => 'نام هنرجو', 'status' => 'وضعیت', 'created_at' => 'تاریخ ثبت'],
                         default => ['code' => 'شناسه', 'status' => 'وضعیت', 'created_at' => 'زمان ثبت'],
                     };
                     $resolved = [
@@ -104,6 +105,9 @@ final class DashboardPageService
                         'message' => $dataResult->message,
                     ];
                     if (in_array($dataResult->state, ['ready', 'empty'], true)) {
+                        if ($product === 'education-management') {
+                            $resolved['education_actions'] = (new \\App\\Services\\AuthorizationService())->allows($context, 'education.students.manage');
+                        }
                         try {
                             if (in_array($product, ['restaurant-management', 'cafe-management'], true)) {
                                 $workflowDefinition = \App\Services\OrderService::dashboardWorkflowDefinition($context);
