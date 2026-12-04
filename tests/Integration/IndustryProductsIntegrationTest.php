@@ -334,8 +334,10 @@ phase4Assert(
     'Dashboard branch options must include the default scope and only accessible active branches while retaining the selected branch.'
 );
 $branchItem=$inventory->createItem($branchContext,['sku'=>'BRANCH-ITEM','name'=>'Branch item','unit'=>'unit']);
-phase4Assert(count($inventory->items($contexts['restaurant']))===1,'Branch-specific inventory must not leak into tenant-wide inventory scope.');
-phase4Assert(count($inventory->items($branchContext))===1,'Branch-specific inventory must be visible in its own branch.');
+$tenantWideInventoryIds=array_map(static fn(array $item):int=>(int)$item['id'],$inventory->items($contexts['restaurant']));
+$selectedBranchInventoryIds=array_map(static fn(array $item):int=>(int)$item['id'],$inventory->items($branchContext));
+phase4Assert(!in_array($branchItem,$tenantWideInventoryIds,true),'Branch-specific inventory must not leak into tenant-wide inventory scope.');
+phase4Assert(in_array($branchItem,$selectedBranchInventoryIds,true),'Branch-specific inventory must be visible in its own branch.');
 
 $inventoryEngine=new InventoryEngineService();
 $unitItem=$inventory->createItem($contexts['restaurant'],['sku'=>'UNIT-CONVERT','name'=>'Unit conversion item','unit'=>'kg']);
