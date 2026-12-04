@@ -827,6 +827,25 @@ $cafeCategoryId=Database::insert('INSERT INTO categories(tenant_id,menu_id,name,
 $cafeCatalogProductId=Database::insert('INSERT INTO products(tenant_id,category_id,name,price,is_available) VALUES(?,?,?,?,1)',[$tenantIds['cafe'],$cafeCategoryId,'Cafe latte CI',180000]);
 $cafePlacedOrder=OrderService::place($tenantIds['cafe'],['items'=>[['id'=>$cafeCatalogProductId,'qty'=>1]]],$cafeMenuId);
 phase4Assert(($cafePlacedOrder['ok']??false)===true,'Cafe menu order must be created through the shared order service.');
+$cafeDashboardProviders=DashboardWidgetProviderRegistry::create('cafe-management');
+$cafeTodayRecords=$cafeDashboardProviders->resolve(
+    ['id'=>'today-records','type'=>'stat','title'=>'Cafe orders today'],
+    $contexts['cafe']
+);
+$cafeRecordsTable=$cafeDashboardProviders->resolve(
+    ['id'=>'records-table','type'=>'table','title'=>'Cafe orders'],
+    $contexts['cafe']
+);
+phase4Assert(
+    $cafeTodayRecords['state']==='ready' && (int)$cafeTodayRecords['data']['value']>=1,
+    'Cafe generic dashboard provider must count orders scoped to the cafe product and branch.'
+);
+phase4Assert(
+    $cafeRecordsTable['state']==='ready'
+        && count($cafeRecordsTable['data']['rows']??[])>=1
+        && isset($cafeRecordsTable['data']['rows'][0]['code']),
+    'Cafe generic dashboard table must expose only a safe order reference and status.'
+);
 $cafeOrderId=(int)$cafePlacedOrder['order']['id'];
 $cafeTicketId=$hospitality->createTicket($contexts['cafe'],$cafeOrderId,'coffee-bar',1);
 phase4Assert(count($hospitality->queue($contexts['cafe']))===1,'Cafe products must use the shared hospitality kitchen workflow.');
@@ -850,8 +869,8 @@ $appointmentInput=[
     'starts_at'=>$starts->format('Y-m-d H:i:s'),'note'=>'CI appointment'
 ];
 $appointmentId=$salon->bookAppointment($contexts['salon'],$appointmentInput);
-$dashboardProviders=DashboardWidgetProviderRegistry::create();
-$appointmentTableWidget=$dashboardProviders->resolve(
+$salonDashboardProviders=DashboardWidgetProviderRegistry::create('salon-management');
+$appointmentTableWidget=$salonDashboardProviders->resolve(
     ['id'=>'appointments-table','type'=>'table','title'=>'Appointments'],
     $contexts['salon']
 );
@@ -936,6 +955,18 @@ phase4Expect(DomainException::class,static function()use($salon,$salonBranchCont
 
 $education=new EducationService();
 $studentId=$education->createStudent($contexts['education'],['student_code'=>'STU-001','full_name'=>'Student One','phone'=>'09121111111']);
+$educationDashboardProviders=DashboardWidgetProviderRegistry::create('education-management');
+$educationRecordsTable=$educationDashboardProviders->resolve(
+    ['id'=>'records-table','type'=>'table','title'=>'Students'],
+    $contexts['education']
+);
+phase4Assert(
+    $educationRecordsTable['state']==='ready'
+        && ($educationRecordsTable['data']['rows'][0]['code']??'')==='STU-001'
+        && !array_key_exists('phone',$educationRecordsTable['data']['rows'][0]??[])
+        && !array_key_exists('full_name',$educationRecordsTable['data']['rows'][0]??[]),
+    'Education dashboard must expose student reference/status without personal contact details.'
+);
 $educationCustomerId=$customerEngine->create($contexts['education'],['display_name'=>'Student One','phone'=>'09121111111']);
 $education->linkStudentCustomer($contexts['education'],$studentId,$educationCustomerId);
 $courseId=$education->createCourse($contexts['education'],['code'=>'php-basics','title'=>'PHP Basics','duration_weeks'=>4,'price'=>2000000]);
@@ -1016,7 +1047,8 @@ $menuId=$menuService->create($contexts['restaurant'],'Restaurant primary menu');
 $catId=Database::insert('INSERT INTO categories(tenant_id,menu_id,name,is_active) VALUES(?,?,?,1)',[$tenantIds['restaurant'],$menuId,'Hot drinks']);
 $itemId=Database::insert('INSERT INTO products(tenant_id,category_id,name,price,is_available) VALUES(?,?,?,?,1)',[$tenantIds['restaurant'],$catId,'Menu-owned espresso',250]);
 $placed=OrderService::place($tenantIds['restaurant'],['items'=>[['id'=>$itemId,'qty'=>1]]],$menuId);
-$todayOrdersWidget=$dashboardProviders->resolve(
+$restaurantDashboardProviders=DashboardWidgetProviderRegistry::create('restaurant-management');
+$restaurantDashboardProviders->resolve(
     ['id'=>'today-orders','type'=>'stat','title'=>'Today orders'],
     $contexts['restaurant']
 );
@@ -1024,7 +1056,7 @@ phase4Assert(
     $todayOrdersWidget['state']==='ready' && (int)$todayOrdersWidget['data']['value']>=1,
     'Restaurant dashboard stat provider must count product-owned orders in the current branch.'
 );
-$branchOrdersWidget=$dashboardProviders->resolve(
+$restaurantDashboardProviders->resolve(
     ['id'=>'today-orders','type'=>'stat','title'=>'Today orders'],
     $branchContext
 );
@@ -1032,7 +1064,7 @@ phase4Assert(
     $branchOrdersWidget['state']==='ready' && (int)$branchOrdersWidget['data']['value']===0,
     'Dashboard stat provider must not leak tenant-wide orders into a different branch.'
 );
-$orderTableWidget=$dashboardProviders->resolve(
+$restaurantDashboardProviders->resolve(
     ['id'=>'orders-table','type'=>'table','title'=>'Orders'],
     $contexts['restaurant']
 );
