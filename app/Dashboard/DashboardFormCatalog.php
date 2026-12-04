@@ -22,7 +22,7 @@ final class DashboardFormCatalog
    ],'supports_drafts'=>false
   ]);
   $definitions->register($student);$actions->register('education-management','student-create',new EducationStudentCreateFormHandler());
-  if($context!==null&&$context->branchId>0&&$context->productId>0){
+  if($context!==null&&$context->productId>0){
    self::registerEducationWorkflowForms($definitions,$actions,$context);
    self::registerIndustryWorkflowForms($definitions,$actions,$context);
   }

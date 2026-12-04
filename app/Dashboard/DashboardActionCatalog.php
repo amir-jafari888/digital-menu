@@ -20,7 +20,7 @@ final class DashboardActionCatalog
   $r->register(DashboardActionDefinition::fromArray(['product'=>'education-management','id'=>'student.archive','title'=>'بایگانی هنرجو','category'=>'students','permission'=>'education.students.manage','entitlement'=>'education.operations.enabled',
    'input_schema'=>[['name'=>'student_id','type'=>'integer','required'=>true,'min'=>1]],'output_schema'=>[['name'=>'student_id','type'=>'integer','required'=>true,'min'=>1],['name'=>'archived','type'=>'boolean','required'=>true]],
    'sensitivity'=>'destructive','confirmation'=>true,'idempotent'=>true,'rate_limit'=>['max'=>5,'window'=>60]]),new EducationStudentActionHandler('archive'));
-  if($context!==null&&$context->branchId>0&&$context->productId>0)self::registerIndustryWorkflowActions($r,$context);
+  if($context!==null&&$context->productId>0)self::registerIndustryWorkflowActions($r,$context);
   return $r;
  }
  private static function registerIndustryWorkflowActions(DashboardActionRegistry $registry,TenantContext $context):void{
