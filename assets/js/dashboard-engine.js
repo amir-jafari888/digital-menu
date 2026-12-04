@@ -72,3 +72,108 @@
         ApiError: ApiError
     });
 }(window));
+
+/* Dashboard industry workflow controls. State options come from server-owned definitions. */
+(function (global) {
+    'use strict';
+
+    var root = document.querySelector('.dashboard-engine[data-workflow-api]');
+    if (!root || !global.MenuchiDashboardApi) return;
+
+    var apiBase;
+    try {
+        apiBase = new URL(root.getAttribute('data-workflow-api'), global.location.href).pathname;
+    } catch (_) {
+        return;
+    }
+    var branchId = root.getAttribute('data-workflow-branch') || '0';
+    var dialog = root.querySelector('[data-workflow-dialog]');
+    var detailContent = root.querySelector('[data-workflow-detail-content]');
+
+    function request(path, method, body) {
+        var separator = path.indexOf('?') === -1 ? '?' : '&';
+        return global.MenuchiDashboardApi.request(
+            path + separator + 'branch_id=' + encodeURIComponent(branchId),
+            { method: method || 'GET', body: body }
+        );
+    }
+
+    function element(tag, value) {
+        var item = document.createElement(tag);
+        item.textContent = value == null ? '' : String(value);
+        return item;
+    }
+
+    function showError(message) {
+        if (!detailContent) return;
+        detailContent.replaceChildren(element('p', message || 'عملیات انجام نشد. دوباره تلاش کنید.'));
+        if (dialog && !dialog.open) dialog.showModal();
+    }
+
+    root.addEventListener('click', function (event) {
+        var detailButton = event.target.closest('[data-workflow-detail]');
+        if (detailButton) {
+            var recordId = detailButton.getAttribute('data-workflow-detail');
+            if (!recordId || recordId === '0') return;
+            detailContent.replaceChildren(element('p', 'در حال دریافت اطلاعات…'));
+            if (dialog && !dialog.open) dialog.showModal();
+            Promise.all([
+                request(apiBase + '/' + encodeURIComponent(recordId), 'GET'),
+                request(apiBase + '/' + encodeURIComponent(recordId) + '/history', 'GET').catch(function () { return null; })
+            ]).then(function (results) {
+                var record = results[0] && results[0].record ? results[0].record : {};
+                var history = results[1] && results[1].history && Array.isArray(results[1].history.events)
+                    ? results[1].history.events : [];
+                var fragment = document.createDocumentFragment();
+                var fields = element('dl', '');
+                Object.keys(record).forEach(function (key) {
+                    if (key === 'payload_json' || key === 'tenant_id' || key === 'product_id' || key === 'branch_id') return;
+                    fields.appendChild(element('dt', key.replace(/_/g, ' ')));
+                    fields.appendChild(element('dd', record[key]));
+                });
+                fragment.appendChild(fields);
+                fragment.appendChild(element('h4', 'تاریخچه تغییر وضعیت'));
+                if (history.length) {
+                    var historyList = element('ol', '');
+                    history.forEach(function (item) {
+                        historyList.appendChild(element('li',
+                            String(item.from_state || '—') + ' ← ' + String(item.to_state || '—') +
+                            ' | ' + String(item.created_at || '')
+                        ));
+                    });
+                    fragment.appendChild(historyList);
+                } else {
+                    fragment.appendChild(element('p', 'تاریخچه در دسترس نیست یا هنوز رویدادی ثبت نشده است.'));
+                }
+                detailContent.replaceChildren(fragment);
+            }).catch(function (error) {
+                showError(error && error.message);
+            });
+            return;
+        }
+
+        var closeButton = event.target.closest('[data-workflow-close]');
+        if (closeButton && dialog) dialog.close();
+    });
+
+    root.addEventListener('click', function (event) {
+        var transitionButton = event.target.closest('[data-workflow-transition]');
+        if (!transitionButton) return;
+        var recordId = transitionButton.getAttribute('data-workflow-transition');
+        var row = transitionButton.closest('tr');
+        var select = row ? row.querySelector('[data-workflow-next]') : null;
+        var nextStatus = select ? select.value : '';
+        if (!recordId || recordId === '0' || !nextStatus) {
+            showError('ابتدا وضعیت مقصد را انتخاب کنید.');
+            return;
+        }
+        if (nextStatus === 'canceled' && !global.confirm('از لغو این مورد مطمئن هستید؟')) return;
+        transitionButton.disabled = true;
+        request(apiBase + '/' + encodeURIComponent(recordId) + '/transition', 'POST', { status: nextStatus })
+            .then(function () { global.location.reload(); })
+            .catch(function (error) {
+                transitionButton.disabled = false;
+                showError(error && error.message);
+            });
+    });
+}(window));
