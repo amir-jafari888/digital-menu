@@ -23,7 +23,7 @@ final class SalonService
         $canManage = true;
         try {
             $this->authorize($context,'salon.appointments.manage');
-        } catch (\\DomainException) {
+        } catch (\DomainException) {
             $canManage = false;
         }
         return [
