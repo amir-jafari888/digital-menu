@@ -260,6 +260,7 @@ $productionRaceOutputBalance=(float)Database::scalar('SELECT quantity_on_hand FR
 $productionRaceBatchCount=(int)Database::scalar('SELECT COUNT(*) FROM inventory_production_batches WHERE recipe_id=? AND tenant_id=? AND product_id=? AND branch_id=0',[$productionRaceRecipeId,$tenantIds['restaurant'],$productIds['restaurant']]);
 phase4Assert(abs($productionRaceComponentBalance)<0.001&&abs($productionRaceOutputBalance-1.0)<0.001&&$productionRaceBatchCount===1,'Four concurrent production batches must consume one available component and produce exactly one output batch.');
 phase4Assert($inventory->reconcileItem($contexts['restaurant'],$productionRaceComponentId)['balanced']===true&&$inventory->reconcileItem($contexts['restaurant'],$productionRaceOutputId)['balanced']===true,'Concurrent production batch ledger movements must reconcile for both components and output.');
+$otherContext=$contexts['education'];
 phase4Expect(DomainException::class,static function()use($production,$otherContext,$productionRecipeId):void{$production->produce($otherContext,$productionRecipeId,'1.000','BATCH-OTHER-001','production-other-0001');},'Production recipes must not cross tenant/product scope.');
 
 $reconciliation=$inventory->reconcileItem($contexts['restaurant'],$itemId);
