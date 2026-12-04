@@ -63,7 +63,7 @@ const { chromium } = require('playwright');
         await page.addScriptTag({ path: path.resolve(__dirname, '../../assets/js/dashboard-engine.js') });
 
         const form = page.locator('form[data-dashboard-form="class-create"]');
-        await form.waitFor();
+        await form.waitFor({ state: 'attached' });
         await page.locator('details.dashboard-engine__workflow-create summary').click();
         const course = form.locator('select[name="course_id"]');
         assert.equal(await course.inputValue(), '', 'A required select must start on an empty placeholder.');
