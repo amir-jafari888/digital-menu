@@ -31,16 +31,32 @@ final class WidgetEngine
     }
 
     /**
+     * Returns an authorization/entitlement state without executing a provider.
+     * This allows alternate provider engines to share the exact same gate.
+     *
      * @param array<string,mixed> $widget
-     * @return array<string,mixed>
+     * @return array<string,mixed>|null
      */
-    public function resolve(array $widget, TenantContext $context): array
+    public function preflight(array $widget, TenantContext $context): ?array
     {
         if (isset($widget['permission']) && !$this->authorization->allows($context, (string) $widget['permission'])) {
             return $this->state($widget, 'forbidden');
         }
         if (isset($widget['entitlement']) && !$this->entitlements->allows($context, (string) $widget['entitlement'])) {
             return $this->state($widget, 'unavailable');
+        }
+        return null;
+    }
+
+    /**
+     * @param array<string,mixed> $widget
+     * @return array<string,mixed>
+     */
+    public function resolve(array $widget, TenantContext $context): array
+    {
+        $blocked = $this->preflight($widget, $context);
+        if ($blocked !== null) {
+            return $blocked;
         }
 
         $type = $widget['type'] ?? '';
