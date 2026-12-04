@@ -276,6 +276,14 @@ phase4Expect(DomainException::class,static function()use($inventory,$otherContex
 
 $branchId=(new BranchService())->create($tenantIds['restaurant'],'Branch scoped stock','branch-scoped-stock');
 $branchContext=TenantContext::resolve($ownerId,$tenantIds['restaurant'],$branchId,$productIds['restaurant']);
+$branchDashboard=$dashboardService->resolve('restaurant-management','/',$branchContext);
+$branchOptionIds=array_map(static fn(array $branch):int=>(int)$branch['id'],$branchDashboard['branches']??[]);
+phase4Assert(
+    (int)($branchDashboard['branch_id']??0)===$branchId
+        && in_array(0,$branchOptionIds,true)
+        && in_array($branchId,$branchOptionIds,true),
+    'Dashboard branch options must include the default scope and only accessible active branches while retaining the selected branch.'
+);
 $branchItem=$inventory->createItem($branchContext,['sku'=>'BRANCH-ITEM','name'=>'Branch item','unit'=>'unit']);
 phase4Assert(count($inventory->items($contexts['restaurant']))===1,'Branch-specific inventory must not leak into tenant-wide inventory scope.');
 phase4Assert(count($inventory->items($branchContext))===1,'Branch-specific inventory must be visible in its own branch.');
