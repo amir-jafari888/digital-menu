@@ -219,7 +219,8 @@ $workflowResource = match ((string) ($manifest['product'] ?? '')) {
                                                     ?>
                                                     <button type="button" class="dashboard-engine__workflow-detail" data-workflow-detail="<?= (int) ($row['id'] ?? 0) ?>" data-travel-manage="<?= (($workflow['industry'] ?? '') === 'travel-agency' && !empty($workflow['can_manage'])) ? '1' : '0' ?>">جزئیات</button>
                                                     <?php if (!empty($workflow['update_allowed'])): ?>
-                                                        <button type="button" data-workflow-edit="<?= (int) ($row['id'] ?? 0) ?>">ویرایش</button>
+                                                        <button type="button" data-workflow-edit="<?= (int) ($row['id'] ?? 0) ?>"
+                                                            data-workflow-record="<?= e((string) json_encode($row, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT)) ?>">ویرایش</button>
                                                     <?php endif; ?>
                                                     <?php if ($availableTransitions !== []): ?>
                                                         <select aria-label="وضعیت بعدی رکورد <?= (int) ($row['id'] ?? 0) ?>" data-workflow-next>
@@ -228,7 +229,10 @@ $workflowResource = match ((string) ($manifest['product'] ?? '')) {
                                                                 <option value="<?= e((string) $nextStatus) ?>"><?= e((string) ($statusLabels[$nextStatus] ?? $nextStatus)) ?></option>
                                                             <?php endforeach; ?>
                                                         </select>
-                                                        <button type="button" data-workflow-transition="<?= (int) ($row['id'] ?? 0) ?>">ثبت</button>
+                                                        <button type="button" data-workflow-transition="<?= (int) ($row['id'] ?? 0) ?>"
+                                                            <?php if (!in_array((string) ($workflow['industry'] ?? ''), ['restaurant', 'salon', 'travel-agency'], true)): ?>
+                                                                data-workflow-action-engine="industry.workflow.transition"
+                                                            <?php endif; ?>>ثبت</button>
                                                     <?php elseif (empty($row['has_kitchen_ticket'])): ?>
                                                         <span class="dashboard-engine__workflow-terminal">بدون اقدام بعدی</span>
                                                     <?php else: ?>
