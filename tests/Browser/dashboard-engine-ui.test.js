@@ -98,7 +98,12 @@ const { chromium } = require('playwright');
         );
         await form.locator('button[type="submit"]').click();
         assert.equal(await page.evaluate(() => window.__dashboardSubmitEvents), 1, 'The browser must dispatch a submit event.');
-        const response = await responsePromise;
+        let response;
+        try {
+            response = await responsePromise;
+        } catch (error) {
+            throw new Error(String(error && error.message ? error.message : error) + ' POST requests: ' + JSON.stringify(observedPosts));
+        }
         assert.equal(response.status(), 422, 'The stubbed Forms Engine error response must be received.');
         assert.match(response.url(), /forms\\/class-create\\/records/, 'The request must target the selected Forms Engine definition.');
         await page.waitForFunction(() => {
