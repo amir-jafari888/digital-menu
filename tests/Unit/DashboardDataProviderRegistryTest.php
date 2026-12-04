@@ -16,6 +16,16 @@ $provider = new DashboardRecordDataProvider();
 $products = $provider::supportedProducts();
 $operational = new DashboardOperationalRecordProvider();
 $assert(count($products) === 19, 'Generic provider must cover exactly the 19 non-pilot registered products.');
+$industryRegistry = require ROOT_PATH . '/config/saas/industries.php';
+$expectedProducts = [];
+foreach ($industryRegistry as $slug => $industry) {
+    if (!in_array($slug, ['restaurant', 'salon'], true)) {
+        $expectedProducts[] = $industry['product'];
+    }
+}
+sort($products);
+sort($expectedProducts);
+$assert($products === $expectedProducts, 'Generic provider product map must exactly match the 19 registered non-pilot SaaS products.');
 $assert(!$provider->supports('restaurant-management') && !$provider->supports('salon-management'), 'Restaurant and salon must keep their specialized providers.');
 $assert($operational->supports('restaurant-management') && $operational->supports('salon-management'), 'Specialized providers must cover the restaurant and salon pilot products.');
 $assert(count(array_unique(array_merge($products, ['restaurant-management', 'salon-management']))) === 21, 'Provider contracts must cover all 21 SaaS products.');
