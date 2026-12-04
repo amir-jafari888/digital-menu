@@ -59,7 +59,7 @@ final class DashboardFormCatalog
   try {
    $staffProfiles=Database::all("SELECT p.resource_id FROM staff_profiles p JOIN resources r ON r.id=p.resource_id WHERE p.tenant_id=? AND p.product_id=? AND p.branch_id IN (0,?) AND p.status='active' AND r.status='active' AND r.resource_type='staff' AND r.availability_mode='scheduled'",[$context->tenantId,$context->productId,$context->branchId]);
    $staffResourceIds=array_fill_keys(array_map('intval',array_column($staffProfiles,'resource_id')),true);
-  } catch(\\Throwable) {}
+  } catch(\Throwable) {}
   $staff=$opts(array_values(array_filter($resources,static fn(array $r):bool=>($r['resource_type']??'')==='staff'&&($r['status']??'')==='active'&&($r['availability_mode']??'')==='scheduled'&&isset($staffResourceIds[(int)$r['id']]))),static fn(array $r):string=>(string)($r['name']??$r['code']??$r['id']));
   $register=static function(string $id,string $title,string $permission,array $fields,string $operation)use($definitions,$actions):void{
    $definitions->register(DashboardFormDefinition::fromArray(['id'=>$id,'product'=>'education-management','title'=>$title,'permission'=>$permission,'entitlement'=>'education.operations.enabled','fields'=>$fields,'supports_drafts'=>false]));
