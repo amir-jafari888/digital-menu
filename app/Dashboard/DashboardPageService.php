@@ -5,13 +5,14 @@ namespace App\Dashboard;
 
 use App\Core\TenantContext;
 use App\Services\ProductAccessService;
+use App\Services\BranchService;
 
 final class DashboardPageService
 {
     /** @return array<string,mixed> */
     public function resolve(string $product, string $path, TenantContext $context): array
     {
-        return $this->resolvePath($this->authorizedManifest($product, $context), $path, $context);
+        return $this->resolvePath($this->authorizedManifest($product, $context), $path, $context, $product);
     }
 
     /** @return array<string,mixed> */
@@ -31,7 +32,7 @@ final class DashboardPageService
             return $this->notFound($manifest, $context);
         }
 
-        return $this->resolvePath($manifest, (string) $page['route'], $context);
+        return $this->resolvePath($manifest, (string) $page['route'], $context, $product);
     }
 
     /** @return array<string,mixed> */
@@ -47,7 +48,7 @@ final class DashboardPageService
     }
 
     /** @param array<string,mixed> $manifest @return array<string,mixed> */
-    private function resolvePath(array $manifest, string $path, TenantContext $context): array
+    private function resolvePath(array $manifest, string $path, TenantContext $context, string $product): array
     {
         $pageResult = (new PageEngine())->resolveManifest($manifest, $path);
         $branches = (new BranchService())->accessibleFor($context);
