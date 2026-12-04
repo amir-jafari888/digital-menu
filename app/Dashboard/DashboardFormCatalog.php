@@ -42,6 +42,7 @@ final class DashboardFormCatalog
   $courseOptions=$opts(array_values(array_filter($courses,static fn(array $r):bool=>($r['status']??'')==='published')),static fn(array $r):string=>(string)($r['title']??$r['id']));
   $allCourseOptions=$opts($courses,static fn(array $r):string=>(string)($r['title']??$r['id']));
   $classOptions=$opts($classes,static fn(array $r):string=>(string)($r['title']??'کلاس').' (#'.(string)$r['id'].')');
+  $transitionableClasses=$opts(array_values(array_filter($classes,static fn(array $r):bool=>in_array(($r['status']??''),['planned','open','in_progress'],true))),static fn(array $r):string=>(string)($r['title']??'کلاس').' (#'.(string)$r['id'].')');
   $openClasses=$opts(array_values(array_filter($classes,static fn(array $r):bool=>($r['status']??'')==='open'&&(int)($r['booking_id']??0)>0)),static fn(array $r):string=>(string)($r['title']??'کلاس').' (#'.(string)$r['id'].')');
   $linkableClasses=$opts(array_values(array_filter($classes,static fn(array $r):bool=>in_array(($r['status']??''),['planned','open'],true)&&(int)($r['booking_id']??0)<1)),static fn(array $r):string=>(string)($r['title']??'کلاس').' (#'.(string)$r['id'].')');
   $activeStudents=array_values(array_filter($students,static fn(array $r):bool=>($r['status']??'')==='active'));
@@ -53,8 +54,13 @@ final class DashboardFormCatalog
   $activeStudentOptions=$opts($activeStudents,static fn(array $r):string=>(string)($r['full_name']??'هنرجو').' (#'.(string)$r['id'].')');
   $unlinkedStudentOptions=$opts($unlinkedStudents,static fn(array $r):string=>(string)($r['full_name']??'هنرجو').' (#'.(string)$r['id'].')');
   $customerOptions=$opts($customers,static fn(array $r):string=>(string)($r['display_name']??'مشتری').' (#'.(string)$r['id'].')');
-  $classrooms=$opts(array_values(array_filter($resources,static fn(array $r):bool=>($r['resource_type']??'')==='classroom'&&($r['status']??'')==='active')),static fn(array $r):string=>(string)($r['name']??$r['code']??$r['id']));
-  $staff=$opts(array_values(array_filter($resources,static fn(array $r):bool=>($r['resource_type']??'')==='staff'&&($r['status']??'')==='active')),static fn(array $r):string=>(string)($r['name']??$r['code']??$r['id']));
+  $classrooms=$opts(array_values(array_filter($resources,static fn(array $r):bool=>($r['resource_type']??'')==='classroom'&&($r['status']??'')==='active'&&($r['availability_mode']??'')==='scheduled')),static fn(array $r):string=>(string)($r['name']??$r['code']??$r['id']));
+  $staffResourceIds=[];
+  try {
+   $staffProfiles=Database::all("SELECT p.resource_id FROM staff_profiles p JOIN resources r ON r.id=p.resource_id WHERE p.tenant_id=? AND p.product_id=? AND p.branch_id IN (0,?) AND p.status='active' AND r.status='active' AND r.resource_type='staff' AND r.availability_mode='scheduled'",[$context->tenantId,$context->productId,$context->branchId]);
+   $staffResourceIds=array_fill_keys(array_map('intval',array_column($staffProfiles,'resource_id')),true);
+  } catch(\\Throwable) {}
+  $staff=$opts(array_values(array_filter($resources,static fn(array $r):bool=>($r['resource_type']??'')==='staff'&&($r['status']??'')==='active'&&($r['availability_mode']??'')==='scheduled'&&isset($staffResourceIds[(int)$r['id']]))),static fn(array $r):string=>(string)($r['name']??$r['code']??$r['id']));
   $register=static function(string $id,string $title,string $permission,array $fields,string $operation)use($definitions,$actions):void{
    $definitions->register(DashboardFormDefinition::fromArray(['id'=>$id,'product'=>'education-management','title'=>$title,'permission'=>$permission,'entitlement'=>'education.operations.enabled','fields'=>$fields,'supports_drafts'=>false]));
    $actions->register('education-management',$id,new EducationWorkflowFormHandler($operation));
@@ -78,8 +84,8 @@ final class DashboardFormCatalog
    ['name'=>'ends_at','type'=>'text','label'=>'پایان (YYYY-MM-DD HH:MM:SS)','required'=>true,'max_length'=>19],
    ['name'=>'capacity','type'=>'number','label'=>'ظرفیت','required'=>true,'min'=>1,'max'=>500]
   ],'class.create');
-  if($classOptions!==[])$register('class-transition','تغییر وضعیت کلاس','education.classes.manage',[
-   ['name'=>'class_id','type'=>'select','label'=>'کلاس','required'=>true,'options'=>$classOptions],
+  if($transitionableClasses!==[])$register('class-transition','تغییر وضعیت کلاس','education.classes.manage',[
+   ['name'=>'class_id','type'=>'select','label'=>'کلاس','required'=>true,'options'=>$transitionableClasses],
    ['name'=>'status','type'=>'select','label'=>'وضعیت بعدی','required'=>true,'options'=>[['value'=>'open','label'=>'ثبت‌نام باز'],['value'=>'in_progress','label'=>'در حال برگزاری'],['value'=>'completed','label'=>'تکمیل‌شده'],['value'=>'canceled','label'=>'لغوشده']]],
    ['name'=>'reason','type'=>'text','label'=>'دلیل','required'=>false,'max_length'=>255]
   ],'class.transition');
