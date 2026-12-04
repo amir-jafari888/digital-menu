@@ -87,6 +87,16 @@
         return;
     }
     var branchId = root.getAttribute('data-workflow-branch') || '0';
+    var sharedFormsBase = null;
+    var sharedActionsBase = null;
+    var useSharedActionEngine = root.getAttribute('data-shared-workflow-action-engine') === '1';
+    try {
+        if (root.getAttribute('data-shared-workflow-forms-api')) sharedFormsBase = new URL(root.getAttribute('data-shared-workflow-forms-api'), global.location.href).pathname;
+        if (root.getAttribute('data-shared-workflow-actions-api')) sharedActionsBase = new URL(root.getAttribute('data-shared-workflow-actions-api'), global.location.href).pathname;
+    } catch (_) {
+        sharedFormsBase = null;
+        sharedActionsBase = null;
+    }
     var kitchenApiBase = null;
     if (root.getAttribute('data-kitchen-api')) {
         try {
@@ -355,7 +365,9 @@
         });
         if (errorTarget) errorTarget.textContent = '';
         if (submitButton) submitButton.disabled = true;
-        request(apiBase, 'POST', payload).then(function () {
+        var formId = form.getAttribute('data-workflow-form-id') || 'industry-record-create';
+        var createPath = sharedFormsBase ? sharedFormsBase + '/' + encodeURIComponent(formId) + '/records' : apiBase;
+        request(createPath, 'POST', payload).then(function () {
             global.location.reload();
         }).catch(function (error) {
             if (errorTarget) {
@@ -367,7 +379,64 @@
         });
     });
 
+    root.addEventListener('submit', function (event) {
+        var editForm = event.target.closest('[data-workflow-edit-form]');
+        if (!editForm || !sharedFormsBase) return;
+        event.preventDefault();
+        var recordId = editForm.getAttribute('data-record-id');
+        var values = {};
+        new FormData(editForm).forEach(function (value, key) { if (value !== '') values[key] = value; });
+        var submit = editForm.querySelector('button[type="submit"]');
+        if (submit) submit.disabled = true;
+        request(sharedFormsBase + '/industry-record-update/records/' + encodeURIComponent(recordId), 'PUT', values)
+            .then(function () { global.location.reload(); })
+            .catch(function (error) {
+                var target = editForm.querySelector('[data-workflow-edit-error]');
+                if (target) target.textContent = error && error.message ? error.message : 'ویرایش انجام نشد.';
+                if (submit) submit.disabled = false;
+            });
+    });
+
     root.addEventListener('click', function (event) {
+        var editButton = event.target.closest('[data-workflow-edit]');
+        if (editButton && sharedFormsBase) {
+            var editId = editButton.getAttribute('data-workflow-edit');
+            if (!editId || editId === '0') return;
+            editButton.disabled = true;
+            detailContent.replaceChildren(element('p', 'در حال دریافت فرم و اطلاعات رکورد…'));
+            if (dialog && !dialog.open) dialog.showModal();
+            Promise.all([request(apiBase + '/' + encodeURIComponent(editId), 'GET'), request(sharedFormsBase, 'GET')])
+                .then(function (results) {
+                    var record = results[0] && results[0].record ? results[0].record : {};
+                    var forms = results[1] && Array.isArray(results[1].forms) ? results[1].forms : [];
+                    var definition = forms.find(function (item) { return item.id === 'industry-record-update'; });
+                    if (!definition) throw new Error('فرم ویرایش برای این جریان عملیاتی فعال نیست.');
+                    var form = element('form', '');
+                    form.setAttribute('data-workflow-edit-form', '1');
+                    form.setAttribute('data-record-id', editId);
+                    (definition.fields || []).forEach(function (field) {
+                        var label = element('label', field.label || field.name);
+                        var input = element('input', '');
+                        input.name = field.name;
+                        input.type = field.type === 'number' ? 'number' : (field.type === 'date' ? 'date' : 'text');
+                        if (field.max_length) input.maxLength = Number(field.max_length);
+                        if (field.min !== undefined) input.min = String(field.min);
+                        if (record[field.name] !== undefined && record[field.name] !== null) input.value = String(record[field.name]);
+                        label.appendChild(input);
+                        form.appendChild(label);
+                    });
+                    var error = element('p', '');
+                    error.setAttribute('data-workflow-edit-error', '1');
+                    error.setAttribute('role', 'alert');
+                    form.appendChild(error);
+                    var submit = element('button', 'ذخیره تغییرات');
+                    submit.type = 'submit';
+                    form.appendChild(submit);
+                    detailContent.replaceChildren(form);
+                }).catch(showError).finally(function () { editButton.disabled = false; });
+            return;
+        }
+
         var detailButton = event.target.closest('[data-workflow-detail]');
         if (detailButton) {
             var recordId = detailButton.getAttribute('data-workflow-detail');
@@ -378,9 +447,7 @@
                 request(apiBase + '/' + encodeURIComponent(recordId), 'GET'),
                 request(apiBase + '/' + encodeURIComponent(recordId) + '/history', 'GET').catch(function () { return null; })
             ]).then(function (results) {
-                var detailPayload = results[0] || {};
-                var record = detailPayload.record || detailPayload.departure || {};
-                var passengers = Array.isArray(detailPayload.passengers) ? detailPayload.passengers : [];
+                var record = results[0] && results[0].record ? results[0].record : {};
                 var history = results[1] && results[1].history && Array.isArray(results[1].history.events)
                     ? results[1].history.events : [];
                 var fragment = document.createDocumentFragment();
@@ -390,25 +457,7 @@
                     fields.appendChild(element('dt', key.replace(/_/g, ' ')));
                     fields.appendChild(element('dd', record[key]));
                 });
-                if (detailPayload.allocated_capacity != null) {
-                    fields.appendChild(element('dt', 'ظرفیت تخصیص‌یافته'));
-                    fields.appendChild(element('dd', detailPayload.allocated_capacity));
-                    fields.appendChild(element('dt', 'ظرفیت باقی‌مانده'));
-                    fields.appendChild(element('dd', detailPayload.remaining_capacity));
-                }
                 fragment.appendChild(fields);
-                if (passengers.length) {
-                    fragment.appendChild(element('h4', 'مسافران'));
-                    var passengerList = element('ol', '');
-                    passengers.forEach(function (passenger) {
-                        passengerList.appendChild(element('li',
-                            String(passenger.lead_name || '') + ' | ' +
-                            String(passenger.passenger_count || 0) + ' نفر | ' +
-                            String(passenger.status || '')
-                        ));
-                    });
-                    fragment.appendChild(passengerList);
-                }
                 fragment.appendChild(element('h4', 'تاریخچه تغییر وضعیت'));
                 if (history.length) {
                     var historyList = element('ol', '');
@@ -510,8 +559,16 @@
         }
         if (nextStatus === 'canceled' && !global.confirm('از لغو این مورد مطمئن هستید؟')) return;
         transitionButton.disabled = true;
-        request(apiBase + '/' + encodeURIComponent(recordId) + '/transition', 'POST', { status: nextStatus })
-            .then(function () { global.location.reload(); })
+        var transitionPromise;
+        if (useSharedActionEngine && sharedActionsBase) {
+            transitionPromise = request(sharedActionsBase + '/industry.workflow.transition/execute', 'POST', {
+                input: { record_id: Number(recordId), status: nextStatus },
+                idempotency_key: idempotencyKey()
+            });
+        } else {
+            transitionPromise = request(apiBase + '/' + encodeURIComponent(recordId) + '/transition', 'POST', { status: nextStatus });
+        }
+        transitionPromise.then(function () { global.location.reload(); })
             .catch(function (error) {
                 transitionButton.disabled = false;
                 showError(error && error.message);

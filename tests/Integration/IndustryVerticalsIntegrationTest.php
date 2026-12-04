@@ -250,9 +250,19 @@ verticalAssert(
     && ($dashboardWorkflow['subject_type']??'')==='gym_memberships'
     && in_array('suspended',$dashboardWorkflow['transitions']['active']??[],true)
     && !empty($dashboardWorkflow['create_allowed'])
+    && empty($dashboardWorkflow['update_allowed'])
+    && ($dashboardWorkflow['create_form_id'] ?? '') === 'industry-record-create'
     && !empty($dashboardWorkflow['fields']['member_name']['required']),
     'Dashboard workflow metadata must expose the exact server-owned transitions for the authorized industry.'
 );
+$dashboardForms = \\App\\Dashboard\\DashboardFormCatalog::build($gymContext);
+$gymForms = $dashboardForms['definitions']->forProduct('gym-management');
+verticalAssert(count($gymForms)===1 && $gymForms[0]->id==='industry-record-create' && $gymForms[0]->fields[0]['name']==='code',
+    'Generic industry create forms must be registered through the shared Forms Engine with a server-owned schema.');
+$dashboardActions = \\App\\Dashboard\\DashboardActionCatalog::build($gymContext);
+$gymTransitionAction = $dashboardActions->get('gym-management','industry.workflow.transition')['definition'];
+verticalAssert($gymTransitionAction->permission==='industry.gym.manage' && in_array('suspended',$gymTransitionAction->inputSchema[1]['enum']??[],true),
+    'Generic industry transitions must be exposed through the shared Actions Engine using server-owned status options.');
 $gymToday=(string)Database::scalar('SELECT CURRENT_DATE');
 $gymEnds=(new DateTimeImmutable($gymToday))->modify('+7 days')->format('Y-m-d');
 $attendanceMembership=$service->create($gymContext,['code'=>'GYM-ATTENDANCE-01','member_name'=>'Attendance Member','plan_name'=>'Seven day pass','starts_at'=>$gymToday,'ends_at'=>$gymEnds,'session_limit'=>1,'sessions_used'=>0]);

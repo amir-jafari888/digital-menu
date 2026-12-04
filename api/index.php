@@ -172,7 +172,7 @@ $router->get('/tenant/products/{productId}/actions', static function (array $par
     $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
     if($context->branchId<1) Response::error('ابتدا شعبه فعال را انتخاب کن.',409);
     $slug=(string)Database::scalar('SELECT slug FROM saas_products WHERE id=?',[$context->productId]);
-    $registry=\App\Dashboard\DashboardActionCatalog::build(); $items=[];
+    $registry=\App\Dashboard\DashboardActionCatalog::build($context); $items=[];
     foreach($registry->forProduct($slug) as $definition){
         try{(new AuthorizationService())->require($context,$definition->permission);if($definition->entitlement!==null)(new \App\Services\EntitlementService())->require($context,$definition->entitlement);}
         catch(DomainException){continue;}
@@ -185,7 +185,7 @@ $router->get('/tenant/products/{productId}/actions/{actionId}', static function 
     if(!Auth::check()) Response::error('وارد نشده‌ای.',401); client_rate_limit('dashboard-actions-metadata',60,60);
     $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
     $slug=(string)Database::scalar('SELECT slug FROM saas_products WHERE id=?',[$context->productId]);
-    try{$registry=\App\Dashboard\DashboardActionCatalog::build();$entry=$registry->get($slug,(string)$params['actionId']);$definition=$entry['definition'];
+    try{$registry=\App\Dashboard\DashboardActionCatalog::build($context);$entry=$registry->get($slug,(string)$params['actionId']);$definition=$entry['definition'];
         (new \App\Dashboard\DashboardActionExecutor($registry))->validate($context,$definition,[]);
         Response::ok(['action'=>$definition->toArray()]);
     }catch(OutOfBoundsException $e){Response::error('عملیات پیدا نشد.',404);}
@@ -197,7 +197,7 @@ $router->post('/tenant/products/{productId}/actions/{actionId}/validate', static
     $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
     $slug=(string)Database::scalar('SELECT slug FROM saas_products WHERE id=?',[$context->productId]);
     $input=Request::input('input',[]);if(!is_array($input))Response::error('ساختار ورودی عملیات معتبر نیست.',422);
-    try{$registry=\App\Dashboard\DashboardActionCatalog::build();$entry=$registry->get($slug,(string)$params['actionId']);$result=(new \App\Dashboard\DashboardActionExecutor($registry))->validate($context,$entry['definition'],$input);Response::ok(['validation'=>$result],$result['valid']?200:422);}
+    try{$registry=\App\Dashboard\DashboardActionCatalog::build($context);$entry=$registry->get($slug,(string)$params['actionId']);$result=(new \App\Dashboard\DashboardActionExecutor($registry))->validate($context,$entry['definition'],$input);Response::ok(['validation'=>$result],$result['valid']?200:422);}
     catch(InvalidArgumentException $e){Response::error('ورودی عملیات معتبر نیست.',422);}
     catch(OutOfBoundsException $e){Response::error('عملیات پیدا نشد.',404);}
     catch(DomainException $e){Response::error('دسترسی به عملیات مجاز نیست.',403);}
@@ -208,7 +208,7 @@ $router->post('/tenant/products/{productId}/actions/{actionId}/confirm', static 
     $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
     $slug=(string)Database::scalar('SELECT slug FROM saas_products WHERE id=?',[$context->productId]);
     $input=Request::input('input',[]);if(!is_array($input))Response::error('ساختار ورودی عملیات معتبر نیست.',422);
-    try{$registry=\App\Dashboard\DashboardActionCatalog::build();$entry=$registry->get($slug,(string)$params['actionId']);$requestId=bin2hex(random_bytes(16));$token=(new \App\Dashboard\DashboardActionExecutor($registry))->confirmation($context,$entry['definition'],$input,$requestId);Response::ok(['confirmation_token'=>$token,'expires_in'=>300,'request_id'=>$requestId]);}
+    try{$registry=\App\Dashboard\DashboardActionCatalog::build($context);$entry=$registry->get($slug,(string)$params['actionId']);$requestId=bin2hex(random_bytes(16));$token=(new \App\Dashboard\DashboardActionExecutor($registry))->confirmation($context,$entry['definition'],$input,$requestId);Response::ok(['confirmation_token'=>$token,'expires_in'=>300,'request_id'=>$requestId]);}
     catch(InvalidArgumentException $e){Response::error('ورودی عملیات معتبر نیست.',422);}
     catch(OutOfBoundsException $e){Response::error('عملیات پیدا نشد.',404);}
     catch(DomainException $e){Response::error('تأیید این عملیات مجاز نیست.',403);}
@@ -219,7 +219,7 @@ $router->post('/tenant/products/{productId}/actions/{actionId}/execute', static 
     $context=current_tenant_product_context((int)$params['productId'],Request::int('branch_id'));
     $slug=(string)Database::scalar('SELECT slug FROM saas_products WHERE id=?',[$context->productId]);
     $input=Request::input('input',[]);if(!is_array($input))Response::error('ساختار ورودی عملیات معتبر نیست.',422);
-    try{$registry=\App\Dashboard\DashboardActionCatalog::build();$entry=$registry->get($slug,(string)$params['actionId']);$requestId=bin2hex(random_bytes(16));$key=(string)(Request::header('Idempotency-Key')??Request::input('idempotency_key',''));$token=(string)Request::input('confirmation_token','');
+    try{$registry=\App\Dashboard\DashboardActionCatalog::build($context);$entry=$registry->get($slug,(string)$params['actionId']);$requestId=bin2hex(random_bytes(16));$key=(string)(Request::header('Idempotency-Key')??Request::input('idempotency_key',''));$token=(string)Request::input('confirmation_token','');
         $result=(new \App\Dashboard\DashboardActionExecutor($registry))->execute($context,$entry['definition'],$input,$requestId,$key,$token);if($result->status==='rate_limited'&&isset($result->errors['retry_after']))header('Retry-After: '.(int)$result->errors['retry_after']);$status=match($result->status){'success'=>200,'invalid'=>422,'confirmation_required'=>409,'processing'=>409,'conflict'=>409,'rate_limited'=>429,default=>500};Response::json(['ok'=>$result->status==='success','result'=>$result->toArray()],$status);
     }catch(InvalidArgumentException $e){Response::error('ورودی عملیات معتبر نیست.',422);}
     catch(OutOfBoundsException $e){Response::error('عملیات پیدا نشد.',404);}
@@ -233,7 +233,7 @@ $router->get('/tenant/products/{productId}/forms', static function (array $param
     $context = current_tenant_product_context($productId, (int) Request::query('branch_id','0'));
     if ($context->branchId < 1) Response::error('ابتدا شعبه فعال را انتخاب کن.',409);
     $productSlug = (string) Database::scalar('SELECT slug FROM saas_products WHERE id=?', [$productId]);
-    $catalog = DashboardFormCatalog::build();
+    $catalog = DashboardFormCatalog::build($context);
     $forms = [];
     foreach ($catalog['definitions']->forProduct($productSlug) as $definition) {
         if (!(new AuthorizationService())->allows($context, $definition->permission)) continue;
@@ -250,7 +250,7 @@ $router->post('/tenant/products/{productId}/forms/{formId}/records', static func
     $context = current_tenant_product_context($productId, Request::int('branch_id'));
     if ($context->branchId < 1) Response::error('ابتدا شعبه فعال را انتخاب کن.',409);
     $productSlug = (string) Database::scalar('SELECT slug FROM saas_products WHERE id=?', [$productId]);
-    $catalog = DashboardFormCatalog::build();
+    $catalog = DashboardFormCatalog::build($context);
     try {
         $definition = $catalog['definitions']->get($productSlug, (string) $params['formId']);
         $result = (new DashboardFormActionService($catalog['actions']))->create($context, $definition, Request::all());
@@ -272,7 +272,7 @@ $router->put('/tenant/products/{productId}/forms/{formId}/records/{recordId}', s
     if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
     Csrf::assert();
     $context = current_tenant_product_context((int) $params['productId'], Request::int('branch_id'));
-    $catalog = DashboardFormCatalog::build();
+    $catalog = DashboardFormCatalog::build($context);
     $productSlug = (string) Database::scalar('SELECT slug FROM saas_products WHERE id=?', [$context->productId]);
     try {
         $definition = $catalog['definitions']->get($productSlug, (string) $params['formId']);
@@ -289,7 +289,7 @@ $router->delete('/tenant/products/{productId}/forms/{formId}/records/{recordId}'
     if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
     Csrf::assert();
     $context = current_tenant_product_context((int) $params['productId'], Request::int('branch_id'));
-    $catalog = DashboardFormCatalog::build();
+    $catalog = DashboardFormCatalog::build($context);
     $productSlug = (string) Database::scalar('SELECT slug FROM saas_products WHERE id=?', [$context->productId]);
     try {
         $definition = $catalog['definitions']->get($productSlug, (string) $params['formId']);
@@ -306,7 +306,7 @@ $router->post('/tenant/products/{productId}/forms/{formId}/validate', static fun
     Csrf::assert();
     $context = current_tenant_product_context((int) $params['productId'], Request::int('branch_id'));
     $productSlug = (string) Database::scalar('SELECT slug FROM saas_products WHERE id=?', [$context->productId]);
-    $catalog = DashboardFormCatalog::build();
+    $catalog = DashboardFormCatalog::build($context);
     try {
         $definition = $catalog['definitions']->get($productSlug, (string) $params['formId']);
         $step = Request::string('step');
@@ -324,7 +324,7 @@ $router->post('/tenant/products/{productId}/forms/{formId}/drafts', static funct
     Csrf::assert();
     $context = current_tenant_product_context((int) $params['productId'], Request::int('branch_id'));
     $productSlug = (string) Database::scalar('SELECT slug FROM saas_products WHERE id=?', [$context->productId]);
-    $catalog = DashboardFormCatalog::build();
+    $catalog = DashboardFormCatalog::build($context);
     try {
         $definition = $catalog['definitions']->get($productSlug, (string) $params['formId']);
         $values = Request::input('values', []);
@@ -341,7 +341,7 @@ $router->get('/tenant/products/{productId}/forms/{formId}/drafts/{draftId}', sta
     if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
     $context = current_tenant_product_context((int) $params['productId'], (int) Request::query('branch_id','0'));
     $productSlug = (string) Database::scalar('SELECT slug FROM saas_products WHERE id=?', [$context->productId]);
-    $catalog = DashboardFormCatalog::build();
+    $catalog = DashboardFormCatalog::build($context);
     try {
         $definition = $catalog['definitions']->get($productSlug, (string) $params['formId']);
         $values = (new \App\Dashboard\DashboardFormDraftService())->load($context, $definition, (string) $params['draftId']);
@@ -357,7 +357,7 @@ $router->delete('/tenant/products/{productId}/forms/{formId}/drafts/{draftId}', 
     Csrf::assert();
     $context = current_tenant_product_context((int) $params['productId'], Request::int('branch_id'));
     $productSlug = (string) Database::scalar('SELECT slug FROM saas_products WHERE id=?', [$context->productId]);
-    $catalog = DashboardFormCatalog::build();
+    $catalog = DashboardFormCatalog::build($context);
     try {
         $definition = $catalog['definitions']->get($productSlug, (string) $params['formId']);
         (new \App\Dashboard\DashboardFormDraftService())->delete($context, $definition, (string) $params['draftId']);
@@ -2503,21 +2503,6 @@ $router->post('/tenant/products/{productId}/salon/staff/{staffId}/shifts', stati
     catch (DomainException $e) { Response::error($e->getMessage(),409); }
 });
 
-$router->get('/tenant/products/{productId}/travel/departures/{departureId}', static function (array $params): void {
-    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
-    try {
-        $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
-        Response::ok((new BookingVerticalService())->manifest($context,(int)$params['departureId']));
-    } catch (DomainException $e) { Response::error($e->getMessage(),404); }
-});
-$router->get('/tenant/products/{productId}/travel/departures/{departureId}/history', static function (array $params): void {
-    if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
-    try {
-        $context=current_tenant_product_context((int)$params['productId'],(int)Request::query('branch_id','0'));
-        $history=(new \App\Services\WorkflowReportingService())->historyPage($context,'travel_departure',(int)$params['departureId'],25,Request::int('before_id',0));
-        Response::ok(['history'=>$history]);
-    } catch (DomainException $e) { Response::error('دسترسی به تاریخچه مجاز نیست.',403); }
-});
 $router->post('/tenant/products/{productId}/travel/departures/{departureId}/transition', static function (array $params): void {
     if (!Auth::check()) Response::error('وارد نشده‌ای.',401);
     Csrf::assert();

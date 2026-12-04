@@ -20,6 +20,9 @@ $workflowResource = match ((string) ($manifest['product'] ?? '')) {
          data-content-width="<?= e((string) $layout['content_width']) ?>"
          <?php if (!empty($dashboardProductId)): ?>
          data-workflow-api="<?= e(url('api/index.php/tenant/products/' . (int) $dashboardProductId . '/' . $workflowResource)) ?>"
+         data-shared-workflow-forms-api="<?= e(url('api/index.php/tenant/products/' . (int) $dashboardProductId . '/forms')) ?>"
+         data-shared-workflow-actions-api="<?= e(url('api/index.php/tenant/products/' . (int) $dashboardProductId . '/actions')) ?>"
+         data-shared-workflow-action-engine="<?= !in_array((string) ($manifest['product'] ?? ''), ['restaurant-management', 'cafe-management', 'salon-management', 'education-management'], true) ? '1' : '0' ?>"
          data-workflow-branch="<?= (int) ($dashboard['branch_id'] ?? 0) ?>"
          <?php if (in_array((string) ($manifest['product'] ?? ''), ['restaurant-management', 'cafe-management'], true)): ?>
          data-kitchen-api="<?= e(url('api/index.php/tenant/products/' . (int) $dashboardProductId . '/kitchen')) ?>"
@@ -78,7 +81,7 @@ $workflowResource = match ((string) ($manifest['product'] ?? '')) {
                     <?php if ($widget['type'] === 'table' && is_array($workflow) && !empty($workflow['create_allowed']) && is_array($workflow['fields'] ?? null)): ?>
                         <details class="dashboard-engine__workflow-create">
                             <summary>ثبت رکورد جدید</summary>
-                            <form data-workflow-create-form>
+                            <form data-workflow-create-form data-workflow-form-id="<?= e((string) ($workflow['create_form_id'] ?? 'industry-record-create')) ?>">
                                 <?php if (!empty($workflow['requires_code'])): ?>
                                     <label>کد یکتا
                                         <input type="text" name="code" minlength="2" maxlength="60" pattern="[A-Za-z0-9][A-Za-z0-9._-]{1,59}" required>
@@ -180,6 +183,9 @@ $workflowResource = match ((string) ($manifest['product'] ?? '')) {
                                                     $kitchenLabels = is_array($kitchen) ? ($kitchen['status_labels'] ?? []) : [];
                                                     ?>
                                                     <button type="button" class="dashboard-engine__workflow-detail" data-workflow-detail="<?= (int) ($row['id'] ?? 0) ?>">جزئیات</button>
+                                                    <?php if (!empty($workflow['update_allowed'])): ?>
+                                                        <button type="button" data-workflow-edit="<?= (int) ($row['id'] ?? 0) ?>">ویرایش</button>
+                                                    <?php endif; ?>
                                                     <?php if ($availableTransitions !== []): ?>
                                                         <select aria-label="وضعیت بعدی رکورد <?= (int) ($row['id'] ?? 0) ?>" data-workflow-next>
                                                             <option value="">تغییر وضعیت…</option>

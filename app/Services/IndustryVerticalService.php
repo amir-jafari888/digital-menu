@@ -120,6 +120,11 @@ final class IndustryVerticalService
             ];
         }
 
+        $editableIndustries = ['apparel', 'pet-shop', 'bakery', 'florist', 'laundry'];
+        $editableFields = array_keys($definition['fields']);
+        if (in_array($industry, ['apparel', 'pet-shop'], true)) {
+            $editableFields = array_values(array_diff($editableFields, ['stock_qty']));
+        }
         return [
             'industry' => $industry,
             'subject_type' => $definition['table'],
@@ -127,8 +132,12 @@ final class IndustryVerticalService
             'transitions' => (!$canManage || $industry === 'travel-agency') ? [] : $definition['transitions'],
             'status_labels' => $statusLabels,
             'fields' => $fields,
+            'editable_fields' => in_array($industry, $editableIndustries, true) ? $editableFields : [],
             'can_manage' => $canManage,
             'create_allowed' => $canManage && $industry !== 'travel-agency',
+            'update_allowed' => $canManage && in_array($industry, $editableIndustries, true),
+            'create_form_id' => 'industry-record-create',
+            'update_form_id' => 'industry-record-update',
             'requires_code' => true,
         ];
     }

@@ -58,3 +58,16 @@ The first CI run caught a namespace separator syntax issue; it was corrected. Su
 ## Acceptance rule
 
 This document records delivered implementation work, not final acceptance. Stage 4 is complete only when each applicable workflow has a real domain-service connection, server-side authorization and scope checks, positive and negative tests, usable UI states, and evidence. Any workflow not browser-tested must remain explicitly marked untested.
+
+
+## Shared Forms/Actions Engine bridge (2026-12-05)
+
+The generic vertical workflow dashboard now uses the existing shared engines for common commands:
+
+- `DashboardFormCatalog::build($context)` registers a trusted create form for supported vertical workflows and an edit form only for the five verticals whose domain service explicitly supports safe partial updates (apparel, pet shop, bakery, florist, laundry).
+- Form handlers delegate to `IndustryVerticalService`; they do not issue generic SQL and do not expose delete operations.
+- `DashboardActionCatalog::build($context)` registers `industry.workflow.transition` with status options taken from the server-owned workflow definition. Its handler delegates to the same domain transition service.
+- Dashboard create/edit submissions use the Forms Engine API. Generic vertical state transitions use the Actions Engine API, including authorization, entitlement, rate-limit, audit and idempotency checks.
+- Domain services retain their own module permission, tenant/product/branch scope, transition and invariant checks.
+
+Automated integration assertions cover the generated gym form and transition action metadata. Browser/XAMPP execution and specialist workflows for Education, restaurant/cafe, salon and other domain sub-workflows remain separate acceptance work.
