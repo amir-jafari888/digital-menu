@@ -42,4 +42,15 @@ $sharedRegistry->register($shared,$handler);
 $assert($sharedRegistry->get('education-management','shared.read')['definition']===$shared,'Shared actions must resolve for a concrete product.');
 $assert(count($sharedRegistry->forProduct('education-management'))===1,'Shared actions must appear in product catalogs.');
 $throws(static fn()=>\App\Dashboard\DashboardActionDefinition::fromArray(['id'=>'unsafe.retry','product'=>'education-management','title'=>'Unsafe retry','permission'=>'x','input_schema'=>[],'idempotent'=>false,'retryable'=>true]));
+
+$nested=\App\Dashboard\DashboardActionDefinition::fromArray(['id'=>'nested.demo','product'=>'education-management','title'=>'Nested','permission'=>'education.students.manage','input_schema'=>[
+ ['name'=>'contacts','type'=>'array','max_items'=>2,'items'=>['type'=>'object','fields'=>[
+  ['name'=>'label','type'=>'string','required'=>true,'max_length'=>30],
+  ['name'=>'channels','type'=>'array','max_items'=>2,'items'=>['type'=>'enum','enum'=>['email','phone']]]
+ ]]]
+]]);
+$nestedOk=(new \App\Dashboard\DashboardActionValidator())->validate($nested,['contacts'=>[['label'=>'primary','channels'=>['email','phone']]]]);
+$assert($nestedOk['valid'],'Nested object and bounded array validation must accept valid input.');
+$nestedBad=(new \App\Dashboard\DashboardActionValidator())->validate($nested,['contacts'=>[['label'=>'primary','unexpected'=>true]]]);
+$assert(!$nestedBad['valid'],'Nested objects must reject unknown fields.');
 echo "DashboardActionEngineTest: OK\n";
