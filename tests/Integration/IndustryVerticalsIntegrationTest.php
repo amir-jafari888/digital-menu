@@ -243,6 +243,14 @@ foreach($products as $industry=>$definition){
     $planIds[$industry]=$planId;
 
 $gymContext=$contexts['gym'];
+$dashboardWorkflow=$service->dashboardDefinition($gymContext);
+verticalAssert(
+    is_array($dashboardWorkflow)
+    && ($dashboardWorkflow['industry']??'')==='gym'
+    && ($dashboardWorkflow['subject_type']??'')==='gym_memberships'
+    && in_array('suspended',$dashboardWorkflow['transitions']['active']??[],true),
+    'Dashboard workflow metadata must expose the exact server-owned transitions for the authorized industry.'
+);
 $gymToday=(string)Database::scalar('SELECT CURRENT_DATE');
 $gymEnds=(new DateTimeImmutable($gymToday))->modify('+7 days')->format('Y-m-d');
 $attendanceMembership=$service->create($gymContext,['code'=>'GYM-ATTENDANCE-01','member_name'=>'Attendance Member','plan_name'=>'Seven day pass','starts_at'=>$gymToday,'ends_at'=>$gymEnds,'session_limit'=>1,'sessions_used'=>0]);
