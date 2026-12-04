@@ -1134,6 +1134,17 @@ phase4Expect(DomainException::class,static function()use($education,$contexts,$c
 $education->markAttendance($contexts['education'],$classId,$studentId,$classStart->format('Y-m-d'),'present','First session');
 $attendance=$education->attendance($contexts['education'],$classId,$classStart->format('Y-m-d'));
 phase4Assert(count($attendance)===1&&$attendance[0]['status']==='present','Attendance must be recorded and readable within the class scope.');
+$educationAttendanceTable=$educationDashboardProviders->resolve(
+    ['id'=>'attendance-table','type'=>'table','title'=>'Attendance'],
+    $contexts['education']
+);
+phase4Assert(
+    $educationAttendanceTable['state']==='ready'
+        && ($educationAttendanceTable['data']['rows'][0]['full_name']??'')==='Student One'
+        && ($educationAttendanceTable['data']['rows'][0]['status']??'')==='حاضر'
+        && ($educationAttendanceTable['data']['rows'][0]['class_title']??'')==='PHP Basics - Group A',
+    'Education dashboard attendance history must expose only scoped attendance with localized status labels.'
+);
 $classTwoStart=$classStart->modify('+30 days');$classTwoEnd=$classTwoStart->modify('+60 minutes');
 $classTwoId=$education->createClass($contexts['education'],['course_id'=>$courseId,'title'=>'PHP Basics - Group B','instructor_name'=>'Instructor','starts_at'=>$classTwoStart->format('Y-m-d H:i:s'),'ends_at'=>$classTwoEnd->format('Y-m-d H:i:s'),'capacity'=>2]);
 $classTwoBooking=$education->linkClassBooking($contexts['education'],$classTwoId,['classroom_resource_id'=>$classroomResourceId,'instructor_resource_id'=>$instructorResourceId]);
