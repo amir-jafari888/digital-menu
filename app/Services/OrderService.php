@@ -6,6 +6,7 @@ namespace App\Services;
 use App\Core\Code;
 use App\Core\Database;
 use App\Core\Logger;
+use App\Core\TenantContext;
 use App\Core\Validator;
 use App\Models\Customer;
 use App\Models\Menu;
@@ -25,6 +26,50 @@ final class OrderService
     private const MAX_LINES = 40;
     private const MAX_QTY_PER_LINE = 20;
     private const MAX_TOTAL_QTY = 60;
+
+    /** Shared order lifecycle definition used by both the service and dashboard UI. */
+    private const STATUS_TRANSITIONS = [
+        'pending' => ['confirmed', 'canceled'],
+        'confirmed' => ['preparing', 'canceled'],
+        'preparing' => ['ready', 'canceled'],
+        'ready' => ['completed', 'canceled'],
+        'completed' => [],
+        'canceled' => [],
+    ];
+
+    /** @return array<string,mixed> */
+    public static function dashboardWorkflowDefinition(TenantContext $context): array
+    {
+        (new AuthorizationService())->require($context, 'orders.update');
+
+        return [
+            'industry' => 'restaurant',
+            'subject_type' => 'order',
+            'statuses' => Order::STATUSES,
+            'transitions' => self::STATUS_TRANSITIONS,
+            'status_labels' => Order::STATUS_LABELS,
+        ];
+    }
+
+    /** @return array<string,mixed> */
+    public static function dashboardDetail(TenantContext $context, int $orderId): array
+    {
+        (new AuthorizationService())->require($context, 'orders.view');
+        if ($orderId < 1) {
+            throw new \\InvalidArgumentException('Invalid order identifier.');
+        }
+
+        $order = Database::one(
+            'SELECT id,code,type,status,subtotal,total,placed_at,completed_at,table_id,customer_id
+             FROM orders WHERE id=? AND tenant_id=? AND saas_product_id=? AND branch_id=?',
+            [$orderId, $context->tenantId, $context->productId, $context->branchId]
+        );
+        if ($order === null) {
+            throw new \\DomainException('Order not found in the selected tenant and branch.');
+        }
+
+        return $order;
+    }
 
     /**
      * @param array<string, mixed> $input  items[], type, note, customer_phone, customer_name
@@ -246,6 +291,17 @@ final class OrderService
                 );
             }
 
+            if ($context !== null) {
+                (new WorkflowReportingService())->recordTransition(
+                    $context,
+                    'order',
+                    $orderId,
+                    'status.changed',
+                    $current,
+                    $status,
+                    ''
+                );
+            }
             $pdo->commit();
         } catch (Throwable $e) {
             if ($pdo->inTransaction()) $pdo->rollBack();
@@ -381,7 +437,7 @@ final class OrderService
      * Move an order through the allowed state machine.
      * @return array{ok: bool, error?: string}
      */
-    public static function updateStatus(int $orderId, int $tenantId, string $status, int $actorUserId, ?int $productId = null, ?int $branchId = null): array
+    public static function updateStatus(int $orderId, int $tenantId, string $status, int $actorUserId, ?int $productId = null, ?int $branchId = null, ?TenantContext $context = null): array
     {
         $order = $productId !== null
             ? ($branchId !== null
@@ -396,14 +452,7 @@ final class OrderService
         }
 
         $current = (string) $order['status'];
-        $allowed = [
-            'pending'   => ['confirmed', 'canceled'],
-            'confirmed' => ['preparing', 'canceled'],
-            'preparing' => ['ready', 'canceled'],
-            'ready'     => ['completed', 'canceled'],
-            'completed' => [],
-            'canceled'  => [],
-        ];
+        $allowed = self::STATUS_TRANSITIONS;
 
         if ($productId === null) {
             if ($status === $current) return ['ok' => true];
