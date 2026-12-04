@@ -96,3 +96,15 @@
 .dashboard-engine__workflow-dialog [data-workflow-detail-content] dd{margin:0;overflow-wrap:anywhere}
 .dashboard-engine__workflow-dialog [data-workflow-detail-content] ol{padding-inline-start:24px}
 @media(max-width:640px){.dashboard-engine__workflow-actions{min-width:210px}.dashboard-engine__workflow-dialog [data-workflow-detail-content] dl{grid-template-columns:1fr;gap:4px}.dashboard-engine__workflow-dialog [data-workflow-detail-content] dd{margin-bottom:10px}}
+
+
+.dashboard-engine__workflow-create{margin:0 0 14px;padding:12px 14px;border:1px solid var(--dashboard-outline,#d6ddd7);border-radius:12px;background:var(--dashboard-surface,#fff)}
+.dashboard-engine__workflow-create summary{cursor:pointer;font-weight:700}
+.dashboard-engine__workflow-create form{display:grid;gap:12px;margin-top:14px}
+.dashboard-engine__workflow-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.dashboard-engine__workflow-create label{display:grid;gap:6px;font-size:.9rem}
+.dashboard-engine__workflow-create input{width:100%;min-width:0;border:1px solid var(--dashboard-outline,#d6ddd7);border-radius:8px;padding:9px;background:var(--dashboard-background,#fff);color:inherit;font:inherit}
+.dashboard-engine__workflow-create button{justify-self:start;border:0;border-radius:9px;padding:9px 16px;background:var(--dashboard-primary,#245b45);color:#fff;font:inherit;cursor:pointer}
+.dashboard-engine__workflow-create button:disabled{opacity:.6;cursor:wait}
+.dashboard-engine__workflow-form-error{margin:0;color:#a12626;font-size:.88rem}
+@media(max-width:640px){.dashboard-engine__workflow-form-grid{grid-template-columns:1fr}}
