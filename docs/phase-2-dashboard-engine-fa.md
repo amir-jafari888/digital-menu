@@ -16,6 +16,7 @@
 - **SaaS Preview UI:** مسیرهای `saas/{industry}` در صورت وجود Manifest معتبر، رابط Sidebar/Page/Widget را از همان JSON رندر می‌کنند؛ دو محصول رستوران و سالن زیبایی فعلاً نمونه قابل مشاهده دارند.
 - **Preview Data Boundary:** مقادیر نمودار، آمار، فعالیت و جدول در این رابط صرفاً Fixture ثابت هستند؛ این صفحه هیچ داده Tenant/Branch یا سرویس عملیاتی را نمی‌خواند و جایگزین داشبورد احراز هویت‌شده نیست.
 - **Preview Test:** تست `tests/Unit/DashboardPreviewViewTest.php` ساختار RTL، بارگذاری CSS، عنوان صفحه و برچسب داده آزمایشی را بررسی می‌کند.
+- **Forms Engine API (partial):** کاتالوگ سروری، دریافت Schema، اعتبارسنجی و ایجاد هنرجو در محصول Education به Domain Service واقعی متصل شده‌اند؛ Draft رمزنگاری‌شده نیز API و CLI نگهداری دارد، اما تا opt-in فرم فعال نیست. فرم‌های سایر محصولات و update/delete دامنه‌ای هنوز به adapter واقعی نیاز دارند.
 - **Authenticated Admin Rendering (partial):** داشبورد اصلی کاربران Tenant برای محصولات غیر legacy از `ProductAccessService`، `TenantContext`، Manifest مجازشده و `DashboardPageService` استفاده می‌کند؛ محصول generic قدیمی `menuchi-core` روی داشبورد سازگاری قبلی باقی می‌ماند.
 - **Operational Widget Providers:** Restaurant و Salon Providerهای تخصصی سفارش/نوبت دارند. برای ۱۹ محصول دیگر نیز Provider مشترک و whitelist‌شده برای شمارش ثبت‌های امروز، روند هفت‌روزه و جدول رکوردها اضافه شده است؛ همه Queryها دقیقاً Tenant + Product + Branch را فیلتر می‌کنند و فقط شناسه، وضعیت و زمان را می‌خوانند. Provider مالی و Activity همچنان تا تصویب قرارداد مالی و اتصال منبع رخداد، صریحاً unavailable برمی‌گردانند.
 - **Navigation Safety:** هر آیتم Sidebar فقط وقتی نمایش داده می‌شود که `id` آن به یک Page مجاز در همان Manifest وصل باشد؛ لینک‌ها از Route مشترک `/dashboard/{pageId}` عبور می‌کنند و به Controllerهای legacy با scope گسترده متصل نمی‌شوند. انتخابگر شعبه فقط شعبه‌های فعال مجاز برای Membership را نشان می‌دهد؛ `branch_id` بین صفحات حفظ و در هر درخواست دوباره اعتبارسنجی می‌شود.
@@ -41,7 +42,7 @@
 
 ## موارد باقی‌مانده برای پذیرش کامل فاز
 
-1. تکمیل عملیات صفحات Manifest؛ مسیر مشترک `/dashboard/{pageId}` و رندر صفحه‌های موجود پیاده شده، اما جدول‌ها فعلاً read-only هستند و فرم‌ها/Mutationهای CRUD باید به APIهای Product/Branch-scoped متصل شوند.
+1. تکمیل UI رندر فرم و Stepper در فاز ۷؛ API پایه Schema/Validate/Create برای فرم Education موجود است، اما فرم‌های دیگر تا زمان اتصال به Domain Service معتبر اضافه نمی‌شوند؛ فرم Education اکنون create/update و archive نرم دارد.
 2. تکمیل Providerهای تخصصی هر صنف، Activity stream و قرارداد KPIهای مالی؛ Providerهای عمومی ۱۹ محصول اکنون فقط رکوردهای پایه را می‌خوانند و جایگزین گزارش‌های تخصصی یا عملیات CRUD نیستند.
 3. تکمیل فرم‌ها، عملیات CRUD و Workflowهای تخصصی هر محصول؛ Providerهای عمومی فعلی فقط آمار پایه، روند ثبت و جدول read-only ارائه می‌کنند.
 4. تست مرورگر در محیط اجرایی PHP/MySQL برای RTL، Responsive، Loading، Empty، Error و Success و بررسی تعاملی Branch selector.
