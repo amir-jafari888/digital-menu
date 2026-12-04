@@ -7,7 +7,6 @@ $showPricingHead = $showPricingHead ?? true;
 ?>
 <div class="section-head section-head--center" data-reveal="up">
     <?php if ($showPricingHead): ?>
-        <span class="kicker"><span class="kicker__dot" aria-hidden="true"></span>تعرفه‌ی شفاف</span>
         <h2 class="section-head__title">پلنی که با کسب‌وکارت رشد می‌کند</h2>
         <p class="section-head__lead">از یک منوی ساده شروع کن و هر وقت آماده بودی، باشگاه مشتریان و تبلیغات را اضافه کن.</p>
     <?php else: ?>

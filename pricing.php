@@ -40,7 +40,6 @@ require __DIR__ . '/partials/header.php';
     <section class="section section--alt">
         <div class="wrap">
             <div class="section-head section-head--center" data-reveal="up">
-                <span class="kicker"><span class="kicker__dot" aria-hidden="true"></span>مقایسه</span>
                 <h2 class="section-head__title">کدام پلن مناسب توست؟</h2>
                 <p class="section-head__lead">یک نگاه سریع به تفاوت امکانات.</p>
             </div>
@@ -67,7 +66,6 @@ require __DIR__ . '/partials/header.php';
     <section class="section">
         <div class="wrap">
             <div class="section-head" data-reveal="up">
-                <span class="kicker"><span class="kicker__dot" aria-hidden="true"></span>سوال‌های پرداخت</span>
                 <h2 class="section-head__title">چند سوال رایج</h2>
             </div>
             <div class="faq-list" style="max-width:820px;">

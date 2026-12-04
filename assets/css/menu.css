@@ -5,9 +5,7 @@
 
 .menu-page {
     min-height: 100dvh;
-    background:
-        radial-gradient(1200px 420px at 100% -10%, rgba(168, 242, 198, 0.45), transparent 70%),
-        var(--md-sys-color-background);
+    background: var(--md-sys-color-background);
     padding-bottom: 112px;
     color: var(--md-sys-color-on-surface);
 }

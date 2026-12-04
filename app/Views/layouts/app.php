@@ -205,7 +205,6 @@ if (is_array($dashboardManifest)) {
                 </button>
 
                 <div class="admin-topbar__heading">
-                    <p class="admin-topbar__eyebrow"><?= e($tenantName) ?></p>
                     <h1 class="admin-topbar__title"><?= e($pageTitle) ?></h1>
                 </div>
 

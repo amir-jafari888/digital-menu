@@ -69,7 +69,6 @@ require __DIR__ . '/partials/header.php';
     <section class="section section--alt">
         <div class="wrap">
             <div class="section-head" data-reveal="up">
-                <span class="kicker"><span class="kicker__dot" aria-hidden="true"></span>در عمل</span>
                 <h2 class="section-head__title">از منو تا مشتری، یک مسیر</h2>
                 <p class="section-head__lead">هر بخش روی بخش قبلی سوار می‌شود؛ لازم نیست ابزارهای جداگانه بخری.</p>
             </div>

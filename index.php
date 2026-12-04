@@ -20,7 +20,6 @@ require __DIR__ . '/partials/header.php';
     <section class="hero" id="top" data-enter>
         <div class="wrap hero__grid">
             <div class="hero__copy">
-                <span class="kicker" data-enter style="--enter-delay: 40ms"><span class="kicker__dot" aria-hidden="true"></span>منوی دیجیتال، باشگاه مشتریان و تبلیغات</span>
                 <h1 class="hero__title" data-enter style="--enter-delay: 110ms">منوی دیجیتال، مشتری وفادار،<br><span class="accent underline">رشد بی‌وقفه.</span></h1>
                 <p class="hero__lead" data-enter style="--enter-delay: 180ms">منوچی منوی کافه و رستورانت را به یک تجربه‌ی سریع تبدیل می‌کند، باشگاه مشتریان می‌سازد و کسب‌وکارت را در اپ سراغ به مشتری‌های تازه معرفی می‌کند.</p>
                 <div class="hero__actions" data-enter style="--enter-delay: 250ms">
@@ -157,7 +156,6 @@ require __DIR__ . '/partials/header.php';
                 <div class="paper" role="img" aria-label="نمونهٔ مرحله‌بندی ساخت منو">
                     <div class="paper__head"><span class="paper__logo">منوچی<span aria-hidden="true">.</span></span><span class="paper__progress">مرحله ۲ از ۳</span></div>
                     <div class="progress-track"><span></span></div>
-                    <span class="paper__eyebrow">منوی شما</span>
                     <h3>چی سرو می‌کنی؟</h3>
                     <p>اولین دسته‌بندی‌ات را انتخاب کن یا بساز.</p>
                     <div class="category-option is-selected"><span class="category-option__emoji" aria-hidden="true">☕</span><span class="category-option__text"><strong>نوشیدنی گرم</strong><small>۸ محصول</small></span><span class="category-option__check" aria-hidden="true"></span></div>

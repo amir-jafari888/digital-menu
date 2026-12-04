@@ -33,7 +33,6 @@ require __DIR__ . '/partials/header.php';
             <div class="spotlight__card" data-reveal="up">
                 <div class="spotlight__grid">
                     <div class="spotlight__copy">
-                        <span class="kicker"><span class="kicker__dot" aria-hidden="true"></span>تبلیغی که دیده می‌شود</span>
                         <h2 class="spotlight__title">تبلیغ، بخشی از تجربه‌ی کاربر است.</h2>
                         <p class="spotlight__lead">تبلیغ در اپ سراغ شبیه یک تبلیغ مزاحم نیست؛ در جریان طبیعی اپ و کنار محتوایی که کاربر دنبالش است نمایش داده می‌شود.</p>
                         <ul class="spotlight__list">
@@ -58,7 +57,6 @@ require __DIR__ . '/partials/header.php';
     <section class="section section--alt">
         <div class="wrap">
             <div class="section-head section-head--center" data-reveal="up">
-                <span class="kicker"><span class="kicker__dot" aria-hidden="true"></span>قالب‌های تبلیغاتی</span>
                 <h2 class="section-head__title">برای هر هدفی، یک قالب</h2>
                 <p class="section-head__lead">از معرفی کسب‌وکار تا برگرداندن مشتری قبلی؛ قالب مناسب را انتخاب کن.</p>
             </div>
@@ -86,7 +84,6 @@ require __DIR__ . '/partials/header.php';
         <div class="wrap split">
             <div class="split__copy">
                 <div class="section-head" data-reveal="up">
-                    <span class="kicker"><span class="kicker__dot" aria-hidden="true"></span>اندازه‌گیری</span>
                     <h2 class="section-head__title">بدان چه چیزی جواب می‌دهد</h2>
                     <p class="section-head__lead">هر کمپین گزارش خودش را دارد؛ هزینه، بازدید، کلیک و سفارش را کنار هم ببین.</p>
                 </div>

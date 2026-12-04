@@ -14,8 +14,7 @@
 }
 
 .section--alt {
-    background: var(--md-sys-color-surface-container-low);
-    border-block: 1px solid var(--md-sys-color-outline-variant);
+    background: transparent;
 }
 
 .section-head {
@@ -50,10 +49,7 @@
     position: relative;
     overflow: hidden;
     padding-block: clamp(36px, 5vw, 64px) clamp(48px, 7vw, 84px);
-    background:
-        radial-gradient(60% 55% at 82% 8%, var(--md-sys-color-primary-container) 0%, transparent 62%),
-        radial-gradient(45% 45% at 6% 30%, var(--md-sys-color-tertiary-container) 0%, transparent 70%),
-        var(--md-sys-color-background);
+    background: var(--md-sys-color-background);
 }
 
 .hero__grid {
@@ -464,8 +460,6 @@
 .stats {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    border-block: 1px solid var(--md-sys-color-outline-variant);
-    background: var(--md-sys-color-surface-container-lowest);
 }
 
 .stats__item {
@@ -474,10 +468,6 @@
     gap: 4px;
     padding: 24px clamp(16px, 3vw, 32px);
     text-align: center;
-}
-
-.stats__item + .stats__item {
-    border-inline-start: 1px solid var(--md-sys-color-outline-variant);
 }
 
 .stats__item strong {
@@ -1309,8 +1299,7 @@
 
 .site-footer {
     padding-top: clamp(40px, 6vw, 64px);
-    background: var(--md-sys-color-surface-container-low);
-    border-top: 1px solid var(--md-sys-color-outline-variant);
+    background: transparent;
 }
 
 .footer-grid {
@@ -1409,9 +1398,7 @@
     position: relative;
     overflow: hidden;
     padding-block: clamp(40px, 6vw, 72px) clamp(28px, 4vw, 48px);
-    background:
-        radial-gradient(50% 60% at 85% 0%, var(--md-sys-color-primary-container) 0%, transparent 60%),
-        var(--md-sys-color-background);
+    background: var(--md-sys-color-background);
 }
 
 .page-hero__inner {
@@ -1917,14 +1904,6 @@ html.m-enter-done [data-enter] {
 
     .stats {
         grid-template-columns: 1fr 1fr;
-    }
-
-    .stats__item:nth-child(3) {
-        border-inline-start: 0;
-    }
-
-    .stats__item:nth-child(n + 3) {
-        border-top: 1px solid var(--md-sys-color-outline-variant);
     }
 
     .feature-grid,

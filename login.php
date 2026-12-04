@@ -78,7 +78,6 @@ require __DIR__ . '/partials/header.php';
 <main id="main-content">
     <div class="auth-shell">
         <aside class="auth-aside" aria-label="مزایای منوچی">
-            <span class="kicker" style="background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.24);color:#eaffef;"><span class="kicker__dot" aria-hidden="true"></span>خوش برگشتی</span>
             <h2>همه‌چیز از همان‌جایی که رها کردی</h2>
             <p>وارد شو و منو، سفارش‌ها و مشتری‌های باشگاه را در یک پنل ببین.</p>
             <ul class="auth-aside__list">

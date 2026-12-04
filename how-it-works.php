@@ -54,7 +54,6 @@ require __DIR__ . '/partials/header.php';
                 <div class="paper" role="img" aria-label="نمونهٔ مرحلهٔ دوم ساخت منو">
                     <div class="paper__head"><span class="paper__logo">منوچی<span aria-hidden="true">.</span></span><span class="paper__progress">مرحله ۲ از ۳</span></div>
                     <div class="progress-track"><span></span></div>
-                    <span class="paper__eyebrow">منوی شما</span>
                     <h3>چی سرو می‌کنی؟</h3>
                     <p>اولین دسته‌بندی‌ات را انتخاب کن یا بساز.</p>
                     <div class="category-option is-selected"><span class="category-option__emoji" aria-hidden="true">☕</span><span class="category-option__text"><strong>نوشیدنی گرم</strong><small>۸ محصول</small></span><span class="category-option__check" aria-hidden="true"></span></div>
@@ -69,7 +68,6 @@ require __DIR__ . '/partials/header.php';
     <section class="section section--alt">
         <div class="wrap">
             <div class="section-head section-head--center" data-reveal="up">
-                <span class="kicker"><span class="kicker__dot" aria-hidden="true"></span>بعد از انتشار</span>
                 <h2 class="section-head__title">منو که منتشر شد، تازه شروع کار است</h2>
                 <p class="section-head__lead">سفارش بگیر، مشتری را نگه دار و از نتیجه یاد بگیر.</p>
             </div>
@@ -96,7 +94,6 @@ require __DIR__ . '/partials/header.php';
     <section class="section">
         <div class="wrap">
             <div class="section-head" data-reveal="up">
-                <span class="kicker"><span class="kicker__dot" aria-hidden="true"></span>سوال‌های رایج</span>
                 <h2 class="section-head__title">قبل از شروع بدان</h2>
             </div>
             <div class="faq-list" style="max-width:820px;">

@@ -74,7 +74,6 @@ $initial    = mb_substr($tenantName, 0, 1);
           data-table-label="<?= e($table === null ? '' : (string) $table['label']) ?>">
 
         <section class="menu-hero">
-            <p class="menu-hero__eyebrow"><?= e($menuName) ?></p>
             <h1 class="menu-hero__title"><?= e($tenantName) ?></h1>
             <?php if (($menu['tenant_description'] ?? '') !== ''): ?>
                 <p class="menu-hero__desc"><?= e((string) $menu['tenant_description']) ?></p>

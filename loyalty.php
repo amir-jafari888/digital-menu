@@ -33,7 +33,6 @@ require __DIR__ . '/partials/header.php';
             <div class="spotlight__card spotlight__card--accent" data-reveal="up">
                 <div class="spotlight__grid">
                     <div class="spotlight__copy">
-                        <span class="kicker"><span class="kicker__dot" aria-hidden="true"></span>وفاداری، ساده و قابل اندازه‌گیری</span>
                         <h2 class="spotlight__title">هر سفارش، یک قدم به مشتری وفادار.</h2>
                         <p class="spotlight__lead">قانون امتیاز را خودت تعیین می‌کنی: چند تومان سفارش، چند امتیاز. مشتری امتیاز جمع می‌کند و آن را به تخفیف یا سفارش رایگان تبدیل می‌کند.</p>
                         <ul class="spotlight__list">
@@ -58,7 +57,6 @@ require __DIR__ . '/partials/header.php';
     <section class="section section--alt">
         <div class="wrap">
             <div class="section-head section-head--center" data-reveal="up">
-                <span class="kicker"><span class="kicker__dot" aria-hidden="true"></span>چطور کار می‌کند</span>
                 <h2 class="section-head__title">سه قدم تا یک باشگاه فعال</h2>
                 <p class="section-head__lead">بدون پیچیدگی و بدون ابزار اضافه؛ از همان پنل منوچی.</p>
             </div>
@@ -73,7 +71,6 @@ require __DIR__ . '/partials/header.php';
     <section class="section">
         <div class="wrap">
             <div class="section-head" data-reveal="up">
-                <span class="kicker"><span class="kicker__dot" aria-hidden="true"></span>سطح‌بندی</span>
                 <h2 class="section-head__title">مشتری‌های بهتر، پاداش بهتر</h2>
                 <p class="section-head__lead">سطح هر مشتری را بر اساس مجموع سفارش‌ها تعیین کن و برای هر سطح پاداش متفاوت بگذار.</p>
             </div>
