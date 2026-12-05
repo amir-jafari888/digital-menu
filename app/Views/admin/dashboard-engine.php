@@ -195,6 +195,11 @@ $workflowResource = match ((string) ($manifest['product'] ?? '')) {
                             <strong><?= e(fa_digits((string) ($widget['data']['value'] ?? 0))) ?></strong>
                             <span><?= e((string) ($widget['data']['unit'] ?? '')) ?></span>
                         </div>
+                        <?php if (is_array($widget['data']['definition'] ?? null)): ?>
+                            <p class="dashboard-engine__kpi-formula" title="<?= e('منبع داده: ' . (string) ($widget['data']['definition']['source'] ?? '')) ?>">
+                                مبنای محاسبه: <?= e((string) ($widget['data']['definition']['formula'] ?? '')) ?>
+                            </p>
+                        <?php endif; ?>
                         <?php if (is_array($widget['data']['comparison'] ?? null)): ?>
                             <?php $comparison = $widget['data']['comparison']; ?>
                             <p class="dashboard-engine__kpi-comparison">
