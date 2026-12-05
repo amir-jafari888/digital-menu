@@ -50,6 +50,7 @@ $_SERVER['REMOTE_ADDR'] = '203.0.113.20';
 $assert(!\App\Core\Security::isHttps(), 'Forwarded HTTPS from an untrusted peer must be ignored.');
 unset($_SERVER['HTTP_X_FORWARDED_PROTO'], $_SERVER['REMOTE_ADDR'], $_SERVER['SERVER_PORT']);
 putenv('TEST_TRUSTED_PROXY=');
+$_SERVER['HTTPS'] = 'on';
 $_SERVER['HTTP_ORIGIN'] = 'https://alias.example.test';
 $assert(!\App\Core\Csrf::sameOrigin(), 'Configured APP_URL must not be broadened by an arbitrary Host header.');
 putenv('TEST_APP_URL=');
