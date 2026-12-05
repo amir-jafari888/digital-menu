@@ -82,38 +82,41 @@ final class Csrf
         $sourceHost = strtolower(rtrim((string) $parts['host'], '.'));
         $sourcePort = (int) ($parts['port'] ?? ($sourceScheme === 'https' ? 443 : 80));
 
-        // The configured application origin is authoritative; the current Host
-        // is also accepted for local installations with a path-based app URL.
+        $requestScheme = Security::isHttps() ? 'https' : 'http';
         $origins = [];
         $appUrl = (string) config('app.url', '');
         if ($appUrl !== '') {
+            // In production APP_URL is authoritative; do not broaden it with an
+            // arbitrary Host header or accept a different configured scheme.
             $app = parse_url($appUrl);
-            if (is_array($app) && isset($app['scheme'], $app['host'])) {
-                $scheme = strtolower((string) $app['scheme']);
-                if (in_array($scheme, ['http', 'https'], true)) {
-                    $origins[] = [
-                        'scheme' => $scheme,
-                        'host' => strtolower(rtrim((string) $app['host'], '.')),
-                        'port' => (int) ($app['port'] ?? ($scheme === 'https' ? 443 : 80)),
-                    ];
-                }
+            if (!is_array($app) || !isset($app['scheme'], $app['host'])) {
+                return false;
             }
-        }
-
-        $requestScheme = Security::isHttps() ? 'https' : 'http';
-        foreach ([(string) ($_SERVER['HTTP_HOST'] ?? ''), (string) ($_SERVER['SERVER_NAME'] ?? '')] as $hostHeader) {
-            if ($hostHeader === '') {
-                continue;
-            }
-            $host = parse_url('//' . $hostHeader);
-            if (!is_array($host) || empty($host['host'])) {
-                continue;
+            $scheme = strtolower((string) $app['scheme']);
+            if ($scheme !== $requestScheme || !in_array($scheme, ['http', 'https'], true)) {
+                return false;
             }
             $origins[] = [
-                'scheme' => $requestScheme,
-                'host' => strtolower(rtrim((string) $host['host'], '.')),
-                'port' => (int) ($host['port'] ?? ($requestScheme === 'https' ? 443 : 80)),
+                'scheme' => $scheme,
+                'host' => strtolower(rtrim((string) $app['host'], '.')),
+                'port' => (int) ($app['port'] ?? ($scheme === 'https' ? 443 : 80)),
             ];
+        } else {
+            // Local installations may not define APP_URL; use the request host.
+            foreach ([(string) ($_SERVER['HTTP_HOST'] ?? ''), (string) ($_SERVER['SERVER_NAME'] ?? '')] as $hostHeader) {
+                if ($hostHeader === '') {
+                    continue;
+                }
+                $host = parse_url('//' . $hostHeader);
+                if (!is_array($host) || empty($host['host'])) {
+                    continue;
+                }
+                $origins[] = [
+                    'scheme' => $requestScheme,
+                    'host' => strtolower(rtrim((string) $host['host'], '.')),
+                    'port' => (int) ($host['port'] ?? ($requestScheme === 'https' ? 443 : 80)),
+                ];
+            }
         }
 
         foreach ($origins as $origin) {
