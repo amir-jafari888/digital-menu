@@ -78,7 +78,11 @@ final class WidgetEngine
                     default => null,
                 };
                 if ($definition !== null && (is_int($data['value'] ?? null) || is_float($data['value'] ?? null))) {
-                    $data = (new DashboardKpiEngine())->present($definition, $data, null, 'today');
+                    $previous = array_key_exists('previous_value', $data)
+                        ? ['value' => $data['previous_value']]
+                        : null;
+                    unset($data['previous_value']);
+                    $data = (new DashboardKpiEngine())->present($definition, $data, $previous, 'today');
                 }
             }
 
