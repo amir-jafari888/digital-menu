@@ -750,14 +750,14 @@ $inventoryBridge->moveStock($floristContext,$floristWrap,'purchase','10.000',nul
 verticalExpect(DomainException::class,static function()use($service,$floristContext,$floristRecordId):void{
     $service->transition($floristContext,$floristRecordId,'preparing');
 },'Florist preparation must require an explicit material plan.');
-$floristPlan=$materialEngine->saveRecipe($floristContext,'florist',$floristRecordId,['lines'=>[['inventory_item_id'=>$floristStem,'quantity_per_basis'=>'12.000'],['inventory_item_id'=>$floristWrap,'quantity_per_basis'=>'1.000']]]);
+$floristPlan=$materialEngine->saveRecipe($floristContext,'florist',$floristRecordId,[['inventory_item_id'=>$floristStem,'quantity_per_basis'=>'12.000'],['inventory_item_id'=>$floristWrap,'quantity_per_basis'=>'1.000']]);
 verticalAssert($floristPlan>0,'Florist material plan must be saved with explicit per-order quantities.');
-$materialEngine->saveRecipe($floristContext,'florist',$floristRecordId,['lines'=>[['inventory_item_id'=>$floristStem,'quantity_per_basis'=>'99.000']]]);
+$materialEngine->saveRecipe($floristContext,'florist',$floristRecordId,[['inventory_item_id'=>$floristStem,'quantity_per_basis'=>'99.000']]);
 verticalExpect(DomainException::class,static function()use($service,$floristContext,$floristRecordId):void{
     $service->transition($floristContext,$floristRecordId,'preparing');
 },'Insufficient florist materials must reject preparation without partial posting.');
 verticalAssert((string)Database::scalar('SELECT status FROM florist_orders WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=0',[$floristRecordId,$floristContext->tenantId,$floristContext->productId])==='confirmed','Failed florist material posting must roll back the workflow transition.');
-$materialEngine->saveRecipe($floristContext,'florist',$floristRecordId,['lines'=>[['inventory_item_id'=>$floristStem,'quantity_per_basis'=>'12.000'],['inventory_item_id'=>$floristWrap,'quantity_per_basis'=>'1.000']]]);
+$materialEngine->saveRecipe($floristContext,'florist',$floristRecordId,[['inventory_item_id'=>$floristStem,'quantity_per_basis'=>'12.000'],['inventory_item_id'=>$floristWrap,'quantity_per_basis'=>'1.000']]);
 $service->transition($floristContext,$floristRecordId,'preparing');
 $service->transition($floristContext,$floristRecordId,'preparing');
 $floristStemBalance=(float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$floristStem]);
@@ -765,7 +765,7 @@ $floristWrapBalance=(float)Database::scalar('SELECT quantity_on_hand FROM invent
 verticalAssert(abs($floristStemBalance-18.0)<0.001&&abs($floristWrapBalance-9.0)<0.001,'Florist recipe must consume per-order quantities once, including on repeated transitions.');
 verticalAssert((int)($materialEngine->recipe($floristContext,'florist',$floristRecordId)['consumption']['id']??0)>0,'Florist material consumption must be auditable.');
 verticalExpect(DomainException::class,static function()use($materialEngine,$floristContext,$floristRecordId,$floristStem):void{
-    $materialEngine->saveRecipe($floristContext,'florist',$floristRecordId,['lines'=>[['inventory_item_id'=>$floristStem,'quantity_per_basis'=>'1.000']]]);
+    $materialEngine->saveRecipe($floristContext,'florist',$floristRecordId,[['inventory_item_id'=>$floristStem,'quantity_per_basis'=>'1.000']]);
 },'Consumed florist material plans must be immutable.');
 $service->transition($floristContext,$floristRecordId,'ready');
 $service->transition($contexts['florist'],$recordIds['florist'],'delivered');
@@ -789,7 +789,7 @@ $inventoryBridge->moveStock($laundryContext,$laundryChem,'purchase','5.000',null
 verticalExpect(DomainException::class,static function()use($service,$laundryContext,$laundryRecordId):void{
     $service->transition($laundryContext,$laundryRecordId,'washing');
 },'Laundry washing must require an explicit chemical consumption plan.');
-$laundryPlan=$materialEngine->saveRecipe($laundryContext,'laundry',$laundryRecordId,['lines'=>[['inventory_item_id'=>$laundryChem,'quantity_per_basis'=>'0.100']]]);
+$laundryPlan=$materialEngine->saveRecipe($laundryContext,'laundry',$laundryRecordId,[['inventory_item_id'=>$laundryChem,'quantity_per_basis'=>'0.100']]]);
 verticalAssert($laundryPlan>0,'Laundry material plan must be saved with explicit per-item quantities.');
 $service->transition($laundryContext,$laundryRecordId,'washing');
 verticalExpect(DomainException::class,static function()use($service,$laundryContext,$laundryRecordId):void{
