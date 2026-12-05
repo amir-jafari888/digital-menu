@@ -151,6 +151,7 @@ foreach ($writeRoutes as $index => $route) {
     );
 }
 $assert(str_contains($api, "RateLimiter::attempt('api:global:'"), 'Every API request must pass through the shared global rate limit.');
+$assert(str_contains($api, 'if (!Csrf::sameOrigin())'), 'Unauthenticated public write routes must still reject foreign browser origins.');
 $rateLimiter = file_get_contents(dirname(__DIR__, 2) . '/app/Core/RateLimiter.php');
 $assert(is_string($rateLimiter) && str_contains($rateLimiter, 'api:global:'), 'The shared API limiter must fail closed if its store fails.');
 $bootstrap = file_get_contents(dirname(__DIR__, 2) . '/app/bootstrap.php');
