@@ -5,6 +5,7 @@ if (!function_exists('config')) {
     function config(?string $key = null, mixed $default = null): mixed
     {
         if ($key === 'app.url') return (string) (getenv('TEST_APP_URL') ?: '');
+        if ($key === 'app.key') return str_repeat('k', 32);
         if ($key === 'security.trusted_proxies') return getenv('TEST_TRUSTED_PROXY') ? [getenv('TEST_TRUSTED_PROXY')] : [];
         if ($key === 'session') return ['name'=>'MENUCHI_TEST_SESSION','idle'=>300,'absolute'=>600];
         return $default;
