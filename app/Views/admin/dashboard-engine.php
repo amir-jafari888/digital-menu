@@ -283,7 +283,52 @@ $workflowResource = match ((string) ($manifest['product'] ?? '')) {
                             </table>
                         </div>
                     <?php elseif ($widget['type'] === 'activity'): ?>
-                        <div class="dashboard-engine__state">فعالیت‌های اخیر</div>
+                        <?php
+                        $activityItems = $widget['data']['items'] ?? [];
+                        $activityPagination = $widget['data']['pagination'] ?? [];
+                        $activityFrom = is_scalar($_GET['activity_from'] ?? null) ? (string) $_GET['activity_from'] : '';
+                        $activityTo = is_scalar($_GET['activity_to'] ?? null) ? (string) $_GET['activity_to'] : '';
+                        $activityPage = max(1, (int) ($activityPagination['page'] ?? 1));
+                        $activityPages = max(1, (int) ($activityPagination['total_pages'] ?? 1));
+                        ?>
+                        <form class="dashboard-engine__activity-filters" method="get" action="<?= e(admin_url('dashboard/' . rawurlencode((string) $page['id']))) ?>">
+                            <input type="hidden" name="branch_id" value="<?= (int) ($dashboard['branch_id'] ?? 0) ?>">
+                            <label>از تاریخ<input type="date" name="activity_from" value="<?= e($activityFrom) ?>"></label>
+                            <label>تا تاریخ<input type="date" name="activity_to" value="<?= e($activityTo) ?>"></label>
+                            <button type="submit">اعمال فیلتر</button>
+                        </form>
+                        <?php if ($activityItems === []): ?>
+                            <div class="dashboard-engine__state"><strong>فعالیتی برای نمایش وجود ندارد</strong><span><?= e((string) ($widget['data']['message'] ?? 'در این بازه رویداد قابل انتسابی ثبت نشده است.')) ?></span></div>
+                        <?php else: ?>
+                            <ol class="dashboard-engine__activity-list">
+                                <?php foreach ($activityItems as $activity): ?>
+                                    <li>
+                                        <div class="dashboard-engine__activity-main">
+                                            <strong><?= e((string) ($activity['title'] ?? 'رویداد عملیاتی')) ?></strong>
+                                            <span><?= e((string) ($activity['subject_label'] ?? 'رویداد')) ?><?= !empty($activity['subject_id']) ? ' #' . fa_digits((string) $activity['subject_id']) : '' ?></span>
+                                        </div>
+                                        <div class="dashboard-engine__activity-meta">
+                                            <span><?= e((string) ($activity['actor_name'] ?? 'کاربر سیستم')) ?></span>
+                                            <time datetime="<?= e((string) ($activity['created_at'] ?? '')) ?>"><?= e((string) ($activity['created_at_label'] ?? '')) ?></time>
+                                            <?php if (!empty($activity['subject_id']) && in_array((string) ($activity['subject_type'] ?? ''), ['order', 'salon_appointment', 'kitchen_ticket'], true)): ?>
+                                                <button type="button" data-workflow-detail="<?= (int) $activity['subject_id'] ?>">جزئیات</button>
+                                            <?php endif; ?>
+                                        </div>
+                                    </li>
+                                <?php endforeach; ?>
+                            </ol>
+                            <?php if ($activityPages > 1): ?>
+                                <nav class="dashboard-engine__activity-pagination" aria-label="صفحه‌بندی فعالیت‌ها">
+                                    <?php if ($activityPage > 1): ?>
+                                        <a href="?branch_id=<?= (int) ($dashboard['branch_id'] ?? 0) ?>&amp;activity_from=<?= e(rawurlencode($activityFrom)) ?>&amp;activity_to=<?= e(rawurlencode($activityTo)) ?>&amp;activity_page=<?= $activityPage - 1 ?>">جدیدتر</a>
+                                    <?php endif; ?>
+                                    <span>صفحه <?= fa_digits((string) $activityPage) ?> از <?= fa_digits((string) $activityPages) ?></span>
+                                    <?php if ($activityPage < $activityPages): ?>
+                                        <a href="?branch_id=<?= (int) ($dashboard['branch_id'] ?? 0) ?>&amp;activity_from=<?= e(rawurlencode($activityFrom)) ?>&amp;activity_to=<?= e(rawurlencode($activityTo)) ?>&amp;activity_page=<?= $activityPage + 1 ?>">قدیمی‌تر</a>
+                                    <?php endif; ?>
+                                </nav>
+                            <?php endif; ?>
+                        <?php endif; ?>
                     <?php endif; ?>
                 </article>
             <?php endforeach; ?>
