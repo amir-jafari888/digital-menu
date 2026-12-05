@@ -101,7 +101,8 @@ final class LaundryItemService
 
     private function assertIndustry(TenantContext $context): void
     {
-        $industry=(string)Database::scalar('SELECT i.slug FROM saas_products p JOIN industries i ON i.id=p.industry_id WHERE p.id=? AND p.tenant_id=?',[$context->productId,$context->tenantId]);
+        (new ProductAccessService())->assertOperational($context);
+        $industry=(string)Database::scalar('SELECT i.slug FROM saas_products p JOIN industries i ON i.id=p.industry_id WHERE p.id=?',[$context->productId]);
         if($industry!=='laundry')throw new DomainException('Laundry item operations require a Laundry product context.');
     }
 
