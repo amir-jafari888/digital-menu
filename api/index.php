@@ -113,15 +113,11 @@ function current_tenant_product_context(int $productId, int $branchId = 0): \App
  */
 function route_int(array $params, string $key): int
 {
-    $raw = $params[$key] ?? null;
-    if (!is_string($raw) || !preg_match('/^[1-9][0-9]{0,17}$/', $raw)) {
+    try {
+        return \App\Core\RouteParam::positiveInt($params[$key] ?? null);
+    } catch (InvalidArgumentException) {
         Response::error('شناسه مسیر معتبر نیست.', 422);
     }
-    $value = filter_var($raw, FILTER_VALIDATE_INT);
-    if (!is_int($value) || $value < 1) {
-        Response::error('شناسه مسیر معتبر نیست.', 422);
-    }
-    return $value;
 }
 
 function require_csrf_when_cookie(): void
