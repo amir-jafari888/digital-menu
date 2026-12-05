@@ -141,6 +141,15 @@ Database::run(
 );
 
 $audit=(new ProductRegistryAuditService())->auditAll();
+if (!($audit['industry_products_found']===21&&$audit['composition_valid_count']===21&&$audit['errors']===[])) {
+    fwrite(STDERR, json_encode([
+        'industry_products_found'=>$audit['industry_products_found'],
+        'composition_valid_count'=>$audit['composition_valid_count'],
+        'errors'=>$audit['errors'],
+        'invalid_products'=>array_values(array_filter($audit['products'], static fn(array $product): bool => !$product['composition_valid'])),
+        'capabilities'=>array_values(array_filter($audit['capabilities'], static fn(array $capability): bool => $capability['delivery_status']==='available'&&(int)$capability['published_provider_count']<1)),
+    ], JSON_UNESCAPED_UNICODE|JSON_PRETTY_PRINT).PHP_EOL);
+}
 assertTrue($audit['industry_products_found']===21&&$audit['composition_valid_count']===21&&$audit['errors']===[],'All 21 industry products must have valid module composition and truthful capability providers.');
 (new ProductRegistryAuditService())->assertAllCompositionsValid();
 $access=(new ProductAccessService())->assertOperational($productContext);
