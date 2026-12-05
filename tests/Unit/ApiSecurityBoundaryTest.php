@@ -26,22 +26,22 @@ $_SERVER['HTTP_HOST'] = 'dashboard.example.test';
 $_SERVER['SERVER_NAME'] = 'dashboard.example.test';
 $_SERVER['HTTP_ORIGIN'] = 'https://dashboard.example.test';
 putenv('TEST_APP_URL=');
-$assert(\\App\\Core\\Csrf::sameOrigin(), 'Same scheme/host/default port must be accepted.');
+$assert(\App\Core\\Csrf::sameOrigin(), 'Same scheme/host/default port must be accepted.');
 
 $_SERVER['HTTP_ORIGIN'] = 'https://dashboard.example.test:8443';
-$assert(!\\App\\Core\\Csrf::sameOrigin(), 'A different port must be rejected.');
+$assert(!\App\Core\\Csrf::sameOrigin(), 'A different port must be rejected.');
 $_SERVER['HTTP_ORIGIN'] = 'http://dashboard.example.test';
-$assert(!\\App\\Core\\Csrf::sameOrigin(), 'A different scheme must be rejected.');
+$assert(!\App\Core\\Csrf::sameOrigin(), 'A different scheme must be rejected.');
 $_SERVER['HTTP_ORIGIN'] = 'https://attacker.example.test';
-$assert(!\\App\\Core\\Csrf::sameOrigin(), 'A different host must be rejected.');
+$assert(!\App\Core\\Csrf::sameOrigin(), 'A different host must be rejected.');
 unset($_SERVER['HTTP_ORIGIN'], $_SERVER['HTTP_REFERER']);
-$assert(\\App\\Core\\Csrf::sameOrigin(), 'Missing Origin/Referer remains compatible with token-only clients.');
+$assert(\App\Core\\Csrf::sameOrigin(), 'Missing Origin/Referer remains compatible with token-only clients.');
 
 putenv('TEST_APP_URL=https://dashboard.example.test/app');
 $_SERVER['HTTP_ORIGIN'] = 'https://dashboard.example.test';
-$assert(\\App\\Core\\Csrf::sameOrigin(), 'Configured application URL must compare by origin, not path.');
+$assert(\App\Core\\Csrf::sameOrigin(), 'Configured application URL must compare by origin, not path.');
 $_SERVER['HTTP_ORIGIN'] = 'https://alias.example.test';
-$assert(!\\App\\Core\\Csrf::sameOrigin(), 'Configured APP_URL must not be broadened by an arbitrary Host header.');
+$assert(!\App\Core\\Csrf::sameOrigin(), 'Configured APP_URL must not be broadened by an arbitrary Host header.');
 putenv('TEST_APP_URL=');
 
 $api = file_get_contents(dirname(__DIR__, 2) . '/api/index.php');
