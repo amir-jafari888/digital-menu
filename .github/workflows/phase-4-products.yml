@@ -42,6 +42,8 @@ jobs:
         run: node --check assets/js/menu.js
       - name: SaaS Core policy smoke tests
         run: php tests/Unit/SaaSCorePolicyTest.php
+      - name: Dashboard API security boundary tests
+        run: php tests/Unit/ApiSecurityBoundaryTest.php
 
   product-integration:
     name: Industry product integration (${{ matrix.database }})
