@@ -511,9 +511,6 @@ verticalExpect(DomainException::class,static function()use($service,$contexts,$r
     $service->linkInventoryItem($contexts['apparel'],$recordIds['apparel'],$apparelChildItem);
 },'Inventory links must reject an item from another branch.');
 
-
-}
-
 // Travel bookings use persisted Trip/Departure identities and shared Resource capacity.
 $resourceBookingEngine=new ResourceBookingService();
 $bookingVerticalEngine=new BookingVerticalService();
