@@ -45,7 +45,7 @@ Scope freeze: approved 2026-12-05
 
 ### KPI Engine
 
-- Added versioned `DashboardKpiDefinition` and `DashboardKpiEngine` contracts.
+- Added versioned `DashboardKpiDefinition`, injectable `DashboardKpiRegistry` and `DashboardKpiEngine` contracts. New KPI definitions can be registered with a higher version while existing identifiers remain stable.
 - Every wired operational KPI has a stable identifier, unit, source and formula.
 - Current operational KPI coverage:
   - Restaurant: non-canceled orders.
