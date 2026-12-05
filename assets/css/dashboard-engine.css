@@ -110,3 +110,22 @@
 @media(max-width:640px){.dashboard-engine__workflow-form-grid{grid-template-columns:1fr}}
 
 .dashboard-engine__workflow-ticket-status{display:inline-flex;align-items:center;padding:5px 8px;border-radius:7px;background:var(--dashboard-muted-surface,#eef2ee);font-size:.82rem;white-space:nowrap}
+
+
+/* Activity Stream — compact RTL timeline with accessible filters and pagination. */
+.dashboard-engine__activity-filters{display:flex;align-items:end;gap:10px;flex-wrap:wrap;margin:0 0 14px}
+.dashboard-engine__activity-filters label{display:grid;gap:5px;font-size:11px;color:var(--md-sys-color-on-surface-variant)}
+.dashboard-engine__activity-filters input{min-width:145px;border:1px solid var(--dashboard-outline);border-radius:8px;padding:8px;background:var(--dashboard-surface);color:inherit;font:inherit}
+.dashboard-engine__activity-filters button,.dashboard-engine__activity-meta button{border:0;border-radius:8px;padding:8px 12px;background:var(--dashboard-primary);color:var(--dashboard-on-primary);font:inherit;font-size:11px;font-weight:700;cursor:pointer}
+.dashboard-engine__activity-list{list-style:none;padding:0;margin:0;display:grid;gap:0}
+.dashboard-engine__activity-list li{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 4px;border-bottom:1px solid color-mix(in srgb,var(--dashboard-outline) 20%,transparent)}
+.dashboard-engine__activity-list li:last-child{border-bottom:0}
+.dashboard-engine__activity-main,.dashboard-engine__activity-meta{display:flex;align-items:center;gap:9px;flex-wrap:wrap;min-width:0}
+.dashboard-engine__activity-main{flex-direction:column;align-items:flex-start}
+.dashboard-engine__activity-main strong{font-size:12px;color:var(--dashboard-on-surface)}
+.dashboard-engine__activity-main span,.dashboard-engine__activity-meta{font-size:10px;color:var(--md-sys-color-on-surface-variant)}
+.dashboard-engine__activity-meta time{white-space:nowrap}
+.dashboard-engine__activity-meta button{padding:5px 9px}
+.dashboard-engine__activity-pagination{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:12px;font-size:11px}
+.dashboard-engine__activity-pagination a{color:var(--dashboard-primary);font-weight:700;text-decoration:none}
+@media(max-width:640px){.dashboard-engine__activity-list li{align-items:flex-start;flex-direction:column}.dashboard-engine__activity-meta{width:100%;justify-content:space-between}.dashboard-engine__activity-filters label{flex:1}.dashboard-engine__activity-filters input{width:100%;min-width:0}}
