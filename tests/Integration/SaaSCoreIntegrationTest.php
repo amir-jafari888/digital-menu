@@ -66,8 +66,8 @@ $subscriptionId=(new SubscriptionService())->start($tenantId,$planId,'monthly',$
 $productContext=TenantContext::resolve($ownerId,$tenantId,0,$productId);
 $forgedMembershipContext=new TenantContext($tenantId,$ownerId,$tenant2OwnerMembership,0,$productId);
 expectDomainException(fn()=>(new ProductAccessService())->assertOperational($forgedMembershipContext),'A context carrying another tenant membership ID must not pass the product access gate.');
-expectDomainException(fn()=>(new \\App\\Dashboard\\DashboardActivityQuery())->fetch($forgedMembershipContext,\\App\\Dashboard\\DashboardDataQuery::fromArray([])),'Activity queries must revalidate the exact active membership.');
-expectDomainException(fn()=>(\\App\\Dashboard\\DashboardDataProviderRegistry::withDefaultProviders())->fetch('cafe-management',$forgedMembershipContext,\\App\\Dashboard\\DashboardDataQuery::fromArray([])),'Data providers must revalidate the exact active membership.');
+expectDomainException(fn()=>(new \App\Dashboard\\DashboardActivityQuery())->fetch($forgedMembershipContext,\App\Dashboard\\DashboardDataQuery::fromArray([])),'Activity queries must revalidate the exact active membership.');
+expectDomainException(fn()=>(\App\Dashboard\\DashboardDataProviderRegistry::withDefaultProviders())->fetch('cafe-management',$forgedMembershipContext,\App\Dashboard\\DashboardDataQuery::fromArray([])),'Data providers must revalidate the exact active membership.');
 $audit=(new ProductRegistryAuditService())->auditAll();
 assertTrue($audit['industry_products_found']===21&&$audit['composition_valid_count']===21&&$audit['errors']===[],'All 21 industry products must have valid module composition and truthful capability providers.');
 (new ProductRegistryAuditService())->assertAllCompositionsValid();
