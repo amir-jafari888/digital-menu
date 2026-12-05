@@ -203,7 +203,7 @@ jobs:
           MIGRATIONS_BACKUP_CONFIRMED: "1"
         run: |
           DB_CONTAINER="$(docker ps --filter "ancestor=${{ matrix.database }}" -q | head -n1)"
-          docker exec "$DB_CONTAINER" mysql -uroot -proot -e "DELETE FROM schema_migrations WHERE migration IN ('003_industry_products.sql','004_industry_verticals.sql')" digital_menu
+          docker exec "$DB_CONTAINER" mysql -uroot -proot -e "DELETE FROM schema_migrations WHERE migration IN ('003_industry_products.sql','004_industry_verticals.sql','037_capability_availability_requires_published_provider.sql','038_reconcile_capability_release_metadata.sql')" digital_menu
           php bin/migrate.php --apply
           expected_migrations="$(find database/migrations -maxdepth 1 -type f -name '*.sql' | wc -l | tr -d ' ')"
           test "$(docker exec "$DB_CONTAINER" mysql -uroot -proot -N -e "SELECT COUNT(*) FROM schema_migrations" digital_menu)" -eq "$expected_migrations"
