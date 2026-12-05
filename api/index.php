@@ -124,6 +124,13 @@ function require_csrf_when_cookie(): void
 {
     if (isset($_COOKIE[session_name()]) && Auth::check()) {
         Csrf::assert();
+        return;
+    }
+
+    // Public write endpoints have no authenticated synchroniser token, but
+    // must still reject browser requests carrying a foreign Origin/Referer.
+    if (!Csrf::sameOrigin()) {
+        Response::error('درخواست از مبدأ نامعتبر ارسال شده است.', 419);
     }
 }
 
