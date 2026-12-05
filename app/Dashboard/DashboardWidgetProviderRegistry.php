@@ -173,7 +173,7 @@ final class DashboardWidgetProviderRegistry
             $page = Request::query('activity_page', '1');
             $query = DashboardDataQuery::fromArray([
                 'from' => $range === null ? null : substr($range['start'], 0, 10),
-                'to' => $range === null ? null : (new \\DateTimeImmutable($range['end'], DashboardDateRange::timezone()))->modify('-1 day')->format('Y-m-d'),
+                'to' => $range === null ? null : (new \DateTimeImmutable($range['end'], DashboardDateRange::timezone()))->modify('-1 day')->format('Y-m-d'),
                 'page' => $page,
                 'per_page' => 10,
             ]);
@@ -183,7 +183,7 @@ final class DashboardWidgetProviderRegistry
                 'pagination' => $result['meta'],
                 'message' => $result['message'],
             ];
-        } catch (\\InvalidArgumentException $error) {
+        } catch (\InvalidArgumentException $error) {
             return self::unavailable('فیلتر تاریخ یا شماره صفحه معتبر نیست.');
         }
     }
@@ -375,21 +375,21 @@ final class DashboardWidgetProviderRegistry
         $from = Request::query('dashboard_from');
         $to = Request::query('dashboard_to');
         if (($from === '') !== ($to === '')) {
-            throw new \\InvalidArgumentException('Both dashboard date filters are required.');
+            throw new \InvalidArgumentException('Both dashboard date filters are required.');
         }
         if ($from === '') return null;
         $range = DashboardDateRange::forDates($from, $to);
-        $days = (int) (new \\DateTimeImmutable($range['start'], DashboardDateRange::timezone()))
-            ->diff(new \\DateTimeImmutable($range['end'], DashboardDateRange::timezone()))->days;
-        if ($days > 366) throw new \\InvalidArgumentException('Dashboard date range cannot exceed 366 days.');
+        $days = (int) (new \DateTimeImmutable($range['start'], DashboardDateRange::timezone()))
+            ->diff(new \DateTimeImmutable($range['end'], DashboardDateRange::timezone()))->days;
+        if ($days > 366) throw new \InvalidArgumentException('Dashboard date range cannot exceed 366 days.');
         return $range;
     }
 
     /** @param array{start:string,end:string} $current @return array{start:string,end:string} */
         private static function previousDayRange(array $current): array
     {
-        $start = new \\DateTimeImmutable($current['start'], DashboardDateRange::timezone());
-        $end = new \\DateTimeImmutable($current['end'], DashboardDateRange::timezone());
+        $start = new \DateTimeImmutable($current['start'], DashboardDateRange::timezone());
+        $end = new \DateTimeImmutable($current['end'], DashboardDateRange::timezone());
         $days = max(1, (int) $start->diff($end)->days);
         $previousStart = $start->modify('-' . $days . ' days');
         return ['start' => $previousStart->format('Y-m-d H:i:s'), 'end' => $current['start']];
