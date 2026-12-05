@@ -134,8 +134,8 @@ jobs:
           test "$(query "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='dashboard_action_idempotency'")" -eq 1
           test "$(query "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='dashboard_action_confirmations'")" -eq 1
           test "$(query "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='audit_events' AND column_name IN ('product_id','branch_id')")" -eq 2
-          test "$(query "SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name='audit_events' AND index_name='idx_audit_events_dashboard_scope'")" -eq 1
-          test "$(query "SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name='domain_event_outbox' AND index_name='idx_domain_event_activity_scope'")" -eq 1
+          test "$(query "SELECT COUNT(DISTINCT index_name) FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name='audit_events' AND index_name='idx_audit_events_dashboard_scope'")" -eq 1
+          test "$(query "SELECT COUNT(DISTINCT index_name) FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name='domain_event_outbox' AND index_name='idx_domain_event_activity_scope'")" -eq 1
           test "$(query "SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name='dashboard_action_idempotency' AND index_name='uq_dashboard_action_idempotency_scope' AND column_name IN ('tenant_id','product_id','branch_id','user_id','action_id','idempotency_key')")" -eq 6
           test "$(query "SELECT COUNT(*) FROM saas_products")" -eq 22
           test "$(query "SELECT COUNT(*) FROM industry_capabilities")" -eq 63
