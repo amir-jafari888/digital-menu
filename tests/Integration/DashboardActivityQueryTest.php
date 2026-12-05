@@ -32,13 +32,13 @@ try {
     Database::insert(
         'INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json)
          VALUES(?,?,?,?,?,?)',
-        [$tenantId, $userId, 'dashboard.activity.duplicate.test', 'activity_test_record', $subjectId,
+        [$tenantId, $userId, 'salon.appointment.transition', 'salon_appointment', $subjectId,
             json_encode(['product_id' => $productId, 'branch_id' => 0], JSON_THROW_ON_ERROR)]
     );
     Database::insert(
         'INSERT INTO workflow_event_history(tenant_id,product_id,branch_id,subject_type,subject_id,action_key,from_state,to_state,actor_user_id)
          VALUES(?,?,?,?,?,?,?,?,?)',
-        [$tenantId, $productId, 0, 'activity_test_record', $subjectId, 'status.changed', 'pending', 'active', $userId]
+        [$tenantId, $productId, 0, 'salon_appointment', $subjectId, 'status.changed', 'pending', 'active', $userId]
     );
 
     Database::insert(
