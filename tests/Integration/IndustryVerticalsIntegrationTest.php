@@ -382,7 +382,7 @@ verticalExpect(DomainException::class,static function()use($domainEngine,$cleani
 $domainEngine->update($cleaningContext,'cleaning','checklist-run',(int)$cleaningRun['id'],['items'=>[['key'=>'floors','label'=>'Clean floors','completed'=>true],['key'=>'surfaces','label'=>'Wipe surfaces','completed'=>true]]]);
 $domainEngine->transition($cleaningContext,'cleaning','checklist-run',(int)$cleaningRun['id'],'submitted');
 $domainEngine->transition($cleaningContext,'cleaning','checklist-run',(int)$cleaningRun['id'],'approved');
-verticalAssert(($domainEngine->detail($cleaningContext,'cleaning','checklist-run',(int)$cleaningRun['id'])['status']??'')==='in_progress','Cleaning checklist execution must support its own lifecycle.');
+verticalAssert(($domainEngine->detail($cleaningContext,'cleaning','checklist-run',(int)$cleaningRun['id'])['status']??'')==='approved','Cleaning checklist execution must support its own lifecycle.');
 
 $serviceCompanyContext=$contexts['service-company'];
 $catalog=$domainEngine->create($serviceCompanyContext,'service-company','service-catalog',['code'=>'SERVICE-CAT-01','name'=>'On-site inspection','duration_minutes'=>60,'price_minor'=>300000,'currency'=>'IRR']);
