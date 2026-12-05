@@ -15,19 +15,19 @@ final class DashboardKpiRegistry
         $this->register(new DashboardKpiDefinition(
             'today-orders', 'سفارش‌های امروز', 'سفارش',
             'orders.tenant_product_branch',
-            'COUNT(non-canceled orders within the selected business-local period)',
+            'شمارش سفارش‌های لغونشده در بازه انتخابی بر اساس زمان ثبت',
             true
         ));
         $this->register(new DashboardKpiDefinition(
             'today-appointments', 'نوبت‌های امروز', 'نوبت',
             'salon_appointments.tenant_product_branch',
-            'COUNT(non-canceled appointments within the selected business-local period)',
+            'شمارش نوبت‌های لغونشده در بازه انتخابی بر اساس زمان شروع',
             true
         ));
         $this->register(new DashboardKpiDefinition(
             'today-records', 'رکوردهای امروز', 'رکورد',
             'product_record_provider.whitelisted_table',
-            'COUNT(records created within the selected business-local period)',
+            'شمارش رکوردهای ثبت‌شده در بازه انتخابی از Data Provider مجاز محصول',
             true
         ));
         foreach ($definitions as $definition) $this->register($definition);
