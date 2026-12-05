@@ -12,6 +12,7 @@ on:
       - "feat/dashboard-data-provider-phase-1"
       - "feat/dashboard-forms-engine-phase-2"
       - "feat/dashboard-actions-engine-phase-3"
+      - "feat/dashboard-industry-workflows-phase-4"
   pull_request:
     branches:
       - main
@@ -22,6 +23,7 @@ on:
       - "feat/dashboard-data-provider-phase-1"
       - "feat/dashboard-forms-engine-phase-2"
       - "feat/dashboard-actions-engine-phase-3"
+      - "feat/dashboard-industry-workflows-phase-4"
   workflow_dispatch:
 
 jobs:
@@ -129,6 +131,8 @@ jobs:
           test "$(query "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='dashboard_form_drafts' AND column_name='key_id'")" -eq 1
           test "$(query "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='dashboard_action_idempotency'")" -eq 1
           test "$(query "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='dashboard_action_confirmations'")" -eq 1
+          test "$(query "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='audit_events' AND column_name IN ('product_id','branch_id')")" -eq 2
+          test "$(query "SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name='audit_events' AND index_name='idx_audit_events_dashboard_scope'")" -eq 1
           test "$(query "SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name='dashboard_action_idempotency' AND index_name='uq_dashboard_action_idempotency_scope' AND column_name IN ('tenant_id','product_id','branch_id','user_id','action_id','idempotency_key')")" -eq 6
           test "$(query "SELECT COUNT(*) FROM saas_products")" -eq 22
           test "$(query "SELECT COUNT(*) FROM industry_capabilities")" -eq 63
@@ -203,6 +207,16 @@ jobs:
           DB_PASS: root
           APP_ENV: testing
         run: php tests/Integration/SaaSCoreIntegrationTest.php
+
+      - name: Run Dashboard Activity integration tests
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: "3306"
+          DB_NAME: digital_menu
+          DB_USER: root
+          DB_PASS: root
+          APP_ENV: testing
+        run: php tests/Integration/DashboardActivityQueryTest.php
 
       - name: Run Industry Modules integration tests
         env:
