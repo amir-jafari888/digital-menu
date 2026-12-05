@@ -723,8 +723,12 @@ $photoCustomerId=$verticalCrm->create($photoContext,['display_name'=>'Photograph
 $photoBooking=$bookingVerticalEngine->linkWorkflowBooking($photoContext,$recordIds['photography'],['customer_id'=>$photoCustomerId,'code'=>'PHOTO-SESSION-001','title'=>'Portrait session','starts_at'=>'2027-01-15 12:00:00','ends_at'=>'2027-01-15 13:00:00','idempotency_key'=>'photo-session-001','resources'=>[['resource_id'=>$photoStudioResource,'capacity_units'=>1],['resource_id'=>$photoStaffResource,'capacity_units'=>1]]]);
 verticalAssert((int)($photoBooking['booking_id']??0)>0,'Photography session must reserve both studio and photographer Resources.');
 $service->transition($photoContext,$recordIds['photography'],'booked');
-$service->transition($contexts['clinic'],$recordIds['clinic'],'canceled');
-verticalAssert(($service->operationalLinks($contexts['clinic'],$recordIds['clinic'])['booking_status']??'')==='canceled','Clinic cancellation must release its shared booking.');
+$clinicCancelInput=$products['clinic']['input'];$clinicCancelInput['code']='CLINIC-CANCEL-001';$clinicCancelInput['starts_at']='2027-01-15 13:00:00';
+$clinicCancelId=$service->create($clinicContext,$clinicCancelInput);
+$clinicCancelBooking=$bookingVerticalEngine->linkWorkflowBooking($clinicContext,$clinicCancelId,['code'=>'CLINIC-CANCEL-BOOK','title'=>'Clinic cancellation visit','starts_at'=>'2027-01-15 13:00:00','ends_at'=>'2027-01-15 13:20:00','idempotency_key'=>'clinic-cancel-book-001','customer_id'=>$clinicCustomerId,'resources'=>[['resource_id'=>$clinicStaffResource,'capacity_units'=>1]]]);
+$service->transition($clinicContext,$clinicCancelId,'confirmed');
+$service->transition($clinicContext,$clinicCancelId,'canceled');
+verticalAssert(($service->operationalLinks($clinicContext,$clinicCancelId)['booking_status']??'')==='canceled','Clinic cancellation must release its shared booking.');
 $service->transition($contexts['veterinary'],$recordIds['veterinary'],'checked_in');
 $service->transition($contexts['veterinary'],$recordIds['veterinary'],'completed');
 verticalAssert(($service->operationalLinks($contexts['veterinary'],$recordIds['veterinary'])['booking_status']??'')==='completed','Completed veterinary appointments must complete their shared booking.');
