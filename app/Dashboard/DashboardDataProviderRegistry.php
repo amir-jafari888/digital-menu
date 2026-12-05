@@ -37,7 +37,7 @@ final class DashboardDataProviderRegistry
         }
 
         $productAccess = (new \App\Services\ProductAccessService())->assertOperational($context);
-        if (($productAccess['slug'] ?? '') !== $product) {
+        if (($productAccess['product']['slug'] ?? '') !== $product) {
             throw new \DomainException('Dashboard data provider does not match the active product context.');
         }
         foreach ($this->providers as $provider) {
