@@ -62,7 +62,7 @@ final class DashboardWidgetProviderRegistry
         $id = (string) ($widget['id'] ?? '');
 
         if ($id === 'today-orders' && $product === 'restaurant-management') {
-            $range = DashboardDateRange::day();
+            $range = self::selectedDateRange() ?? DashboardDateRange::day();
             $sql = "SELECT COUNT(*) FROM orders
                     WHERE tenant_id=? AND saas_product_id=? AND branch_id=?
                       AND placed_at>=? AND placed_at<? AND status<>'canceled'";
@@ -71,7 +71,7 @@ final class DashboardWidgetProviderRegistry
             $previous = self::previousDayRange($range);
             $previousValue = (int) Database::scalar($sql, array_merge($params, [$previous['start'], $previous['end']]));
 
-            return ['value' => $value, 'unit' => 'سفارش', 'previous_value' => $previousValue];
+            return ['value' => $value, 'unit' => 'سفارش', 'previous_value' => $previousValue, 'period' => self::selectedDateRange() === null ? 'today' : 'selected_range'];
         }
 
         if ($id === 'today-appointments' && $product === 'salon-management') {
@@ -84,7 +84,7 @@ final class DashboardWidgetProviderRegistry
             $previous = self::previousDayRange($range);
             $previousValue = (int) Database::scalar($sql, array_merge($params, [$previous['start'], $previous['end']]));
 
-            return ['value' => $value, 'unit' => 'نوبت', 'previous_value' => $previousValue];
+            return ['value' => $value, 'unit' => 'نوبت', 'previous_value' => $previousValue, 'period' => self::selectedDateRange() === null ? 'today' : 'selected_range'];
         }
 
         if (in_array($id, ['today-sales', 'today-revenue'], true)) {
@@ -106,7 +106,7 @@ final class DashboardWidgetProviderRegistry
             $previous = self::previousDayRange($range);
             $previousValue = (int) Database::scalar($sql, array_merge($params, [$previous['start'], $previous['end']]));
 
-            return ['value' => $value, 'unit' => $config['unit'], 'previous_value' => $previousValue];
+            return ['value' => $value, 'unit' => $config['unit'], 'previous_value' => $previousValue, 'period' => self::selectedDateRange() === null ? 'today' : 'selected_range'];
         }
 
         return self::unavailable('برای این شاخص هنوز Data Provider ثبت نشده است.');
@@ -122,7 +122,7 @@ final class DashboardWidgetProviderRegistry
         }
 
         if ($id === 'appointment-trend' && $product === 'salon-management') {
-            $range = DashboardDateRange::trailingDays(7);
+            $range = self::selectedDateRange() ?? DashboardDateRange::trailingDays(7);
             $rows = Database::all(
                 "SELECT DATE(starts_at) AS day, COUNT(*) AS total
                  FROM salon_appointments
@@ -166,15 +166,11 @@ final class DashboardWidgetProviderRegistry
     public static function activity(TenantContext $context, array $widget): array
     {
         try {
-            $from = Request::query('activity_from');
-            $to = Request::query('activity_to');
+            $range = self::selectedDateRange();
             $page = Request::query('activity_page', '1');
-            if (($from === '') !== ($to === '')) {
-                return self::unavailable('برای فیلتر بازه زمانی باید هر دو تاریخ شروع و پایان مشخص شوند.');
-            }
             $query = DashboardDataQuery::fromArray([
-                'from' => $from !== '' && $to !== '' ? $from : null,
-                'to' => $from !== '' && $to !== '' ? $to : null,
+                'from' => $range === null ? null : substr($range['start'], 0, 10),
+                'to' => $range === null ? null : (new \\DateTimeImmutable($range['end'], DashboardDateRange::timezone()))->modify('-1 day')->format('Y-m-d'),
                 'page' => $page,
                 'per_page' => 10,
             ]);
@@ -370,12 +366,30 @@ final class DashboardWidgetProviderRegistry
         unset($row);
     }
 
-    /** @param array{start:string,end:string} $current @return array{start:string,end:string} */
-    private static function previousDayRange(array $current): array
+    /** @return array{start:string,end:string}|null */
+    private static function selectedDateRange(): ?array
     {
-        $end = new \\DateTimeImmutable($current['start'], DashboardDateRange::timezone());
-        $start = $end->modify('-1 day');
-        return ['start' => $start->format('Y-m-d H:i:s'), 'end' => $end->format('Y-m-d H:i:s')];
+        $from = Request::query('dashboard_from');
+        $to = Request::query('dashboard_to');
+        if (($from === '') !== ($to === '')) {
+            throw new \\InvalidArgumentException('Both dashboard date filters are required.');
+        }
+        if ($from === '') return null;
+        $range = DashboardDateRange::forDates($from, $to);
+        $days = (int) (new \\DateTimeImmutable($range['start'], DashboardDateRange::timezone()))
+            ->diff(new \\DateTimeImmutable($range['end'], DashboardDateRange::timezone()))->days;
+        if ($days > 366) throw new \\InvalidArgumentException('Dashboard date range cannot exceed 366 days.');
+        return $range;
+    }
+
+    /** @param array{start:string,end:string} $current @return array{start:string,end:string} */
+        private static function previousDayRange(array $current): array
+    {
+        $start = new \\DateTimeImmutable($current['start'], DashboardDateRange::timezone());
+        $end = new \\DateTimeImmutable($current['end'], DashboardDateRange::timezone());
+        $days = max(1, (int) $start->diff($end)->days);
+        $previousStart = $start->modify('-' . $days . ' days');
+        return ['start' => $previousStart->format('Y-m-d H:i:s'), 'end' => $current['start']];
     }
 
     /** @param list<array<string,mixed>> $rows @return array<string,mixed> */
