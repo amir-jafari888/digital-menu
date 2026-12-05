@@ -64,7 +64,7 @@ $plans->setEntitlements($planId,['core.integration-flag'=>true,'core.integration
 $plans->setStatus($planId,'published');
 $subscriptionId=(new SubscriptionService())->start($tenantId,$planId,'monthly',$ownerId);
 $productContext=TenantContext::resolve($ownerId,$tenantId,0,$productId);
-$forgedMembershipContext=new TenantContext($tenantId,$ownerId,$tenant2OwnerMembership,0,$productId);
+$forgedMembershipContext=new TenantContext($tenantId,$ownerId,$tenant2OwnerMembership,$branchA,$productId);
 expectDomainException(fn()=>(new ProductAccessService())->assertOperational($forgedMembershipContext),'A context carrying another tenant membership ID must not pass the product access gate.');
 expectDomainException(fn()=>(new \App\Dashboard\DashboardActivityQuery())->fetch($forgedMembershipContext,\App\Dashboard\DashboardDataQuery::fromArray([])),'Activity queries must revalidate the exact active membership.');
 expectDomainException(fn()=>(\App\Dashboard\DashboardDataProviderRegistry::withDefaultProviders())->fetch('cafe-management',$forgedMembershipContext,\App\Dashboard\DashboardDataQuery::fromArray([])),'Data providers must revalidate the exact active membership.');
