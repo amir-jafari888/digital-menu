@@ -123,12 +123,33 @@ final class Request
 
     public static function int(string $key, int $default = 0): int
     {
-        $value = self::all()[$key] ?? null;
-        if ($value === null || $value === '' || is_array($value)) {
+        return self::parseIntValue(self::all()[$key] ?? null, $default);
+    }
+
+    public static function queryInt(string $key, int $default = 0): int
+    {
+        return self::parseIntValue($_GET[$key] ?? null, $default);
+    }
+
+    public static function parseIntValue(mixed $value, int $default = 0): int
+    {
+        if ($value === null || $value === '') {
             return $default;
         }
+        if (!is_scalar($value) || is_bool($value)) {
+            throw new InvalidRequestException('Integer request value is invalid.');
+        }
 
-        return (int) Validator::normaliseDigits((string) $value);
+        $normalised = Validator::normaliseDigits(trim((string) $value));
+        if (!preg_match('/^-?(?:0|[1-9][0-9]{0,17})$/', $normalised)) {
+            throw new InvalidRequestException('Integer request value is invalid.');
+        }
+        $parsed = filter_var($normalised, FILTER_VALIDATE_INT);
+        if (!is_int($parsed)) {
+            throw new InvalidRequestException('Integer request value is out of range.');
+        }
+
+        return $parsed;
     }
 
     public static function bool(string $key): bool
