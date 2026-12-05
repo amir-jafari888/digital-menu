@@ -147,7 +147,7 @@ final class SalonService
                  VALUES(?,?,?,?,?,?,?,?)',
                 [$context->tenantId,$context->productId,$staffBranchId,$userId>0?$userId:null,$name,$commission,$resourceId,$staffProfileId]
             );
-            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'salon.staff.resource_linked','salon_staff',$staffId,json_encode(['product_id'=>$context->productId,'resource_id'=>$resourceId,'branch_id'=>$staffBranchId],JSON_THROW_ON_ERROR)]);
+            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'salon.staff.resource_linked','salon_staff',$staffId,json_encode(['product_id'=>$context->productId,'resource_id'=>$resourceId,'branch_id'=>$context->branchId],JSON_THROW_ON_ERROR)]);
             $pdo->commit();return $staffId;
         } catch (\Throwable $error) {
             if($pdo->inTransaction())$pdo->rollBack();
