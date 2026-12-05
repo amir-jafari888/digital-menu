@@ -147,7 +147,7 @@ final class SalonService
                  VALUES(?,?,?,?,?,?,?,?)',
                 [$context->tenantId,$context->productId,$staffBranchId,$userId>0?$userId:null,$name,$commission,$resourceId,$staffProfileId]
             );
-            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'salon.staff.resource_linked','salon_staff',$staffId,json_encode(['resource_id'=>$resourceId,'branch_id'=>$staffBranchId],JSON_THROW_ON_ERROR)]);
+            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'salon.staff.resource_linked','salon_staff',$staffId,json_encode(['product_id'=>$context->productId,'resource_id'=>$resourceId,'branch_id'=>$staffBranchId],JSON_THROW_ON_ERROR)]);
             $pdo->commit();return $staffId;
         } catch (\Throwable $error) {
             if($pdo->inTransaction())$pdo->rollBack();
@@ -175,7 +175,7 @@ final class SalonService
             $id=Database::insert('INSERT INTO staff_shifts(tenant_id,product_id,branch_id,staff_id,weekday,opens_at,closes_at) VALUES(?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,(int)$staff['staff_profile_id'],$weekday,$openTime,$closeTime]);
             Database::run('INSERT INTO resource_availability_rules(tenant_id,product_id,resource_id,weekday,opens_at,closes_at) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->productId,(int)$staff['resource_id'],$weekday,$openTime,$closeTime]);
             Database::run("UPDATE resources SET availability_mode='scheduled' WHERE id=? AND tenant_id=? AND product_id=?",[(int)$staff['resource_id'],$context->tenantId,$context->productId]);
-            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'salon.staff.shift.created','salon_staff',$staffId,json_encode(['staff_profile_id'=>(int)$staff['staff_profile_id'],'weekday'=>$weekday,'opens_at'=>$openTime,'closes_at'=>$closeTime],JSON_THROW_ON_ERROR)]);
+            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'salon.staff.shift.created','salon_staff',$staffId,json_encode(['product_id'=>$context->productId,'branch_id'=>$context->branchId,'staff_profile_id'=>(int)$staff['staff_profile_id'],'weekday'=>$weekday,'opens_at'=>$openTime,'closes_at'=>$closeTime],JSON_THROW_ON_ERROR)]);
             $pdo->commit();return $id;
         }catch(\Throwable $error){if($pdo->inTransaction())$pdo->rollBack();throw $error;}
     }
@@ -311,7 +311,7 @@ final class SalonService
             if($appointment['starts_at']===$startValue&&$appointment['ends_at']===$endValue){$pdo->commit();return;}
             (new ResourceBookingService())->rescheduleBooking($context,(int)$appointment['booking_id'],$startValue,$endValue);
             Database::run('UPDATE salon_appointments SET starts_at=?,ends_at=? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$startValue,$endValue,$appointmentId,$context->tenantId,$context->productId,$context->branchId]);
-            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'salon.appointment.rescheduled','salon_appointment',$appointmentId,json_encode(['from'=>$appointment['starts_at'],'to'=>$startValue],JSON_THROW_ON_ERROR)]);
+            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'salon.appointment.rescheduled','salon_appointment',$appointmentId,json_encode(['product_id'=>$context->productId,'branch_id'=>$context->branchId,'from'=>$appointment['starts_at'],'to'=>$startValue],JSON_THROW_ON_ERROR)]);
             (new WorkflowReportingService())->recordTransition($context,'salon_appointment',$appointmentId,'rescheduled',(string)$appointment['starts_at'],$startValue,'');
             $pdo->commit();
         }catch(\Throwable $error){if($pdo->inTransaction())$pdo->rollBack();throw $error;}
@@ -355,7 +355,7 @@ final class SalonService
             Database::run(
                 "INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json)
                  VALUES(?,?,'salon.appointment.transition','salon_appointment',?,?)",
-                [$context->tenantId,$context->userId,$appointmentId,json_encode(['from'=>$current,'to'=>$nextStatus],JSON_THROW_ON_ERROR)]
+                [$context->tenantId,$context->userId,$appointmentId,json_encode(['product_id'=>$context->productId,'branch_id'=>$context->branchId,'from'=>$current,'to'=>$nextStatus],JSON_THROW_ON_ERROR)]
             );
                         (new WorkflowReportingService())->recordTransition($context,'salon_appointment',$appointmentId,'status.changed',$current,$nextStatus,'');
 $pdo->commit();
