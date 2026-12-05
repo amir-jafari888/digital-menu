@@ -83,8 +83,8 @@ $assert(
     'The generic record provider whitelist must cover exactly the other 19 registered products.'
 );
 
-$kpiEngine = new \\App\\Dashboard\\DashboardKpiEngine();
-$countKpi = new \\App\\Dashboard\\DashboardKpiDefinition(
+$kpiEngine = new \App\Dashboard\DashboardKpiEngine();
+$countKpi = new \App\Dashboard\DashboardKpiDefinition(
     'today-records', 'رکوردهای امروز', 'رکورد',
     'product_record_provider.whitelisted_table',
     'COUNT(records created in the business-local day)',
@@ -98,7 +98,7 @@ $assert(
         && $countResult['comparison']['percentage'] === 20.0,
     'Comparable operational KPIs must expose a validated previous-period delta.'
 );
-$financialKpi = new \\App\\Dashboard\\DashboardKpiDefinition(
+$financialKpi = new \App\Dashboard\DashboardKpiDefinition(
     'gross-revenue', 'درآمد ناخالص', 'ریال',
     'finance.ledger', 'SUM(posted revenue)', false, true
 );
@@ -107,7 +107,7 @@ $assert(
     ($financialResult['_state'] ?? '') === 'unavailable',
     'Financial KPI values must remain disabled until the financial contract is approved.'
 );
-$nonComparableKpi = new \\App\\Dashboard\\DashboardKpiDefinition(
+$nonComparableKpi = new \App\Dashboard\DashboardKpiDefinition(
     'conversion-rate', 'نرخ تبدیل', 'درصد',
     'crm.pipeline', 'converted / eligible', false
 );
