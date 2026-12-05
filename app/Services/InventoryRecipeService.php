@@ -132,7 +132,7 @@ final class InventoryRecipeService
             Database::run('INSERT INTO inventory_movements(tenant_id,product_id,branch_id,item_id,movement_type,quantity_delta,unit_cost,reference_type,reference_id,note,actor_user_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,$itemId,'consumption','-'.$quantity,$item['unit_cost'],'kitchen_ticket',$ticketId,'Recipe consumption for order #'.(int)$ticket['order_id'],$context->userId]);
             Database::run('INSERT INTO inventory_recipe_consumption_lines(consumption_id,inventory_item_id,quantity,unit_cost) VALUES(?,?,?,?)',[$consumptionId,$itemId,$quantity,$item['unit_cost']]);
         }
-        Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'inventory.recipe.consumed','inventory_recipe_consumption',$consumptionId,json_encode(['ticket_id'=>$ticketId,'order_id'=>(int)$ticket['order_id'],'ingredient_count'=>count($requirements)],JSON_THROW_ON_ERROR)]);
+        Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'inventory.recipe.consumed','inventory_recipe_consumption',$consumptionId,json_encode(['product_id'=>$context->productId,'branch_id'=>$context->branchId,'ticket_id'=>$ticketId,'order_id'=>(int)$ticket['order_id'],'ingredient_count'=>count($requirements)],JSON_THROW_ON_ERROR)]);
         return $consumptionId;
     }
 
