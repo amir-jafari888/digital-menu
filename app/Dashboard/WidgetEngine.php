@@ -18,7 +18,8 @@ final class WidgetEngine
 
     public function __construct(
         private readonly AuthorizationService $authorization = new AuthorizationService(),
-        private readonly EntitlementService $entitlements = new EntitlementService()
+        private readonly EntitlementService $entitlements = new EntitlementService(),
+        private readonly DashboardKpiRegistry $kpis = new DashboardKpiRegistry()
     ) {
     }
 
