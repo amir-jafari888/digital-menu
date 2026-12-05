@@ -152,8 +152,6 @@ final class DashboardActivityQuery
             'hotel.housekeeping.transition' => 'تغییر وضعیت نظافت اتاق',
             'hotel.housekeeping.checkout_dirty' => 'ثبت نیاز به نظافت پس از خروج',
             'customer.contact_preference.changed' => 'تغییر ترجیح ارتباط با مشتری',
-            'inventory.production.recipe.saved' => 'ثبت دستور تولید',
-            'salon.appointment.rescheduled' => 'زمان‌بندی مجدد نوبت',
             'module.settings.updated' => 'به‌روزرسانی تنظیمات ماژول',
         ];
 
