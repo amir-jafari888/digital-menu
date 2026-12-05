@@ -227,6 +227,16 @@ jobs:
           APP_ENV: testing
         run: php tests/Integration/DashboardActivityQueryTest.php
 
+      - name: Run Dashboard Action Idempotency concurrency integration tests
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: "3306"
+          DB_NAME: digital_menu
+          DB_USER: root
+          DB_PASS: root
+          APP_ENV: testing
+        run: php tests/Integration/DashboardActionIdempotencyIntegrationTest.php
+
       - name: Run Industry Modules integration tests
         env:
           DB_HOST: 127.0.0.1
