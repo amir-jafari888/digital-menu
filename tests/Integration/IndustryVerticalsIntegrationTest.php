@@ -173,6 +173,7 @@ foreach(['customer-crm-engine','staff-workforce-engine','resource-booking-engine
     verticalAssert($sharedId>0,'Missing shared operational module: '.$sharedSlug);
     $registry->setStatus('modules',$sharedId,'published');
 }
+$inventoryModuleId=(int)Database::scalar("SELECT id FROM modules WHERE slug='inventory-ledger'");
 $tenantService=new TenantService();
 $planService=new PlanService();
 $subscriptionService=new SubscriptionService();
@@ -190,6 +191,12 @@ foreach($products as $industry=>$definition){
     $registry->setStatus('industries',$industryId,'published');
     $registry->setStatus('modules',$moduleId,'published');
     $registry->setStatus('products',$productId,'published');
+    // Inventory is an optional shared module. Enable it explicitly in the isolated
+    // integration fixtures that exercise inventory-backed industry workflows.
+    if(in_array($industry,['apparel','pet-shop','bakery','florist','laundry'],true)
+        && !Database::scalar('SELECT id FROM product_modules WHERE product_id=? AND module_id=? AND is_enabled=1',[$productId,$inventoryModuleId])) {
+        $registry->attachModule($productId,$inventoryModuleId,false,'^1.0.0',true);
+    }
 
     $tenantSlug='phase4-vertical-'.str_replace('-','',$industry);
     $tenantId=$tenantService->create($ownerId,'Phase 4 '.ucfirst($industry),$tenantSlug,$industry);
