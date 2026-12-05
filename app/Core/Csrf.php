@@ -64,7 +64,9 @@ final class Csrf
 
     public static function sameOrigin(): bool
     {
-        $source = (string) ($_SERVER['HTTP_ORIGIN'] ?? $_SERVER['HTTP_REFERER'] ?? '');
+        $originHeader = trim((string) ($_SERVER['HTTP_ORIGIN'] ?? ''));
+        $refererHeader = trim((string) ($_SERVER['HTTP_REFERER'] ?? ''));
+        $source = $originHeader !== '' ? $originHeader : $refererHeader;
         if ($source === '') {
             // The synchroniser token remains mandatory when browsers omit both headers.
             return true;
