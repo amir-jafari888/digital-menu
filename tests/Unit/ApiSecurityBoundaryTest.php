@@ -6,6 +6,7 @@ if (!function_exists('config')) {
     {
         if ($key === 'app.url') return (string) (getenv('TEST_APP_URL') ?: '');
         if ($key === 'security.trusted_proxies') return getenv('TEST_TRUSTED_PROXY') ? [getenv('TEST_TRUSTED_PROXY')] : [];
+        if ($key === 'session') return ['name'=>'MENUCHI_TEST_SESSION','idle'=>300,'absolute'=>600];
         return $default;
     }
 }
@@ -175,5 +176,36 @@ $assert(is_string($tenantContext) && str_contains($tenantContext, 'tm.user_id=? 
 
 $idempotency = file_get_contents(dirname(__DIR__, 2) . '/app/Dashboard/DashboardActionIdempotencyStore.php');
 $assert(is_string($idempotency) && str_contains($idempotency, 'tenant_id=? AND product_id=? AND branch_id=? AND user_id=? AND action_id=? AND idempotency_key=?'), 'Idempotency lookup must be scoped by tenant, product, branch, user and action.');
+
+// Native session idle and absolute expiry must invalidate the old identity and rotate its ID.
+$_SERVER['HTTPS'] = 'on';
+$_SERVER['HTTP_USER_AGENT'] = 'menu-chi-session-boundary-test';
+$runSessionExpiryCase = static function (string $mode) use ($assert): void {
+    $session = \\App\\Core\\Session::class;
+    $session::destroy();
+    $session::start();
+    $oldId = session_id();
+    $assert((bool) session_get_cookie_params()['secure'], 'Session cookies must be Secure when HTTPS is active.');
+    $session::set('user_id', 123);
+    $now = time();
+    $session::set('_created', $mode === 'absolute' ? $now - 700 : $now);
+    $session::set('_seen', $mode === 'idle' ? $now - 400 : $now);
+    session_write_close();
+
+    $started = new \\ReflectionProperty($session, 'started');
+    $started->setAccessible(true);
+    $started->setValue(null, false);
+    session_id($oldId);
+    $session::start();
+
+    $assert(session_id() !== $oldId, 'Expired sessions must receive a fresh session ID (' . $mode . ').');
+    $assert(!$session::has('user_id'), 'Expired sessions must not retain authenticated identity (' . $mode . ').');
+    $nextFlash = $session::get('_flash_next', []);
+    $assert(($nextFlash['auth_notice'] ?? '') !== '', 'Expired authenticated sessions must receive a re-authentication notice (' . $mode . ').');
+    $session::destroy();
+};
+$runSessionExpiryCase('idle');
+$runSessionExpiryCase('absolute');
+unset($_SERVER['HTTP_USER_AGENT']);
 
 echo "API security boundary tests passed.\n";
