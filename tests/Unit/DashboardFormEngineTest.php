@@ -3,6 +3,11 @@ declare(strict_types=1);
 
 require dirname(__DIR__, 2) . '/app/bootstrap.php';
 
+set_exception_handler(static function (Throwable $error): void {
+    fwrite(STDERR, (string) $error . PHP_EOL);
+    exit(1);
+});
+
 use App\Dashboard\DashboardFormDefinition;
 use App\Dashboard\DashboardFormRegistry;
 use App\Dashboard\DashboardFormValidator;
