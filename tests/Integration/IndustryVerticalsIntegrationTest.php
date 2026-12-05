@@ -669,6 +669,8 @@ $repairPartBalance=(float)Database::scalar('SELECT quantity_on_hand FROM invento
 verticalAssert(abs($repairPartBalance-2.0)<0.001,'Starting a repair with an explicit parts plan must atomically consume parts from the shared Inventory ledger.');
 $service->transition($contexts['auto-repair'],$recordIds['auto-repair'],'delivered');
 verticalAssert(($service->operationalLinks($contexts['auto-repair'],$recordIds['auto-repair'])['booking_status']??'')==='completed','Delivered repair work must complete its shared booking.');
+$carWashStatus=(string)Database::scalar('SELECT status FROM car_wash_queue WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=0',[$recordIds['car-wash'],$contexts['car-wash']->tenantId,$contexts['car-wash']->productId]);
+verticalAssert($carWashStatus==='washing','Car wash must remain in washing state before quality control; actual='.$carWashStatus.'.');
 $service->transition($contexts['car-wash'],$recordIds['car-wash'],'quality_check');
 $service->transition($contexts['car-wash'],$recordIds['car-wash'],'ready');
 $service->transition($contexts['car-wash'],$recordIds['car-wash'],'completed');
