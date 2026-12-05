@@ -72,7 +72,7 @@ Static inventory refreshed on `feat/dashboard-industry-workflows-phase-4`:
 | Mutating routes | 149 |
 | Mutating routes with CSRF enforcement | 149 |
 | Explicitly unauthenticated write routes | 5 (login, logout, public order creation, ad event tracking, contact form) |
-| Explicitly unauthenticated GET routes | 7 (public catalog, landing, ads and signed document access) |
+| Explicitly unauthenticated GET routes | 10 (public catalog, landing, ads, menu/QR and signed document access) |
 
 A shared API front-controller rate limit is now applied to all routes at 600 requests per IP-hash per 60 seconds. Existing endpoint/service-specific limits remain in place. The shared limiter fails closed if its backing store is unavailable.
 
