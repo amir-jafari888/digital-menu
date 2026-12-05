@@ -11,6 +11,11 @@ final class Response
     /** @param array<string, mixed> $data */
     public static function json(array $data, int $status = 200): never
     {
+        $requestId = Request::id();
+        if ($requestId !== '' && !array_key_exists('request_id', $data)) {
+            $data['request_id'] = $requestId;
+        }
+
         if (!headers_sent()) {
             http_response_code($status);
             header('Content-Type: application/json; charset=UTF-8');
