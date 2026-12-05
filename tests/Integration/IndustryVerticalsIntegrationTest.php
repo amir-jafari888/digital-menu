@@ -584,7 +584,7 @@ verticalAssert((int)$travelRaceStats['booking_count']===1&&(int)$travelRaceStats
 
 // The same physical hotel room cannot have overlapping active reservations.
 $hotelContext=$contexts['hotel'];
-$hotelRoomResourceId=$resourceBookingEngine->createResource($hotelContext,['resource_type'=>'hotel-room','code'=>'101','name'=>'101','capacity_units'=>2]);
+$hotelRoomResourceId=$resourceBookingEngine->createResource($hotelContext,['resource_type'=>'hotel-room','code'=>'101','name'=>'101','capacity_units'=>1]);
 $hotelRoomProfileId=$bookingVerticalEngine->registerHotelRoomProfile($hotelContext,$hotelRoomResourceId,['room_type'=>'standard','bed_configuration'=>'queen','floor_label'=>'1','amenities'=>['wifi','air-conditioning']]);
 verticalAssert($hotelRoomProfileId>0,'Hotel room must have an explicit room type profile.');
 verticalAssert((string)$bookingVerticalEngine->hotelRoomProfile($hotelContext,$hotelRoomResourceId)['room_type']==='standard','Hotel room profile must be readable in the same product/branch scope.');
