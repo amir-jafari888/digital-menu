@@ -78,6 +78,7 @@ expectDomainException(fn()=>(new ProductAccessService())->assertOperational($for
 expectDomainException(fn()=>(new \App\Dashboard\DashboardActivityQuery())->fetch($forgedMembershipContext,\App\Dashboard\DashboardDataQuery::fromArray([])),'Activity queries must revalidate the exact active membership.');
 expectDomainException(fn()=>(\App\Dashboard\DashboardDataProviderRegistry::withDefaultProviders())->fetch('cafe-management',$forgedMembershipContext,\App\Dashboard\DashboardDataQuery::fromArray([])),'Data providers must revalidate the exact active membership.');
 $ownerActionTenant=TenantContext::resolve($ownerId,$tenantId,$branchA,$productId);
+expectDomainException(fn()=>(\App\Dashboard\DashboardDataProviderRegistry::withDefaultProviders())->fetch('cafe-management',$ownerActionTenant,\App\Dashboard\DashboardDataQuery::fromArray([])),'A data provider must not serve a different product than the active context.');
 $actionContext=\App\Dashboard\DashboardActionContext::fromTenant($ownerActionTenant,'menuchi-core','security.integration.probe','security-test-request');
 $idempotencyStore=new \App\Dashboard\DashboardActionIdempotencyStore();
 $idempotencyKey='security-'.bin2hex(random_bytes(12));
