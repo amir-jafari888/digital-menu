@@ -178,12 +178,10 @@ final class DashboardWidgetProviderRegistry
                 'per_page' => 10,
             ]);
             $result = (new DashboardActivityQuery())->fetch($context, $query);
-            if ($result['state'] === 'empty') {
-                return self::empty((string) $result['message']);
-            }
             return [
                 'items' => $result['rows'],
                 'pagination' => $result['meta'],
+                'message' => $result['message'],
             ];
         } catch (\\InvalidArgumentException $error) {
             return self::unavailable('فیلتر تاریخ یا شماره صفحه معتبر نیست.');
