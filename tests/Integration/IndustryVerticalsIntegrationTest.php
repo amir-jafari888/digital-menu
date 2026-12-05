@@ -194,7 +194,7 @@ foreach($products as $industry=>$definition){
     // Inventory is an optional shared module. Enable it explicitly in the isolated
     // integration fixtures that exercise inventory-backed industry workflows.
     if(in_array($industry,['apparel','pet-shop','bakery','florist','laundry'],true)
-        && !Database::scalar('SELECT id FROM product_modules WHERE product_id=? AND module_id=? AND is_enabled=1',[$productId,$inventoryModuleId])) {
+        && !Database::scalar('SELECT 1 FROM product_modules WHERE product_id=? AND module_id=? AND is_enabled=1',[$productId,$inventoryModuleId])) {
         $registry->attachModule($productId,$inventoryModuleId,false,'^1.0.0',true);
     }
 
