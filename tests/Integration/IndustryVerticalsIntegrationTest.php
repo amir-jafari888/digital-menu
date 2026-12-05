@@ -467,6 +467,7 @@ foreach(['apparel','pet-shop'] as $stockIndustry){
     verticalAssert(abs((float)$updatedRecord['stock_qty']-$expectedStock)<0.001,'Vertical stock_qty projection must follow the shared inventory ledger.');
     verticalAssert((int)$service->linkInventoryItem($stockContext,$stockRecordId,$inventoryItemId)['inventory_item_id']===$inventoryItemId,'Repeating the same inventory link must be idempotent.');
 $commerceOrders=new \App\Services\IndustryCommerceOrderService();
+    $service->transition($stockContext,$stockRecordId,'active');
     $sale=$commerceOrders->createOrder($stockContext,'SALE-'.$stockIndustry,'sale-'.$stockIndustry.'-key-001',[['record_id'=>$stockRecordId,'quantity'=>'1.000']]);
     $saleId=(int)$sale['order']['id'];
     verticalAssert($saleId>0&&$sale['idempotent_replay']===false,'Apparel/pet-shop sale order must be created with a scoped inventory snapshot.');
