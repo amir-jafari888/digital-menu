@@ -137,6 +137,10 @@ final class Auth
             [self::id(), $tenantId]
         );
         if ($membership === null) throw new \DomainException('You are not an active member of this tenant.');
+        // Tenant switching changes the active security context; rotate both
+        // the session identifier and CSRF secret before storing the new scope.
+        Session::regenerate();
+        Csrf::rotate();
         Session::set('active_tenant_id', $tenantId);
         if (self::$user !== null) {
             self::$user['tenant_id'] = $tenantId;
