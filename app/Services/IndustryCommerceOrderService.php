@@ -64,7 +64,7 @@ final class IndustryCommerceOrderService
                 $record=$line['record'];$link=$line['link'];
                 Database::run('INSERT INTO industry_commerce_order_lines(order_id,tenant_id,product_id,branch_id,record_id,inventory_item_id,sku_snapshot,item_name_snapshot,unit_price_snapshot,quantity) VALUES(?,?,?,?,?,?,?,?,?,?)',[$orderId,$context->tenantId,$context->productId,$context->branchId,$line['record_id'],(int)$link['inventory_item_id'],(string)$record['sku'],(string)$record['item_name'],(int)$record['unit_price'],number_format((float)$line['quantity'],3,'.','')]);
             }
-            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'industry.commerce.order.created','industry_commerce_order',$orderId,json_encode(['industry'=>$definition['industry'],'line_count'=>count($normalized)],JSON_THROW_ON_ERROR)]);
+            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'industry.commerce.order.created','industry_commerce_order',$orderId,json_encode(['product_id'=>$context->productId,'branch_id'=>$context->branchId,'industry'=>$definition['industry'],'line_count'=>count($normalized)],JSON_THROW_ON_ERROR)]);
             $pdo->commit();
             return ['order'=>$this->detail($context,$orderId),'idempotent_replay'=>false];
         } catch(Throwable $error) {
@@ -116,7 +116,7 @@ final class IndustryCommerceOrderService
                 $locked=Database::one('SELECT status FROM industry_commerce_orders WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? FOR UPDATE',[$orderId,$context->tenantId,$context->productId,$context->branchId]);
                 if(!$locked||!in_array((string)$locked['status'],['reserving','confirmed'],true))throw new DomainException('Commerce order changed while stock was being reserved.');
                 Database::run("UPDATE industry_commerce_orders SET reservation_id=?,status='confirmed',updated_at=NOW() WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?",[$reservationId,$orderId,$context->tenantId,$context->productId,$context->branchId]);
-                Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'industry.commerce.order.confirmed','industry_commerce_order',$orderId,json_encode(['reservation_id'=>$reservationId],JSON_THROW_ON_ERROR)]);
+                Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'industry.commerce.order.confirmed','industry_commerce_order',$orderId,json_encode(['product_id'=>$context->productId,'branch_id'=>$context->branchId,'reservation_id'=>$reservationId],JSON_THROW_ON_ERROR)]);
                 $pdo->commit();
             } catch(Throwable $error) { if($pdo->inTransaction())$pdo->rollBack();throw $error; }
             return $this->detail($context,$orderId);
@@ -142,7 +142,7 @@ final class IndustryCommerceOrderService
                 }
                 $pdo->beginTransaction();
                 Database::run("UPDATE industry_commerce_orders SET status='fulfilled',updated_at=NOW() WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? AND status='fulfilling'",[$orderId,$context->tenantId,$context->productId,$context->branchId]);
-                Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'industry.commerce.order.fulfilled','industry_commerce_order',$orderId,json_encode(['reservation_id'=>$reservationId],JSON_THROW_ON_ERROR)]);
+                Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'industry.commerce.order.fulfilled','industry_commerce_order',$orderId,json_encode(['product_id'=>$context->productId,'branch_id'=>$context->branchId,'reservation_id'=>$reservationId],JSON_THROW_ON_ERROR)]);
                 $pdo->commit();
             } catch(Throwable $error) {
                 if($pdo->inTransaction())$pdo->rollBack();
@@ -187,7 +187,7 @@ final class IndustryCommerceOrderService
                     throw $error;
                 }
             }
-            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'industry.commerce.order.canceled','industry_commerce_order',$orderId,json_encode(['previous_status'=>$current],JSON_THROW_ON_ERROR)]);
+            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'industry.commerce.order.canceled','industry_commerce_order',$orderId,json_encode(['product_id'=>$context->productId,'branch_id'=>$context->branchId,'previous_status'=>$current],JSON_THROW_ON_ERROR)]);
             return $this->detail($context,$orderId);
         }
         throw new \InvalidArgumentException('Unsupported commerce order command.');
@@ -231,7 +231,7 @@ final class IndustryCommerceOrderService
             $remaining=(float)Database::scalar('SELECT COALESCE(SUM(quantity-returned_quantity),0) FROM industry_commerce_order_lines WHERE order_id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$orderId,$context->tenantId,$context->productId,$context->branchId]);
             $next=$remaining<=0.000001?'returned':'partially_returned';
             Database::run('UPDATE industry_commerce_orders SET status=?,updated_at=NOW() WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$next,$orderId,$context->tenantId,$context->productId,$context->branchId]);
-            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'industry.commerce.order.returned','industry_commerce_order',$orderId,json_encode(['return_id'=>$returnId,'return_code'=>$code,'status'=>$next],JSON_THROW_ON_ERROR)]);
+            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'industry.commerce.order.returned','industry_commerce_order',$orderId,json_encode(['product_id'=>$context->productId,'branch_id'=>$context->branchId,'return_id'=>$returnId,'return_code'=>$code,'status'=>$next],JSON_THROW_ON_ERROR)]);
             $pdo->commit();
             return ['return'=>$this->returnDetail($context,$returnId),'idempotent_replay'=>false];
         } catch(Throwable $error) {
