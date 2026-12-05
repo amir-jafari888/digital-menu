@@ -70,6 +70,18 @@ final class WidgetEngine
                 return $this->state($widget, 'error');
             }
 
+            if ($type === 'stat' && !isset($data['_state'])) {
+                $definition = match ((string) ($widget['id'] ?? '')) {
+                    'today-orders' => new DashboardKpiDefinition('today-orders', 'سفارش‌های امروز', 'سفارش', 'orders.tenant_product_branch', 'COUNT(non-canceled orders created in the business-local day)', true),
+                    'today-appointments' => new DashboardKpiDefinition('today-appointments', 'نوبت‌های امروز', 'نوبت', 'salon_appointments.tenant_product_branch', 'COUNT(non-canceled appointments starting in the business-local day)', true),
+                    'today-records' => new DashboardKpiDefinition('today-records', 'رکوردهای امروز', (string) ($data['unit'] ?? 'رکورد'), 'product_record_provider.whitelisted_table', 'COUNT(records created in the business-local day)', true),
+                    default => null,
+                };
+                if ($definition !== null && (is_int($data['value'] ?? null) || is_float($data['value'] ?? null))) {
+                    $data = (new DashboardKpiEngine())->present($definition, $data, null, 'today');
+                }
+            }
+
             $providerState = $data['_state'] ?? null;
             if ($providerState !== null) {
                 if (!in_array($providerState, ['empty', 'unavailable'], true)) {
