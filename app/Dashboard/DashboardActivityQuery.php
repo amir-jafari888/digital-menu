@@ -19,6 +19,7 @@ final class DashboardActivityQuery
         if ($context->tenantId < 1 || $context->productId < 1 || $context->branchId < 0) {
             throw new \DomainException('A valid tenant, product and branch context is required.');
         }
+        $context->assertCurrent();
 
         $scope = [$context->tenantId, $context->productId, $context->branchId];
         $events = "SELECT CONCAT('audit:',ae.id) AS event_id,ae.event_key,ae.subject_type,ae.subject_id,ae.actor_user_id,ae.created_at,u.name AS actor_name
