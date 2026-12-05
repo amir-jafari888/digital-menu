@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\Dashboard;
 
 use App\Core\Database;
+use App\Core\Request;
 use App\Core\TenantContext;
 
 /**
