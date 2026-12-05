@@ -246,6 +246,7 @@ foreach($products as $industry=>$definition){
     $contexts[$industry]=$context;
     $recordIds[$industry]=$id;
     $planIds[$industry]=$planId;
+}
 
 $gymContext=$contexts['gym'];
 $dashboardWorkflow=$service->dashboardDefinition($gymContext);
