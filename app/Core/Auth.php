@@ -233,10 +233,11 @@ final class Auth
     {
         $role = self::role();
         if ($role === '') return false;
+
         $tenantId = self::tenantId();
         if ($tenantId !== null) {
             try {
-                $allowed = (int) Database::scalar(
+                return (int) Database::scalar(
                     "SELECT COUNT(*) FROM tenant_memberships tm
                      JOIN membership_roles mr ON mr.membership_id = tm.id
                      JOIN roles r ON r.id = mr.role_id AND (r.tenant_id = ? OR r.tenant_id IS NULL)
@@ -245,12 +246,14 @@ final class Auth
                      WHERE tm.user_id = ? AND tm.tenant_id = ? AND tm.status = 'active'
                        AND r.status = 'active' AND r.slug <> 'platform_admin' AND p.slug = ?",
                     [$tenantId, self::id(), $tenantId, $ability]
-                );
-                if ($allowed > 0) return true;
+                ) > 0;
             } catch (\Throwable) {
-                // Legacy role rules remain available before the schema migration.
+                // A failed permission lookup must never fall back to a cached role.
+                return false;
             }
         }
+
+        // Only non-tenant legacy/platform contexts may use the static fallback.
         foreach (self::ABILITIES[$role] ?? [] as $granted) {
             if ($granted === '*' || $granted === $ability) return true;
             if (str_ends_with($granted, '.*') && str_starts_with($ability, substr($granted, 0, -1))) return true;
