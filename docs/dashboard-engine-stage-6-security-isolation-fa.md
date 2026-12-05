@@ -134,6 +134,7 @@
 - محدودیت سراسری API با سقف 600 درخواست در 60 ثانیه برای IP hash اضافه شد؛ محدودیت‌های اختصاصی موجود همچنان برقرارند.
 - در صورت از دسترس خارج شدن Store محدودیت سراسری API، کنترل به‌صورت Fail-Closed عمل می‌کند.
 - Context اکنون علاوه بر Tenant/Product/Branch، شناسه دقیق Membership فعال را دوباره اعتبارسنجی می‌کند؛ Product Access، Activity Query و Data Provider این کنترل را اجرا می‌کنند.
+- Data Provider علاوه بر Tenant Context، تطابق Product Slug درخواست با Product فعال Context و اشتراک عملیاتی را نیز بررسی می‌کند.
 - Query قدیمی `Auth::can()` که alias نقش را بدون JOIN استفاده می‌کرد اصلاح شد؛ اکنون نقش سفارشی Tenant، وضعیت فعال نقش و Scope مالکیت Tenant را درست بررسی می‌کند؛ در صورت شکست Query نیز به Role cache قدیمی fallback نمی‌کند.
 - تمام 310 تبدیل شناسه مسیر در API از Cast permissive به Parser سخت‌گیرانه عدد مثبت تغییر کردند؛ مقادیری مثل `12abc`، صفر، منفی و Overflow رد می‌شوند.
 - JSON بدساخت، JSON scalar و بدنه بزرگ‌تر از 256 KiB پیش از رسیدن به Handler رد می‌شوند؛ پاسخ استاندارد 400 یا 413 است.
