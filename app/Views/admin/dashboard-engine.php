@@ -180,6 +180,18 @@ $workflowResource = match ((string) ($manifest['product'] ?? '')) {
                             <strong><?= e(fa_digits((string) ($widget['data']['value'] ?? 0))) ?></strong>
                             <span><?= e((string) ($widget['data']['unit'] ?? '')) ?></span>
                         </div>
+                        <?php if (is_array($widget['data']['comparison'] ?? null)): ?>
+                            <?php $comparison = $widget['data']['comparison']; ?>
+                            <p class="dashboard-engine__kpi-comparison">
+                                تغییر نسبت به روز قبل:
+                                <strong><?= $comparison['direction'] === 'up' ? 'افزایش' : ($comparison['direction'] === 'down' ? 'کاهش' : 'بدون تغییر') ?></strong>
+                                <?= e(fa_digits((string) abs((int) $comparison['delta']))) ?> <?= e((string) ($widget['data']['unit'] ?? '')) ?>
+                                <?php if ($comparison['percentage'] !== null): ?>
+                                    (<?= $comparison['percentage'] > 0 ? '+' : '' ?><?= e(fa_digits((string) $comparison['percentage'])) ?>٪)
+                                <?php endif; ?>
+                                <span>مقدار روز قبل: <?= e(fa_digits((string) $comparison['previous_value'])) ?></span>
+                            </p>
+                        <?php endif; ?>
                     <?php elseif ($widget['type'] === 'chart'): ?>
                         <?php
                         $points = $widget['data']['points'] ?? [];
