@@ -124,6 +124,20 @@ $assert(
     ($financialResult['_state'] ?? '') === 'unavailable',
     'Financial KPI values must remain disabled until the financial contract is approved.'
 );
+
+$financialRegistry = new \\App\\Dashboard\\DashboardKpiRegistry([$financialKpi]);
+$financialWidgetEngine = new WidgetEngine(kpis: $financialRegistry);
+$financialWidgetEngine->register('stat', static fn (TenantContext $context, array $widget): array => [
+    'value' => 900000, 'unit' => 'ریال',
+]);
+$financialWidget = $financialWidgetEngine->resolve(
+    ['id' => 'gross-revenue', 'type' => 'stat', 'title' => 'درآمد ناخالص'],
+    $fakeContext
+);
+$assert(
+    $financialWidget['state'] === 'unavailable',
+    'A registered financial KPI must remain unavailable through the real WidgetEngine until approved.'
+);
 $nonComparableKpi = new \App\Dashboard\DashboardKpiDefinition(
     'conversion-rate', 'نرخ تبدیل', 'درصد',
     'crm.pipeline', 'converted / eligible', false
