@@ -129,3 +129,7 @@
 .dashboard-engine__activity-pagination{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:12px;font-size:11px}
 .dashboard-engine__activity-pagination a{color:var(--dashboard-primary);font-weight:700;text-decoration:none}
 @media(max-width:640px){.dashboard-engine__activity-list li{align-items:flex-start;flex-direction:column}.dashboard-engine__activity-meta{width:100%;justify-content:space-between}.dashboard-engine__activity-filters label{flex:1}.dashboard-engine__activity-filters input{width:100%;min-width:0}}
+
+.dashboard-engine__kpi-comparison{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0;color:var(--md-sys-color-on-surface-variant);font-size:10px}
+.dashboard-engine__kpi-comparison strong{color:var(--dashboard-on-surface);font-weight:700}
+.dashboard-engine__kpi-comparison span{margin-inline-start:auto;opacity:.8}
