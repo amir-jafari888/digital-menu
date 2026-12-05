@@ -134,6 +134,7 @@
 - Context اکنون علاوه بر Tenant/Product/Branch، شناسه دقیق Membership فعال را دوباره اعتبارسنجی می‌کند؛ Product Access، Activity Query و Data Provider این کنترل را اجرا می‌کنند.
 - Query قدیمی `Auth::can()` که alias نقش را بدون JOIN استفاده می‌کرد اصلاح شد؛ اکنون نقش سفارشی Tenant، وضعیت فعال نقش و Scope مالکیت Tenant را درست بررسی می‌کند.
 - تمام 310 تبدیل شناسه مسیر در API از Cast permissive به Parser سخت‌گیرانه عدد مثبت تغییر کردند؛ مقادیری مثل `12abc`، صفر، منفی و Overflow رد می‌شوند.
+- JSON بدساخت، JSON scalar و بدنه بزرگ‌تر از 256 KiB پیش از رسیدن به Handler رد می‌شوند؛ پاسخ استاندارد 400 یا 413 است.
 - کلید Idempotency در زمان پردازش نیز به Payload اولیه مقید است؛ Payload متفاوت با همان کلید فوراً Conflict می‌گیرد.
 - برای هر درخواست شناسه هم‌بستگی تصادفی سمت سرور ساخته می‌شود؛ Header پاسخ، Log خطا و پاسخ JSON آن را حمل می‌کنند.
 - تست‌های Integration برای Context جعلی، مجوز Action، Entitlement، رفتار Idempotency و جداسازی Branch اضافه شدند.
