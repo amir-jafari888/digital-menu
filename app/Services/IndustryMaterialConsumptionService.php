@@ -76,7 +76,7 @@ final class IndustryMaterialConsumptionService
             foreach($normalized as $itemId=>$quantity) {
                 Database::run('INSERT INTO industry_material_recipe_lines(recipe_id,tenant_id,product_id,branch_id,inventory_item_id,quantity_per_basis) VALUES(?,?,?,?,?,?)',[$recipeId,$context->tenantId,$context->productId,$context->branchId,$itemId,number_format($quantity,3,'.','')]);
             }
-            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'industry.material_plan.saved',$definition['table'],$recordId,json_encode(['industry'=>$industry,'recipe_id'=>$recipeId,'basis'=>$definition['basis'],'line_count'=>count($normalized)],JSON_THROW_ON_ERROR)]);
+            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'industry.material_plan.saved',$definition['table'],$recordId,json_encode(['product_id'=>$context->productId,'branch_id'=>$context->branchId,'industry'=>$industry,'recipe_id'=>$recipeId,'basis'=>$definition['basis'],'line_count'=>count($normalized)],JSON_THROW_ON_ERROR)]);
             if($ownsTransaction)$pdo->commit();
             return $recipeId;
         } catch(Throwable $error) {
@@ -150,7 +150,7 @@ final class IndustryMaterialConsumptionService
             Database::run('INSERT INTO inventory_movements(tenant_id,product_id,branch_id,item_id,movement_type,quantity_delta,unit_cost,reference_type,reference_id,note,actor_user_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,$itemId,'consumption','-'.$quantity,$item['unit_cost'],'industry_material',$consumptionId,$industry.' record #'.$recordId.' material consumption',$context->userId]);
             Database::run('INSERT INTO industry_material_consumption_lines(consumption_id,tenant_id,product_id,branch_id,inventory_item_id,quantity,unit_cost) VALUES(?,?,?,?,?,?,?)',[$consumptionId,$context->tenantId,$context->productId,$context->branchId,$itemId,$quantity,$item['unit_cost']]);
         }
-        Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'industry.materials.consumed',$definition['table'],$recordId,json_encode(['industry'=>$industry,'consumption_id'=>$consumptionId,'basis_count'=>$basisCount,'line_count'=>count($requirements)],JSON_THROW_ON_ERROR)]);
+        Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'industry.materials.consumed',$definition['table'],$recordId,json_encode(['product_id'=>$context->productId,'branch_id'=>$context->branchId,'industry'=>$industry,'consumption_id'=>$consumptionId,'basis_count'=>$basisCount,'line_count'=>count($requirements)],JSON_THROW_ON_ERROR)]);
         return $consumptionId;
     }
 
