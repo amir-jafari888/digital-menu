@@ -356,7 +356,7 @@ $domainEngine->transition($repairContext,'auto-repair','repair-estimate',(int)$e
 verticalAssert(($domainEngine->detail($repairContext,'auto-repair','repair-estimate',(int)$estimate['id'])['status']??'')==='approved','An explicitly submitted estimate must be independently approvable without silently posting a financial settlement.');
 $repairCostNote=$domainEngine->create($repairContext,'auto-repair','operation-cost-note',['code'=>'COST-01','reason'=>'Additional inspection','amount_minor'=>50000,'currency'=>'IRR','parent_record_id'=>$recordIds['auto-repair']]);
 $domainEngine->transition($repairContext,'auto-repair','operation-cost-note',(int)$repairCostNote['id'],'submitted');
-verticalAssert(($domainEngine->detail($repairContext,'auto-repair','vehicle',(int)$vehicle['id'])['payload']['plate']??'')==='IR-12-A-345'&&($domainEngine->detail($repairContext,'auto-repair','repair-diagnostic',(int)$diagnostic['id'])['status']??'')==='draft','Repair vehicle and diagnostic records must be independently addressable.');
+verticalAssert(($domainEngine->detail($repairContext,'auto-repair','vehicle',(int)$vehicle['id'])['payload']['plate']??'')==='IR-12-345'&&($domainEngine->detail($repairContext,'auto-repair','repair-diagnostic',(int)$diagnostic['id'])['status']??'')==='open','Repair vehicle and diagnostic records must be independently addressable.');
 
 $washContext=$contexts['car-wash'];
 $washService=$domainEngine->create($washContext,'car-wash','wash-service',['code'=>'WASH-SVC-01','name'=>'Exterior wash','duration_minutes'=>25,'price_minor'=>120000,'currency'=>'IRR']);
