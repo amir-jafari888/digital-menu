@@ -77,16 +77,36 @@ final class Request
         $payload     = $_POST;
 
         if (str_contains($contentType, 'application/json')) {
-            $raw = file_get_contents('php://input', false, null, 0, 262_144);
-            if (is_string($raw) && $raw !== '') {
-                $decoded = json_decode($raw, true);
-                if (is_array($decoded)) {
-                    $payload = $decoded;
-                }
+            $raw = file_get_contents('php://input', false, null, 0, 262_145);
+            if (!is_string($raw)) {
+                throw new InvalidRequestException('Request body could not be read.');
             }
+            $payload = self::decodeJsonBody($raw);
         }
 
         return self::$payload = $payload;
+    }
+
+    /** @return array<string,mixed> */
+    public static function decodeJsonBody(string $raw): array
+    {
+        if (strlen($raw) > 262_144) {
+            throw new PayloadTooLargeException('JSON request body exceeds the allowed size.');
+        }
+        if (trim($raw) === '') {
+            return [];
+        }
+
+        try {
+            $decoded = json_decode($raw, true, 64, JSON_THROW_ON_ERROR);
+        } catch (\JsonException $error) {
+            throw new InvalidRequestException('Malformed JSON request body.', 0, $error);
+        }
+        if (!is_array($decoded)) {
+            throw new InvalidRequestException('JSON request body must be an object or array.');
+        }
+
+        return $decoded;
     }
 
     public static function input(string $key, mixed $default = null): mixed
