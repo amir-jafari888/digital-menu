@@ -198,7 +198,7 @@ foreach($products as $industry=>$definition){
         $registry->attachModule($productId,$inventoryModuleId,false,'^1.0.0',true);
     }
 
-    $tenantSlug='phase4-vertical-'.str_replace('-','',$industry);
+    $tenantSlug='phase4-vertical-'.str_replace('-','',$industry).'-'.bin2hex(random_bytes(4));
     $tenantId=$tenantService->create($ownerId,'Phase 4 '.ucfirst($industry),$tenantSlug,$industry);
     $tenantService->setStatus($tenantId,'active',$ownerId);
     $planId=$planService->save(null,$productId,'phase4-vertical-'.$industry,'Phase 4 '.$industry,'Disposable integration plan',1000,10000);
