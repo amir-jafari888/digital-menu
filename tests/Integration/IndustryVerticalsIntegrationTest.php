@@ -744,7 +744,7 @@ $floristContext=$contexts['florist'];$floristRecordId=$recordIds['florist'];
 $service->update($floristContext,$floristRecordId,['delivery_at'=>'2027-01-16 12:00:00']);
 verticalAssert(($service->detail($floristContext,$floristRecordId)['delivery_at']??'')==='2027-01-16 12:00:00','Florist order details must be editable before preparation starts.');
 $floristStem=$inventoryBridge->createItem($floristContext,['sku'=>'FLORIST-STEM','name'=>'Cut flower stems','unit'=>'unit']);
-$floristWrap=$inventoryBridge->createItem($floristContext,['sku'=>'FLORIST-WRAP','name'=>'Wrapping paper','unit'=>'sheet']);
+$floristWrap=$inventoryBridge->createItem($floristContext,['sku'=>'FLORIST-WRAP','name'=>'Wrapping paper','unit'=>'piece']);
 $inventoryBridge->moveStock($floristContext,$floristStem,'purchase','30.000',null,'Florist opening stock',null,null,'florist-material-open-01');
 $inventoryBridge->moveStock($floristContext,$floristWrap,'purchase','10.000',null,'Florist packaging opening stock',null,null,'florist-wrap-open-01');
 verticalExpect(DomainException::class,static function()use($service,$floristContext,$floristRecordId):void{
