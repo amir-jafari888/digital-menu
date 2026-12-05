@@ -458,7 +458,7 @@ foreach(['apparel','pet-shop'] as $stockIndustry){
     $link=$service->inventoryLink($stockContext,$stockRecordId);
     $inventoryItemId=(int)$link['inventory_item_id'];
     $expectedOpening=$stockIndustry==='apparel'?4.0:5.0;
-    verticalAssert($backfill['linked']===1&&abs((float)$link['quantity_on_hand']-$expectedOpening)<0.001,'Confirmed legacy stock backfill must import the caller-supplied base unit and opening balance for '.$stockIndustry.'.');
+    verticalAssert($backfill['linked']===1&&abs((float)$link['quantity_on_hand']-$expectedOpening)<0.001,'Confirmed legacy stock backfill must import the caller-supplied base unit and opening balance for '.$stockIndustry.'. Details: '.json_encode(['backfill'=>$backfill,'link'=>$link,'expected'=>$expectedOpening],JSON_UNESCAPED_UNICODE));
     $backfillReplay=$service->backfillLegacyInventory($stockContext,[$stockRecordId=>'unit'],100,0,true);
     verticalAssert($backfillReplay['linked']===0&&$backfillReplay['already_linked']===1,'Legacy stock backfill must be idempotent for an already linked vertical record.');
     $inventoryBridge->moveStock($stockContext,$inventoryItemId,'consumption','2.000',null,'Linked vertical stock consumption',null,null,'vertical-use-'.$stockIndustry.'-001');
