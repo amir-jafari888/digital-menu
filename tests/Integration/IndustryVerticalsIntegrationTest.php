@@ -848,8 +848,8 @@ $dispatchBranchOne=(new BranchService())->create($contexts['service-company']->t
 $dispatchBranchTwo=(new BranchService())->create($contexts['service-company']->tenantId,'Dispatch Branch Two','dispatch-branch-two');
 $dispatchContextOne=TenantContext::resolve($ownerId,$contexts['service-company']->tenantId,$dispatchBranchOne,$contexts['service-company']->productId);
 $dispatchContextTwo=TenantContext::resolve($ownerId,$contexts['service-company']->tenantId,$dispatchBranchTwo,$contexts['service-company']->productId);
-$dispatchRecordOne=$service->create($dispatchContextOne,['customer_name'=>'Branch One Customer','service_type'=>'Installation','service_location'=>'Branch One']);
-$dispatchRecordTwo=$service->create($dispatchContextTwo,['customer_name'=>'Branch Two Customer','service_type'=>'Installation','service_location'=>'Branch Two']);
+$dispatchRecordOne=$service->create($dispatchContextOne,['code'=>'DISPATCH-BRANCH-ONE','customer_name'=>'Branch One Customer','service_type'=>'Installation','service_location'=>'Branch One']);
+$dispatchRecordTwo=$service->create($dispatchContextTwo,['code'=>'DISPATCH-BRANCH-TWO','customer_name'=>'Branch Two Customer','service_type'=>'Installation','service_location'=>'Branch Two']);
 $dispatchCustomerOne=$verticalCrm->create($dispatchContextOne,['display_name'=>'Branch One CRM Customer','phone'=>'09129990021']);
 $dispatchCustomerTwo=$verticalCrm->create($dispatchContextTwo,['display_name'=>'Branch Two CRM Customer','phone'=>'09129990022']);
 $dispatchLinks=$service->linkOperationalReferences($dispatchContextOne,$dispatchRecordOne,[
