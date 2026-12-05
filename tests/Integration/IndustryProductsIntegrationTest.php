@@ -826,7 +826,18 @@ $placedKitchenOrder=OrderService::place($tenantIds['restaurant'],['items'=>[['id
 phase4Assert(($placedKitchenOrder['ok']??false)===true,'Restaurant menu order must be created through the public order service.');
 $orderId=(int)$placedKitchenOrder['order']['id'];
 $hospitality=new HospitalityService();
+$kitchenWorkflowDefinition=$hospitality->dashboardTicketWorkflowDefinition($contexts['restaurant']);
+phase4Assert(
+    in_array('preparing',$kitchenWorkflowDefinition['transitions']['queued']??[],true),
+    'Dashboard kitchen controls must reuse the server-owned ticket transition definition.'
+);
 $ticketId=$hospitality->createTicket($contexts['restaurant'],$orderId);
+$kitchenOrderDetail=OrderService::dashboardDetail($contexts['restaurant'],$orderId);
+phase4Assert(
+    (int)($kitchenOrderDetail['kitchen_ticket_id']??0)===$ticketId
+        && ($kitchenOrderDetail['kitchen_ticket_status']??'')==='queued',
+    'Restaurant order details must expose only the selected branch kitchen ticket.'
+);
 $directKitchenOrderUpdate=OrderService::updateStatus($orderId,$tenantIds['restaurant'],'confirmed',$ownerId,$productIds['restaurant'],0);
 phase4Assert(($directKitchenOrderUpdate['ok']??true)===false,'Direct order status changes must be blocked after a Kitchen Ticket exists.');
 $queuedEdit=OrderService::updateItems($orderId,$tenantIds['restaurant'],$productIds['restaurant'],0,[['id'=>$catalogProductId,'qty'=>1]],$ownerId);
@@ -938,6 +949,15 @@ $appointmentInput=[
     'starts_at'=>$starts->format('Y-m-d H:i:s'),'note'=>'CI appointment'
 ];
 $appointmentId=$salon->bookAppointment($contexts['salon'],$appointmentInput);
+$salonWorkflowDefinition=$salon->dashboardWorkflowDefinition($contexts['salon']);
+$salonWorkflowDetail=$salon->appointmentDetail($contexts['salon'],$appointmentId);
+phase4Assert(
+    in_array('completed',$salonWorkflowDefinition['transitions']['confirmed']??[],true)
+        && !empty($salonWorkflowDefinition['create_allowed'])
+        && ($salonWorkflowDefinition['fields']['service_id']['options_resource']??'')==='salon/services'
+        && (int)($salonWorkflowDetail['id']??0)===$appointmentId,
+    'Salon Dashboard Engine metadata and detail reads must use the domain-owned appointment lifecycle.'
+);
 $salonDashboardProviders=DashboardWidgetProviderRegistry::create('salon-management');
 $appointmentTableWidget=$salonDashboardProviders->resolve(
     ['id'=>'appointments-table','type'=>'table','title'=>'Appointments'],
@@ -1079,10 +1099,34 @@ for($weekday=1;$weekday<=7;$weekday++){
     Database::insert('INSERT INTO resource_availability_rules(tenant_id,product_id,resource_id,weekday,opens_at,closes_at) VALUES(?,?,?,?,?,?)',[$tenantIds['education'],$productIds['education'],$classroomResourceId,$weekday,'08:00:00','20:00:00']);
     Database::insert('INSERT INTO resource_availability_rules(tenant_id,product_id,resource_id,weekday,opens_at,closes_at) VALUES(?,?,?,?,?,?)',[$tenantIds['education'],$productIds['education'],$instructorResourceId,$weekday,'08:00:00','20:00:00']);
 }
+$educationFormsBeforeLink=\App\Dashboard\DashboardFormCatalog::build($contexts['education']);
+$educationFormIdsBeforeLink=array_map(static fn($form):string=>$form->id,$educationFormsBeforeLink['definitions']->forProduct('education-management'));
+phase4Assert(
+    in_array('course-create',$educationFormIdsBeforeLink,true)
+    && in_array('course-status',$educationFormIdsBeforeLink,true)
+    && in_array('class-create',$educationFormIdsBeforeLink,true)
+    && in_array('class-transition',$educationFormIdsBeforeLink,true)
+    && in_array('class-resource-link',$educationFormIdsBeforeLink,true)
+    && in_array('attendance-mark',$educationFormIdsBeforeLink,true),
+    'Education Forms Engine must expose course, class, resource-link and attendance operations using scoped server-generated options. Found: '.implode(',', $educationFormIdsBeforeLink)
+);
 $classBooking=$education->linkClassBooking($contexts['education'],$classId,['classroom_resource_id'=>$classroomResourceId,'instructor_resource_id'=>$instructorResourceId]);
 phase4Assert((int)$classBooking['booking_id']>0,'Education class must reserve an actual classroom and instructor.');
+$educationClassesTable=$educationDashboardProviders->resolve(['id'=>'classes-table','type'=>'table','title'=>'Classes'],$contexts['education']);
+phase4Assert($educationClassesTable['state']==='ready'&&($educationClassesTable['data']['rows'][0]['title']??'')==='PHP Basics - Group A','Education operations page must load tenant/product/branch-scoped classes.');
 $enrollmentId=$education->enroll($contexts['education'],$classId,$studentId);
+$educationFormsAfterEnrollment=\App\Dashboard\DashboardFormCatalog::build($contexts['education']);
+$educationFormIdsAfterEnrollment=array_map(static fn($form):string=>$form->id,$educationFormsAfterEnrollment['definitions']->forProduct('education-management'));
+phase4Assert(in_array('class-enroll',$educationFormIdsAfterEnrollment,true)&&in_array('enrollment-transfer',$educationFormIdsAfterEnrollment,true),'Education Forms Engine must expose enrollment and transfer only when scoped class/student records exist.');
+$educationEnrollmentsTable=$educationDashboardProviders->resolve(['id'=>'enrollments-table','type'=>'table','title'=>'Enrollments'],$contexts['education']);
+phase4Assert($educationEnrollmentsTable['state']==='ready'&&count($educationEnrollmentsTable['data']['rows'])===1,'Education operations page must list enrollments through the selected class branch only.');
 $secondStudent=$education->createStudent($contexts['education'],['student_code'=>'STU-002','full_name'=>'Student Two']);
+$secondCustomerId=$customerEngine->create($contexts['education'],['display_name'=>'Student Two','phone'=>'09122222222']);
+$unlinkedStudentForms=\App\Dashboard\DashboardFormCatalog::build($contexts['education']);
+$unlinkedStudentFormIds=array_map(static fn($form):string=>$form->id,$unlinkedStudentForms['definitions']->forProduct('education-management'));
+phase4Assert(in_array('student-link-customer',$unlinkedStudentFormIds,true),'Education must expose a CRM-link form for active students that are not yet linked.');
+(new \App\Dashboard\EducationWorkflowFormHandler('student.link-customer'))->create($contexts['education'],['student_id'=>$secondStudent,'customer_id'=>$secondCustomerId]);
+phase4Assert((int)Database::scalar("SELECT COUNT(*) FROM industry_record_links WHERE tenant_id=? AND product_id=? AND branch_id=0 AND industry_slug='education-student' AND record_id=? AND customer_profile_id=?",[$tenantIds['education'],$productIds['education'],$secondStudent,$secondCustomerId])===1,'Education student CRM linking must use the domain service and scoped aggregate link.');
 $education->archiveStudent($contexts['education'],$secondStudent);
 phase4Assert(
     (string)Database::scalar('SELECT status FROM education_students WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$secondStudent,$tenantIds['education'],$productIds['education'],0])==='archived'
@@ -1096,6 +1140,17 @@ phase4Expect(DomainException::class,static function()use($education,$contexts,$c
 $education->markAttendance($contexts['education'],$classId,$studentId,$classStart->format('Y-m-d'),'present','First session');
 $attendance=$education->attendance($contexts['education'],$classId,$classStart->format('Y-m-d'));
 phase4Assert(count($attendance)===1&&$attendance[0]['status']==='present','Attendance must be recorded and readable within the class scope.');
+$educationAttendanceTable=$educationDashboardProviders->resolve(
+    ['id'=>'attendance-table','type'=>'table','title'=>'Attendance'],
+    $contexts['education']
+);
+phase4Assert(
+    $educationAttendanceTable['state']==='ready'
+        && ($educationAttendanceTable['data']['rows'][0]['full_name']??'')==='Student One Updated'
+        && ($educationAttendanceTable['data']['rows'][0]['status']??'')==='حاضر'
+        && ($educationAttendanceTable['data']['rows'][0]['class_title']??'')==='PHP Basics - Group A',
+    'Education dashboard attendance history must expose only scoped attendance with localized status labels.'
+);
 $classTwoStart=$classStart->modify('+30 days');$classTwoEnd=$classTwoStart->modify('+60 minutes');
 $classTwoId=$education->createClass($contexts['education'],['course_id'=>$courseId,'title'=>'PHP Basics - Group B','instructor_name'=>'Instructor','starts_at'=>$classTwoStart->format('Y-m-d H:i:s'),'ends_at'=>$classTwoEnd->format('Y-m-d H:i:s'),'capacity'=>2]);
 $classTwoBooking=$education->linkClassBooking($contexts['education'],$classTwoId,['classroom_resource_id'=>$classroomResourceId,'instructor_resource_id'=>$instructorResourceId]);
@@ -1206,8 +1261,19 @@ $otherCat=Database::insert('INSERT INTO categories(tenant_id,menu_id,name,is_act
 $otherItem=Database::insert('INSERT INTO products(tenant_id,category_id,name,price,is_available) VALUES(?,?,?,?,1)',[$tenantIds['restaurant'],$otherCat,'Menu-owned cake',300]);
 $badEdit=OrderService::updateItems((int)$placed['order']['id'],$tenantIds['restaurant'],$productIds['restaurant'],0,[['id'=>$itemId,'qty'=>1],['id'=>$otherItem,'qty'=>1]],$ownerId);
 phase4Assert(($badEdit['ok']??true)===false,'Order correction must reject items from another menu.');
-$confirmedEdit=OrderService::updateStatus((int)$placed['order']['id'],$tenantIds['restaurant'],'confirmed',$ownerId,$productIds['restaurant'],0);
+$orderWorkflowDefinition=OrderService::dashboardWorkflowDefinition($contexts['restaurant']);
+$orderWorkflowDetail=OrderService::dashboardDetail($contexts['restaurant'],(int)$placed['order']['id']);
+phase4Assert(
+    in_array('confirmed',$orderWorkflowDefinition['transitions']['pending']??[],true)
+        && (int)($orderWorkflowDetail['id']??0)===(int)$placed['order']['id'],
+    'Restaurant Dashboard Engine metadata and detail reads must reuse the order service lifecycle.'
+);
+$confirmedEdit=OrderService::updateStatus((int)$placed['order']['id'],$tenantIds['restaurant'],'confirmed',$ownerId,$productIds['restaurant'],0,$contexts['restaurant']);
 phase4Assert(($confirmedEdit['ok']??false)===true,'Product-scoped order status transition must succeed.');
+phase4Assert(
+    (int)Database::scalar("SELECT COUNT(*) FROM workflow_event_history WHERE tenant_id=? AND product_id=? AND branch_id=0 AND subject_type='order' AND subject_id=?",[$tenantIds['restaurant'],$productIds['restaurant'],(int)$placed['order']['id']])===1,
+    'Product-scoped order status changes must write workflow history inside the transition transaction.'
+);
 $lateEdit=OrderService::updateItems((int)$placed['order']['id'],$tenantIds['restaurant'],$productIds['restaurant'],0,[['id'=>$itemId,'qty'=>1]],$ownerId);
 phase4Assert(($lateEdit['ok']??true)===false,'Order items must become immutable after confirmation.');
 $cross=OrderService::place($tenantIds['restaurant'],['items'=>[['id'=>$otherItem,'qty'=>1]]],$menuId);

@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\Dashboard;
 
 use App\Core\Database;
+use App\Core\Request;
 use App\Core\TenantContext;
 
 /**
@@ -62,31 +63,31 @@ final class DashboardWidgetProviderRegistry
         $id = (string) ($widget['id'] ?? '');
 
         if ($id === 'today-orders' && $product === 'restaurant-management') {
-            $range = DashboardDateRange::day();
-            $value = (int) Database::scalar(
-                "SELECT COUNT(*) FROM orders
-                 WHERE tenant_id=? AND saas_product_id=? AND branch_id=?
-                   AND placed_at>=?
-                   AND placed_at<?
-                   AND status<>'canceled'",
-                [$context->tenantId, $context->productId, $context->branchId, $range['start'], $range['end']]
-            );
+            $selectedRange = self::selectedDateRange();
+            $range = $selectedRange ?? DashboardDateRange::day();
+            $sql = "SELECT COUNT(*) FROM orders
+                    WHERE tenant_id=? AND saas_product_id=? AND branch_id=?
+                      AND placed_at>=? AND placed_at<? AND status<>'canceled'";
+            $params = [$context->tenantId, $context->productId, $context->branchId];
+            $value = (int) Database::scalar($sql, array_merge($params, [$range['start'], $range['end']]));
+            $previous = self::previousPeriodRange($range);
+            $previousValue = (int) Database::scalar($sql, array_merge($params, [$previous['start'], $previous['end']]));
 
-            return ['value' => $value, 'unit' => 'سفارش'];
+            return ['value' => $value, 'unit' => 'سفارش', 'previous_value' => $previousValue, 'period' => $selectedRange === null ? 'today' : 'selected_range'];
         }
 
         if ($id === 'today-appointments' && $product === 'salon-management') {
-            $range = DashboardDateRange::day();
-            $value = (int) Database::scalar(
-                "SELECT COUNT(*) FROM salon_appointments
-                 WHERE tenant_id=? AND product_id=? AND branch_id=?
-                   AND starts_at>=?
-                   AND starts_at<?
-                   AND status<>'canceled'",
-                [$context->tenantId, $context->productId, $context->branchId, $range['start'], $range['end']]
-            );
+            $selectedRange = self::selectedDateRange();
+            $range = $selectedRange ?? DashboardDateRange::day();
+            $sql = "SELECT COUNT(*) FROM salon_appointments
+                    WHERE tenant_id=? AND product_id=? AND branch_id=?
+                      AND starts_at>=? AND starts_at<? AND status<>'canceled'";
+            $params = [$context->tenantId, $context->productId, $context->branchId];
+            $value = (int) Database::scalar($sql, array_merge($params, [$range['start'], $range['end']]));
+            $previous = self::previousPeriodRange($range);
+            $previousValue = (int) Database::scalar($sql, array_merge($params, [$previous['start'], $previous['end']]));
 
-            return ['value' => $value, 'unit' => 'نوبت'];
+            return ['value' => $value, 'unit' => 'نوبت', 'previous_value' => $previousValue, 'period' => $selectedRange === null ? 'today' : 'selected_range'];
         }
 
         if (in_array($id, ['today-sales', 'today-revenue'], true)) {
@@ -94,21 +95,22 @@ final class DashboardWidgetProviderRegistry
         }
 
         if ($id === 'today-records') {
-            $range = DashboardDateRange::day();
+            $selectedRange = self::selectedDateRange();
+            $range = $selectedRange ?? DashboardDateRange::day();
             $config = self::recordConfig($product);
             if ($config === null) {
                 return self::unavailable('برای این محصول هنوز Data Provider ثبت نشده است.');
             }
 
-            $value = (int) Database::scalar(
-                'SELECT COUNT(*) FROM ' . $config['table'] . '
-                 WHERE tenant_id=? AND ' . $config['product_column'] . '=? AND branch_id=?
-                   AND ' . $config['date_column'] . '>=?
-                   AND ' . $config['date_column'] . '<?',
-                [$context->tenantId, $context->productId, $context->branchId, $range['start'], $range['end']]
-            );
+            $sql = 'SELECT COUNT(*) FROM ' . $config['table'] . '
+                    WHERE tenant_id=? AND ' . $config['product_column'] . '=? AND branch_id=?
+                      AND ' . $config['date_column'] . '>=? AND ' . $config['date_column'] . '<?';
+            $params = [$context->tenantId, $context->productId, $context->branchId];
+            $value = (int) Database::scalar($sql, array_merge($params, [$range['start'], $range['end']]));
+            $previous = self::previousPeriodRange($range);
+            $previousValue = (int) Database::scalar($sql, array_merge($params, [$previous['start'], $previous['end']]));
 
-            return ['value' => $value, 'unit' => $config['unit']];
+            return ['value' => $value, 'unit' => $config['unit'], 'previous_value' => $previousValue, 'period' => $selectedRange === null ? 'today' : 'selected_range'];
         }
 
         return self::unavailable('برای این شاخص هنوز Data Provider ثبت نشده است.');
@@ -124,7 +126,7 @@ final class DashboardWidgetProviderRegistry
         }
 
         if ($id === 'appointment-trend' && $product === 'salon-management') {
-            $range = DashboardDateRange::trailingDays(7);
+            $range = self::selectedDateRange() ?? DashboardDateRange::trailingDays(7);
             $rows = Database::all(
                 "SELECT DATE(starts_at) AS day, COUNT(*) AS total
                  FROM salon_appointments
@@ -149,7 +151,7 @@ final class DashboardWidgetProviderRegistry
             return self::unavailable('برای این محصول هنوز Data Provider ثبت نشده است.');
         }
 
-        $range = DashboardDateRange::trailingDays(7);
+        $range = self::selectedDateRange() ?? DashboardDateRange::trailingDays(7);
         $rows = Database::all(
             'SELECT DATE(' . $config['date_column'] . ') AS day, COUNT(*) AS total
              FROM ' . $config['table'] . '
@@ -161,13 +163,30 @@ final class DashboardWidgetProviderRegistry
             [$context->tenantId, $context->productId, $context->branchId, $range['start'], $range['end']]
         );
 
-        return self::chartPoints($rows, 'در بازه هفت‌روزه رکوردی ثبت نشده است.');
+        return self::chartPoints($rows, 'در بازه انتخاب‌شده رکوردی ثبت نشده است.');
     }
 
     /** @param array<string,mixed> $widget @return array<string,mixed> */
     public static function activity(TenantContext $context, array $widget): array
     {
-        return self::unavailable('اتصال جریان فعالیت‌ها به منبع رویدادهای محصول هنوز تکمیل نشده است.');
+        try {
+            $range = self::selectedDateRange();
+            $page = Request::query('activity_page', '1');
+            $query = DashboardDataQuery::fromArray([
+                'from' => $range === null ? null : substr($range['start'], 0, 10),
+                'to' => $range === null ? null : (new \DateTimeImmutable($range['end'], DashboardDateRange::timezone()))->modify('-1 day')->format('Y-m-d'),
+                'page' => $page,
+                'per_page' => 10,
+            ]);
+            $result = (new DashboardActivityQuery())->fetch($context, $query);
+            return [
+                'items' => $result['rows'],
+                'pagination' => $result['meta'],
+                'message' => $result['message'],
+            ];
+        } catch (\InvalidArgumentException $error) {
+            return self::unavailable('فیلتر تاریخ یا شماره صفحه معتبر نیست.');
+        }
     }
 
     /** @param array<string,mixed> $widget @return array<string,mixed> */
@@ -211,6 +230,60 @@ final class DashboardWidgetProviderRegistry
                     'columns' => ['id' => 'شناسه', 'status' => 'وضعیت', 'starts_at' => 'شروع', 'ends_at' => 'پایان'],
                     'rows' => $rows,
                 ];
+        }
+
+        if ($product === 'education-management' && $id === 'courses-table') {
+            try {
+                $rows = array_slice((new \App\Services\EducationService())->courses($context), 0, 8);
+                self::translateStatuses($rows);
+                return $rows === [] ? self::empty('هنوز دوره‌ای تعریف نشده است.') : [
+                    'columns' => ['code' => 'کد دوره', 'title' => 'عنوان', 'duration_weeks' => 'مدت (هفته)', 'price' => 'شهریه', 'status' => 'وضعیت'],
+                    'rows' => $rows,
+                ];
+            } catch (\DomainException) { return self::unavailable('دسترسی مشاهده دوره‌ها فعال نیست.'); }
+        }
+        if ($product === 'education-management' && $id === 'classes-table') {
+            try {
+                $rows = array_slice((new \App\Services\EducationService())->classes($context), 0, 8);
+                self::translateStatuses($rows);
+                return $rows === [] ? self::empty('هنوز کلاسی در این شعبه تعریف نشده است.') : [
+                    'columns' => ['course_title' => 'دوره', 'title' => 'کلاس', 'instructor_name' => 'مدرس', 'starts_at' => 'شروع', 'ends_at' => 'پایان', 'capacity' => 'ظرفیت', 'enrolled_count' => 'ثبت‌نام‌شده', 'status' => 'وضعیت'],
+                    'rows' => $rows,
+                ];
+            } catch (\DomainException) { return self::unavailable('دسترسی مشاهده کلاس‌ها فعال نیست.'); }
+        }
+        if ($product === 'education-management' && $id === 'attendance-table') {
+            $rows = Database::all(
+                'SELECT a.id,cl.title AS class_title,s.full_name,a.session_date,a.status,a.note
+                 FROM education_attendance a
+                 JOIN education_classes cl ON cl.id=a.class_id AND cl.tenant_id=a.tenant_id AND cl.product_id=a.product_id
+                 JOIN education_students s ON s.id=a.student_id AND s.tenant_id=a.tenant_id AND s.product_id=a.product_id
+                 WHERE a.tenant_id=? AND a.product_id=? AND cl.branch_id=? AND s.branch_id IN (0,?)
+                 ORDER BY a.session_date DESC,a.id DESC LIMIT 8',
+                [$context->tenantId,$context->productId,$context->branchId,$context->branchId]
+            );
+            self::translateStatuses($rows);
+            return $rows === [] ? self::empty('هنوز سابقه حضور و غیابی ثبت نشده است.') : [
+                'columns' => ['class_title' => 'کلاس', 'full_name' => 'هنرجو', 'session_date' => 'تاریخ جلسه', 'status' => 'وضعیت حضور', 'note' => 'یادداشت'],
+                'rows' => $rows,
+            ];
+        }
+
+        if ($product === 'education-management' && $id === 'enrollments-table') {
+            $rows = Database::all(
+                'SELECT e.id,s.full_name,cl.title AS class_title,e.status,e.enrolled_at
+                 FROM education_enrollments e
+                 JOIN education_classes cl ON cl.id=e.class_id AND cl.tenant_id=e.tenant_id AND cl.product_id=e.product_id
+                 JOIN education_students s ON s.id=e.student_id AND s.tenant_id=e.tenant_id AND s.product_id=e.product_id
+                 WHERE e.tenant_id=? AND e.product_id=? AND cl.branch_id=? AND s.branch_id IN (0,?)
+                 ORDER BY e.id DESC LIMIT 8',
+                [$context->tenantId,$context->productId,$context->branchId,$context->branchId]
+            );
+            self::translateStatuses($rows);
+            return $rows === [] ? self::empty('هنوز ثبت‌نامی در این شعبه وجود ندارد.') : [
+                'columns' => ['id' => 'شناسه', 'full_name' => 'هنرجو', 'class_title' => 'کلاس', 'status' => 'وضعیت', 'enrolled_at' => 'زمان ثبت‌نام'],
+                'rows' => $rows,
+            ];
         }
 
         if ($id === 'records-table') {
@@ -282,6 +355,10 @@ final class DashboardWidgetProviderRegistry
             'quoted' => 'قیمت‌گذاری شده',
             'checked_in' => 'پذیرش شده',
             'checked_out' => 'تسویه خروج',
+            'present' => 'حاضر',
+            'absent' => 'غایب',
+            'late' => 'با تأخیر',
+            'excused' => 'موجه',
             'no_show' => 'عدم مراجعه',
         ];
 
@@ -291,6 +368,32 @@ final class DashboardWidgetProviderRegistry
             }
         }
         unset($row);
+    }
+
+    /** @return array{start:string,end:string}|null */
+    private static function selectedDateRange(): ?array
+    {
+        $from = Request::query('dashboard_from');
+        $to = Request::query('dashboard_to');
+        if (($from === '') !== ($to === '')) {
+            throw new \InvalidArgumentException('Both dashboard date filters are required.');
+        }
+        if ($from === '') return null;
+        $range = DashboardDateRange::forDates($from, $to);
+        $days = (int) (new \DateTimeImmutable($range['start'], DashboardDateRange::timezone()))
+            ->diff(new \DateTimeImmutable($range['end'], DashboardDateRange::timezone()))->days;
+        if ($days > 366) throw new \InvalidArgumentException('Dashboard date range cannot exceed 366 days.');
+        return $range;
+    }
+
+    /** @param array{start:string,end:string} $current @return array{start:string,end:string} */
+    private static function previousPeriodRange(array $current): array
+    {
+        $start = new \DateTimeImmutable($current['start'], DashboardDateRange::timezone());
+        $end = new \DateTimeImmutable($current['end'], DashboardDateRange::timezone());
+        $days = max(1, (int) $start->diff($end)->days);
+        $previousStart = $start->modify('-' . $days . ' days');
+        return ['start' => $previousStart->format('Y-m-d H:i:s'), 'end' => $current['start']];
     }
 
     /** @param list<array<string,mixed>> $rows @return array<string,mixed> */

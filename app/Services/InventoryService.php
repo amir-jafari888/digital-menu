@@ -74,10 +74,10 @@ final class InventoryService
                  VALUES(?,?,?,?,?,?,?,?,?,?)',
                 [$context->tenantId,$context->productId,$context->branchId,(int)$warehouseId,$sku,$name,$unit,$reorder,$cost,$context->userId]
             );
-            $pdo->commit();
+            if($ownsTransaction)$pdo->commit();
             return $itemId;
         } catch (\Throwable $error) {
-            if($pdo->inTransaction())$pdo->rollBack();
+            if($ownsTransaction&&$pdo->inTransaction())$pdo->rollBack();
             throw $error;
         }
     }

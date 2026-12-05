@@ -25,6 +25,21 @@ final class DashboardDataProviderRegistry
         if ($context->branchId < 1) {
             return DashboardDataResult::unavailable('Select an accessible branch to view its dashboard data.');
         }
+        $supported = false;
+        foreach ($this->providers as $provider) {
+            if ($provider->supports($product)) {
+                $supported = true;
+                break;
+            }
+        }
+        if (!$supported) {
+            return DashboardDataResult::unavailable('No dashboard data provider is registered for this product.');
+        }
+
+        $productAccess = (new \App\Services\ProductAccessService())->assertOperational($context);
+        if (($productAccess['product']['slug'] ?? '') !== $product) {
+            throw new \DomainException('Dashboard data provider does not match the active product context.');
+        }
         foreach ($this->providers as $provider) {
             if ($provider->supports($product)) {
                 try {

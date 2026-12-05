@@ -44,6 +44,7 @@ $sharedRegistry->register($shared,$handler);
 $assert($sharedRegistry->get('education-management','shared.read')['definition']===$shared,'Shared actions must resolve for a concrete product.');
 $assert(count($sharedRegistry->forProduct('education-management'))===1,'Shared actions must appear in product catalogs.');
 $throws(static fn()=>\App\Dashboard\DashboardActionDefinition::fromArray(['id'=>'unsafe.retry','product'=>'education-management','title'=>'Unsafe retry','permission'=>'x','input_schema'=>[],'idempotent'=>false,'retryable'=>true]));
+$throws(static fn()=>\App\Dashboard\DashboardActionDefinition::fromArray(['id'=>'unsafe.non-idempotent','product'=>'education-management','title'=>'Non-idempotent','permission'=>'x','input_schema'=>[],'idempotent'=>false]));
 $throws(static fn()=>\App\Dashboard\DashboardActionDefinition::fromArray(['id'=>'unsafe.retryable','product'=>'education-management','title'=>'Unsupported retry','permission'=>'x','input_schema'=>[],'idempotent'=>true,'retryable'=>true]));
 
 $nested=\App\Dashboard\DashboardActionDefinition::fromArray(['id'=>'nested.demo','product'=>'education-management','title'=>'Nested','permission'=>'education.students.manage','input_schema'=>[

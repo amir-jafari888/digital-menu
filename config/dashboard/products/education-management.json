@@ -33,6 +33,13 @@
       "route": "/records",
       "permission": "education.students.view",
       "entitlement": "education.operations.enabled"
+    },
+    {
+      "id": "operations",
+      "label": "عملیات آموزشی",
+      "route": "/operations",
+      "permission": "reports.view",
+      "entitlement": "education.operations.enabled"
     }
   ],
   "pages": [
@@ -85,6 +92,43 @@
           "type": "table",
           "title": "فهرست هنرجویان",
           "permission": "education.students.view",
+          "entitlement": "education.operations.enabled"
+        }
+      ]
+    },
+    {
+      "id": "operations",
+      "route": "/operations",
+      "title": "عملیات آموزشی",
+      "permission": "reports.view",
+      "entitlement": "education.operations.enabled",
+      "widgets": [
+        {
+          "id": "courses-table",
+          "type": "table",
+          "title": "دوره‌های آموزشی",
+          "permission": "education.courses.view",
+          "entitlement": "education.operations.enabled"
+        },
+        {
+          "id": "classes-table",
+          "type": "table",
+          "title": "کلاس‌ها",
+          "permission": "education.classes.view",
+          "entitlement": "education.operations.enabled"
+        },
+        {
+          "id": "enrollments-table",
+          "type": "table",
+          "title": "ثبت‌نام‌ها",
+          "permission": "education.classes.view",
+          "entitlement": "education.operations.enabled"
+        },
+        {
+          "id": "attendance-table",
+          "type": "table",
+          "title": "گزارش حضور و غیاب",
+          "permission": "education.attendance.view",
           "entitlement": "education.operations.enabled"
         }
       ]

@@ -124,6 +124,7 @@ final class DashboardController extends BaseAdminController
                 [
                     'dashboard' => $dashboard,
                     'dashboardManifest' => $dashboard['manifest'],
+                    'dashboardProductId' => $productId,
                 ],
                 (string) $dashboard['page']['title'],
                 'dashboard-' . $resolvedPageId

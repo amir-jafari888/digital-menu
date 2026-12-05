@@ -75,3 +75,72 @@
 .dashboard-engine__branch-switcher select{min-width:150px;max-width:220px;border:0;background:transparent;color:var(--dashboard-on-surface);font:inherit;font-size:12px;padding:5px}
 .dashboard-engine__branch-switcher button{border:0;border-radius:8px;background:var(--dashboard-primary);color:var(--dashboard-on-primary);font:inherit;font-size:11px;font-weight:700;padding:7px 12px;cursor:pointer}
 @media(max-width:760px){.dashboard-engine__branch-switcher{width:100%;justify-content:space-between}.dashboard-engine__branch-switcher select{flex:1;min-width:0}}
+
+
+/* Industry workflow actions inside Dashboard Engine record tables. */
+.dashboard-engine__workflow-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:250px}
+.dashboard-engine__workflow-actions button,
+.dashboard-engine__workflow-actions select,
+.dashboard-engine__workflow-dialog button{font:inherit;border:1px solid var(--dashboard-outline,#d6ddd7);border-radius:9px;padding:7px 10px;background:var(--dashboard-surface,#fff);color:inherit}
+.dashboard-engine__workflow-actions button,
+.dashboard-engine__workflow-dialog button{cursor:pointer}
+.dashboard-engine__workflow-actions button[data-workflow-transition]{background:var(--dashboard-primary,#245b45);border-color:var(--dashboard-primary,#245b45);color:#fff}
+.dashboard-engine__workflow-actions button:disabled{opacity:.55;cursor:wait}
+.dashboard-engine__workflow-terminal{font-size:.82rem;color:var(--dashboard-muted,#69736b)}
+.dashboard-engine__workflow-dialog{width:min(720px,calc(100vw - 32px));max-height:min(80vh,720px);overflow:auto;border:1px solid var(--dashboard-outline,#d6ddd7);border-radius:16px;padding:20px;background:var(--dashboard-surface,#fff);color:var(--dashboard-on-surface,#202520)}
+.dashboard-engine__workflow-dialog::backdrop{background:rgba(15,23,18,.48)}
+.dashboard-engine__workflow-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:16px}
+.dashboard-engine__workflow-dialog-head h3{margin:0}
+.dashboard-engine__workflow-dialog [data-workflow-detail-content] dl{display:grid;grid-template-columns:minmax(120px,1fr) 2fr;gap:8px 16px;margin:0}
+.dashboard-engine__workflow-dialog [data-workflow-detail-content] dt{font-weight:700;color:var(--dashboard-muted,#69736b)}
+.dashboard-engine__workflow-dialog [data-workflow-detail-content] dd{margin:0;overflow-wrap:anywhere}
+.dashboard-engine__workflow-dialog [data-workflow-detail-content] ol{padding-inline-start:24px}
+@media(max-width:640px){.dashboard-engine__workflow-actions{min-width:210px}.dashboard-engine__workflow-dialog [data-workflow-detail-content] dl{grid-template-columns:1fr;gap:4px}.dashboard-engine__workflow-dialog [data-workflow-detail-content] dd{margin-bottom:10px}}
+
+
+.dashboard-engine__workflow-create{margin:0 0 14px;padding:12px 14px;border:1px solid var(--dashboard-outline,#d6ddd7);border-radius:12px;background:var(--dashboard-surface,#fff)}
+.dashboard-engine__workflow-create summary{cursor:pointer;font-weight:700}
+.dashboard-engine__workflow-create form{display:grid;gap:12px;margin-top:14px}
+.dashboard-engine__workflow-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.dashboard-engine__workflow-create label{display:grid;gap:6px;font-size:.9rem}
+.dashboard-engine__workflow-create input{width:100%;min-width:0;border:1px solid var(--dashboard-outline,#d6ddd7);border-radius:8px;padding:9px;background:var(--dashboard-background,#fff);color:inherit;font:inherit}
+.dashboard-engine__workflow-create button{justify-self:start;border:0;border-radius:9px;padding:9px 16px;background:var(--dashboard-primary,#245b45);color:#fff;font:inherit;cursor:pointer}
+.dashboard-engine__workflow-create button:disabled{opacity:.6;cursor:wait}
+.dashboard-engine__workflow-form-error{margin:0;color:#a12626;font-size:.88rem}
+@media(max-width:640px){.dashboard-engine__workflow-form-grid{grid-template-columns:1fr}}
+
+.dashboard-engine__workflow-ticket-status{display:inline-flex;align-items:center;padding:5px 8px;border-radius:7px;background:var(--dashboard-muted-surface,#eef2ee);font-size:.82rem;white-space:nowrap}
+
+
+/* Activity Stream — compact RTL timeline with accessible filters and pagination. */
+.dashboard-engine__activity-filters{display:flex;align-items:end;gap:10px;flex-wrap:wrap;margin:0 0 14px}
+.dashboard-engine__activity-filters label{display:grid;gap:5px;font-size:11px;color:var(--md-sys-color-on-surface-variant)}
+.dashboard-engine__activity-filters input{min-width:145px;border:1px solid var(--dashboard-outline);border-radius:8px;padding:8px;background:var(--dashboard-surface);color:inherit;font:inherit}
+.dashboard-engine__activity-filters button,.dashboard-engine__activity-meta button{border:0;border-radius:8px;padding:8px 12px;background:var(--dashboard-primary);color:var(--dashboard-on-primary);font:inherit;font-size:11px;font-weight:700;cursor:pointer}
+.dashboard-engine__activity-list{list-style:none;padding:0;margin:0;display:grid;gap:0}
+.dashboard-engine__activity-list li{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 4px;border-bottom:1px solid color-mix(in srgb,var(--dashboard-outline) 20%,transparent)}
+.dashboard-engine__activity-list li:last-child{border-bottom:0}
+.dashboard-engine__activity-main,.dashboard-engine__activity-meta{display:flex;align-items:center;gap:9px;flex-wrap:wrap;min-width:0}
+.dashboard-engine__activity-main{flex-direction:column;align-items:flex-start}
+.dashboard-engine__activity-main strong{font-size:12px;color:var(--dashboard-on-surface)}
+.dashboard-engine__activity-main span,.dashboard-engine__activity-meta{font-size:10px;color:var(--md-sys-color-on-surface-variant)}
+.dashboard-engine__activity-meta time{white-space:nowrap}
+.dashboard-engine__activity-meta button{padding:5px 9px}
+.dashboard-engine__activity-pagination{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:12px;font-size:11px}
+.dashboard-engine__activity-pagination a{color:var(--dashboard-primary);font-weight:700;text-decoration:none}
+@media(max-width:640px){.dashboard-engine__activity-list li{align-items:flex-start;flex-direction:column}.dashboard-engine__activity-meta{width:100%;justify-content:space-between}.dashboard-engine__activity-filters label{flex:1}.dashboard-engine__activity-filters input{width:100%;min-width:0}}
+
+.dashboard-engine__kpi-comparison{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0;color:var(--md-sys-color-on-surface-variant);font-size:10px}
+.dashboard-engine__kpi-comparison strong{color:var(--dashboard-on-surface);font-weight:700}
+.dashboard-engine__kpi-comparison span{margin-inline-start:auto;opacity:.8}
+
+/* Shared dashboard reporting period selector. */
+.dashboard-engine__date-filter{display:flex;align-items:end;gap:9px;flex-wrap:wrap;margin-inline-start:auto}
+.dashboard-engine__date-filter label{display:grid;gap:4px;font-size:10px;color:var(--md-sys-color-on-surface-variant)}
+.dashboard-engine__date-filter input{min-width:125px;border:1px solid var(--dashboard-outline);border-radius:8px;padding:7px;background:var(--dashboard-surface);color:inherit;font:inherit;font-size:11px}
+.dashboard-engine__date-filter button{border:0;border-radius:8px;padding:8px 11px;background:var(--dashboard-primary);color:var(--dashboard-on-primary);font:inherit;font-size:11px;font-weight:700;cursor:pointer}
+.dashboard-engine__date-filter a{font-size:10px;color:var(--dashboard-primary);text-decoration:none;font-weight:700}
+.dashboard-engine__period-label{display:inline-block;margin-inline-start:7px;color:var(--md-sys-color-on-surface-variant);font-size:10px;font-weight:500}
+@media(max-width:760px){.dashboard-engine__date-filter{width:100%;margin-inline-start:0}.dashboard-engine__date-filter label{flex:1}.dashboard-engine__date-filter input{width:100%;min-width:0}}
+
+.dashboard-engine__kpi-formula{margin:5px 0 0;color:var(--md-sys-color-on-surface-variant);font-size:10px;line-height:1.7}

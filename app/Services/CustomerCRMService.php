@@ -55,7 +55,7 @@ final class CustomerCRMService
             if(!$customer)throw new \DomainException('Customer not found in current product and branch.');
             Database::run('INSERT INTO customer_contact_preferences(tenant_id,product_id,customer_id,channel,purpose,is_allowed,updated_by) VALUES(?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE is_allowed=VALUES(is_allowed),updated_by=VALUES(updated_by)',[$context->tenantId,$context->productId,$customerId,$channel,$purpose,$allowed?1:0,$context->userId]);
             Database::run('INSERT INTO customer_consent_events(tenant_id,product_id,customer_id,channel,purpose,action,evidence_source,actor_user_id) VALUES(?,?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$customerId,$channel,$purpose,$allowed?'granted':'revoked',$evidence,$context->userId]);
-            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'customer.contact_preference.changed','customer_profile',$customerId,json_encode(['channel'=>$channel,'purpose'=>$purpose,'allowed'=>$allowed],JSON_THROW_ON_ERROR)]);
+            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'customer.contact_preference.changed','customer_profile',$customerId,json_encode(['product_id'=>$context->productId,'branch_id'=>$context->branchId,'channel'=>$channel,'purpose'=>$purpose,'allowed'=>$allowed],JSON_THROW_ON_ERROR)]);
             $pdo->commit();
         }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
     }
@@ -166,7 +166,7 @@ final class CustomerCRMService
             $existing=Database::one('SELECT id,customer_profile_id FROM industry_record_links WHERE tenant_id=? AND product_id=? AND branch_id=? AND industry_slug=? AND record_id=? FOR UPDATE',[$context->tenantId,$context->productId,$context->branchId,$definition['slug'],$recordId]);
             if($existing&&(int)$existing['customer_profile_id']!==$customerId)throw new \DomainException('Operational record is already linked to another CRM customer.');
             if(!$existing)Database::insert('INSERT INTO industry_record_links(tenant_id,product_id,branch_id,industry_slug,record_id,customer_profile_id,created_by) VALUES(?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,$definition['slug'],$recordId,$customerId,$context->userId]);
-            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'crm.operational_record.linked',$aggregateType,$recordId,json_encode(['customer_profile_id'=>$customerId,'branch_id'=>$context->branchId],JSON_THROW_ON_ERROR)]);
+            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'crm.operational_record.linked',$aggregateType,$recordId,json_encode(['product_id'=>$context->productId,'customer_profile_id'=>$customerId,'branch_id'=>$context->branchId],JSON_THROW_ON_ERROR)]);
             $pdo->commit();
             return ['aggregate_type'=>$aggregateType,'record_id'=>$recordId,'customer_profile_id'=>$customerId];
         }catch(\Throwable $error){if($pdo->inTransaction())$pdo->rollBack();throw $error;}

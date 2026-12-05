@@ -47,11 +47,23 @@ final class Security
 
     public static function isHttps(): bool
     {
-        if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
+        if (!empty($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) !== 'off') {
+            return true;
+        }
+        if ((string) ($_SERVER['SERVER_PORT'] ?? '') === '443') {
             return true;
         }
 
-        return (($_SERVER['SERVER_PORT'] ?? '') === '443');
+        // Trust forwarded scheme only when the direct peer is explicitly
+        // configured as a reverse proxy; never trust a client-supplied header.
+        $remote = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
+        $trusted = (array) config('security.trusted_proxies', []);
+        if ($remote !== '' && in_array($remote, $trusted, true)) {
+            $forwarded = strtolower(trim(explode(',', (string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? ''))[0]));
+            return $forwarded === 'https';
+        }
+
+        return false;
     }
 
     /**

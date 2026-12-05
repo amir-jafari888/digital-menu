@@ -533,6 +533,11 @@ final class RegistryService
         if (!$product) {
             throw new \DomainException('Product not found.');
         }
+        if ($product['industry_slug'] === 'other') {
+            // The legacy generic core product is intentionally module-less;
+            // ProductAccessService applies the same compatibility exception.
+            return ['valid' => true, 'modules' => [], 'errors' => []];
+        }
 
         $selected = [];
         $disabledProductModules = [];

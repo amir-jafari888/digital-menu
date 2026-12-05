@@ -89,6 +89,7 @@ final class DashboardPageService
                     $columns = match ($product) {
                         'restaurant-management' => ['code' => 'کد سفارش', 'status' => 'وضعیت', 'created_at' => 'زمان ثبت'],
                         'salon-management' => ['id' => 'شناسه', 'status' => 'وضعیت', 'created_at' => 'شروع', 'ends_at' => 'پایان'],
+                        'education-management' => ['code' => 'کد هنرجو', 'full_name' => 'نام هنرجو', 'status' => 'وضعیت', 'created_at' => 'تاریخ ثبت'],
                         default => ['code' => 'شناسه', 'status' => 'وضعیت', 'created_at' => 'زمان ثبت'],
                     };
                     $resolved = [
@@ -103,6 +104,32 @@ final class DashboardPageService
                         ],
                         'message' => $dataResult->message,
                     ];
+                    if (in_array($dataResult->state, ['ready', 'empty'], true)) {
+                        if ($product === 'education-management') {
+                            $resolved['education_actions'] = (new \App\Services\AuthorizationService())->allows($context, 'education.students.manage');
+                        }
+                        try {
+                            if (in_array($product, ['restaurant-management', 'cafe-management'], true)) {
+                                $workflowDefinition = \App\Services\OrderService::dashboardWorkflowDefinition($context);
+                                try {
+                                    $workflowDefinition['kitchen'] = (new \App\Services\HospitalityService())->dashboardTicketWorkflowDefinition($context);
+                                } catch (\DomainException) {
+                                    // The order workflow remains available when kitchen permissions are not granted.
+                                }
+                            } elseif ($product === 'salon-management') {
+                                $workflowDefinition = (new \App\Services\SalonService())->dashboardWorkflowDefinition($context);
+                            } else {
+                                $workflowDefinition = (new \App\Services\IndustryVerticalService())->dashboardDefinition($context);
+                            }
+                            if ($workflowDefinition !== null) {
+                                if (!empty($workflowDefinition['create_allowed'])) $workflowDefinition['create_form_id'] = 'industry-record-create';
+                                if (!empty($workflowDefinition['update_allowed'])) $workflowDefinition['update_form_id'] = 'industry-record-update';
+                                $resolved['workflow'] = $workflowDefinition;
+                            }
+                        } catch (\DomainException) {
+                            // Keep the record table read-only when the industry module is not available.
+                        }
+                    }
                 }
             } else {
                 $resolved = $widgetEngine->resolve($widget, $context);

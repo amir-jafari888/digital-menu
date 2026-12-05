@@ -12,6 +12,81 @@ use App\Core\TenantContext;
  */
 final class BookingVerticalService
 {
+    private const DEPARTURE_TRANSITIONS = [
+        'scheduled'=>['closed','departed','canceled'],
+        'closed'=>['scheduled','departed','canceled'],
+        'departed'=>['completed'],
+        'completed'=>[],
+        'canceled'=>[],
+    ];
+
+    /** @return array<string,mixed> */
+    public function dashboardDepartureWorkflowDefinition(TenantContext $context): array
+    {
+        $this->authorizeIndustry($context,'travel-agency','industry.travel-agency.view');
+        $canManage = true;
+        try {
+            $this->authorizeIndustry($context,'travel-agency','industry.travel-agency.manage');
+        } catch (\DomainException) {
+            $canManage = false;
+        }
+        return [
+            'industry'=>'travel-agency',
+            'subject_type'=>'travel_departure',
+            'statuses'=>array_keys(self::DEPARTURE_TRANSITIONS),
+            'transitions'=>$canManage ? self::DEPARTURE_TRANSITIONS : [],
+            'status_labels'=>[
+                'scheduled'=>'زمان‌بندی‌شده','closed'=>'بسته‌شده','departed'=>'حرکت‌کرده',
+                'completed'=>'تکمیل‌شده','canceled'=>'لغوشده',
+            ],
+            'can_manage'=>$canManage,
+        ];
+    }
+
+    /** @return list<array<string,mixed>> */
+    public function dashboardDepartures(TenantContext $context): array
+    {
+        $this->authorizeIndustry($context,'travel-agency','industry.travel-agency.view');
+        return Database::all(
+            "SELECT d.id,d.code,d.departure_at,d.arrival_at,d.capacity,d.status,t.title AS trip_title,
+                    (SELECT COALESCE(SUM(b.capacity_units),0) FROM booking_resources b
+                     JOIN bookings k ON k.id=b.booking_id
+                     WHERE b.resource_id=d.resource_id AND b.tenant_id=d.tenant_id
+                       AND b.product_id=d.product_id AND k.status IN ('pending','confirmed')) AS allocated_capacity
+             FROM travel_departures d
+             JOIN travel_trips t ON t.id=d.trip_id AND t.tenant_id=d.tenant_id
+                AND t.product_id=d.product_id AND t.branch_id=d.branch_id
+             WHERE d.tenant_id=? AND d.product_id=? AND d.branch_id=?
+             ORDER BY d.departure_at,d.id DESC LIMIT 100",
+            [$context->tenantId,$context->productId,$context->branchId]
+        );
+    }
+
+    /** @return list<array<string,mixed>> */
+    public function dashboardDepartureResources(TenantContext $context): array
+    {
+        $this->authorizeIndustry($context,'travel-agency','industry.travel-agency.manage');
+        return Database::all(
+            "SELECT id,code,name,capacity_units FROM resources
+             WHERE tenant_id=? AND product_id=? AND branch_id IN (0,?)
+               AND resource_type='travel-departure' AND status='active'
+             ORDER BY name,id LIMIT 200",
+            [$context->tenantId,$context->productId,$context->branchId]
+        );
+    }
+
+    /** @return list<array<string,mixed>> */
+    public function dashboardCustomers(TenantContext $context): array
+    {
+        $this->authorizeIndustry($context,'travel-agency','industry.travel-agency.manage');
+        return Database::all(
+            "SELECT id,display_name,phone FROM customer_profiles
+             WHERE tenant_id=? AND product_id=? AND branch_id IN (0,?) AND status='active'
+             ORDER BY display_name,id LIMIT 200",
+            [$context->tenantId,$context->productId,$context->branchId]
+        );
+    }
+
     public function createClinicService(TenantContext $context,array $input): int
     {
         return $this->createAppointmentService($context,'clinic',$input);
@@ -231,7 +306,7 @@ final class BookingVerticalService
             elseif($industry==='event-venue')Database::run('UPDATE event_bookings SET event_at=?,ends_at=? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$start->format('Y-m-d H:i:s'),$end->format('Y-m-d H:i:s'),$recordId,$context->tenantId,$context->productId,$context->branchId]);
             elseif($industry==='photography')Database::run('UPDATE photography_projects SET session_at=? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$start->format('Y-m-d H:i:s'),$recordId,$context->tenantId,$context->productId,$context->branchId]);
             else Database::run('UPDATE '.$table.' SET starts_at=? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$start->format('Y-m-d H:i:s'),$recordId,$context->tenantId,$context->productId,$context->branchId]);
-            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'industry.workflow.rescheduled',$table,$recordId,json_encode(['booking_id'=>$bookingId,'starts_at'=>$start->format('Y-m-d H:i:s'),'ends_at'=>$end->format('Y-m-d H:i:s')],JSON_THROW_ON_ERROR)]);
+            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'industry.workflow.rescheduled',$table,$recordId,json_encode(['product_id'=>$context->productId,'branch_id'=>$context->branchId,'booking_id'=>$bookingId,'starts_at'=>$start->format('Y-m-d H:i:s'),'ends_at'=>$end->format('Y-m-d H:i:s')],JSON_THROW_ON_ERROR)]);
             (new WorkflowReportingService())->recordTransition($context,$table,$recordId,'rescheduled',(string)($record['starts_at']??$record['event_at']??$record['session_at']??''),$start->format('Y-m-d H:i:s'),'');
             $pdo->commit();
         }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
@@ -336,7 +411,7 @@ final class BookingVerticalService
             if($active>0)throw new \DomainException('Departure cannot move while confirmed/paid passenger bookings exist.');
             $from=(string)$departure['departure_at'];$to=$start->format('Y-m-d H:i:s');
             Database::run('UPDATE travel_departures SET departure_at=?,arrival_at=? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$to,$end->format('Y-m-d H:i:s'),$departureId,$context->tenantId,$context->productId,$context->branchId]);
-            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'travel.departure.rescheduled','travel_departure',$departureId,json_encode(['from'=>$from,'to'=>$to,'arrival_at'=>$end->format('Y-m-d H:i:s')],JSON_THROW_ON_ERROR)]);
+            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'travel.departure.rescheduled','travel_departure',$departureId,json_encode(['product_id'=>$context->productId,'branch_id'=>$context->branchId,'from'=>$from,'to'=>$to,'arrival_at'=>$end->format('Y-m-d H:i:s')],JSON_THROW_ON_ERROR)]);
             (new WorkflowReportingService())->recordTransition($context,'travel_departure',$departureId,'rescheduled',$from,$to,'');
             $pdo->commit();
         }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
@@ -345,7 +420,7 @@ final class BookingVerticalService
     public function transitionDeparture(TenantContext $context,int $departureId,string $nextStatus,string $reason=''): void
     {
         $this->authorize($context,'industry.travel-agency.manage');
-        $allowed=['scheduled'=>['closed','departed','canceled'],'closed'=>['scheduled','departed','canceled'],'departed'=>['completed'],'completed'=>[],'canceled'=>[]];
+        $allowed=self::DEPARTURE_TRANSITIONS;
         $pdo=Database::pdo();$pdo->beginTransaction();
         try{
             $departure=Database::one('SELECT id,status FROM travel_departures WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=? FOR UPDATE',[$departureId,$context->tenantId,$context->productId,$context->branchId]);
@@ -363,7 +438,7 @@ final class BookingVerticalService
                 }
             }
             Database::run('UPDATE travel_departures SET status=? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$nextStatus,$departureId,$context->tenantId,$context->productId,$context->branchId]);
-            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'travel.departure.transition','travel_departure',$departureId,json_encode(['from'=>$current,'to'=>$nextStatus,'reason'=>mb_substr(trim($reason),0,255)],JSON_THROW_ON_ERROR)]);
+            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'travel.departure.transition','travel_departure',$departureId,json_encode(['product_id'=>$context->productId,'branch_id'=>$context->branchId,'from'=>$current,'to'=>$nextStatus,'reason'=>mb_substr(trim($reason),0,255)],JSON_THROW_ON_ERROR)]);
             (new WorkflowReportingService())->recordTransition($context,'travel_departure',$departureId,'status.changed',$current,$nextStatus,$reason);
             $pdo->commit();
         }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
@@ -408,7 +483,7 @@ final class BookingVerticalService
                 if($occupied>0)throw new \DomainException('An occupied room cannot be marked dirty or out of service.');
             }
             Database::run('INSERT INTO hotel_room_housekeeping(tenant_id,product_id,branch_id,resource_id,status,note,updated_by) VALUES(?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE status=VALUES(status),note=VALUES(note),updated_by=VALUES(updated_by),updated_at=NOW()',[$context->tenantId,$context->productId,$housekeepingBranch,$resourceId,$next,mb_substr(trim($note),0,255),$context->userId]);
-            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'hotel.housekeeping.transition','hotel_room_resource',$resourceId,json_encode(['from'=>$from,'to'=>$next],JSON_THROW_ON_ERROR)]);
+            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'hotel.housekeeping.transition','hotel_room_resource',$resourceId,json_encode(['product_id'=>$context->productId,'branch_id'=>$context->branchId,'from'=>$from,'to'=>$next],JSON_THROW_ON_ERROR)]);
             $pdo->commit();
         }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
     }
@@ -433,7 +508,7 @@ final class BookingVerticalService
         $current=Database::one('SELECT status FROM hotel_room_housekeeping WHERE resource_id=? AND tenant_id=? AND product_id=? FOR UPDATE',[(int)$room['id'],$context->tenantId,$context->productId]);
         if(($current['status']??'')==='out_of_service')return;
         Database::run("INSERT INTO hotel_room_housekeeping(tenant_id,product_id,branch_id,resource_id,status,note,updated_by) VALUES(?,?,?,?,'dirty','Automatically marked dirty after guest checkout',?) ON DUPLICATE KEY UPDATE status='dirty',note=VALUES(note),updated_by=VALUES(updated_by),updated_at=NOW()",[$context->tenantId,$context->productId,(int)$room['branch_id'],(int)$room['id'],$context->userId]);
-        Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'hotel.housekeeping.checkout_dirty','hotel_reservation',$reservationId,json_encode(['resource_id'=>(int)$room['id']],JSON_THROW_ON_ERROR)]);
+        Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'hotel.housekeeping.checkout_dirty','hotel_reservation',$reservationId,json_encode(['product_id'=>$context->productId,'branch_id'=>$context->branchId,'resource_id'=>(int)$room['id']],JSON_THROW_ON_ERROR)]);
     }
 
     private function requireStaffProfile(TenantContext $context,int $resourceId): int

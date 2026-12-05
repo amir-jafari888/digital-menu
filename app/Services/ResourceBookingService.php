@@ -276,7 +276,7 @@ if($ownsTransaction)$pdo->commit();
     }
     private function audit(TenantContext $context,string $event,int $id,array $payload): void
     {
-        Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,$event,'booking',$id,json_encode($payload,JSON_THROW_ON_ERROR)]);
+        Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,$event,'booking',$id,json_encode(['product_id'=>$context->productId,'branch_id'=>$context->branchId]+$payload,JSON_THROW_ON_ERROR)]);
     }
     private function authorize(TenantContext $context,string $permission): void {(new ModuleAccessService())->requirePermission($context,'resource-booking-engine',$permission);}
 }

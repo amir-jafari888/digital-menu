@@ -1,4 +1,8 @@
 name: PHP syntax
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 
 on:
   push:
@@ -12,6 +16,7 @@ on:
       - "feat/dashboard-data-provider-phase-1"
       - "feat/dashboard-forms-engine-phase-2"
       - "feat/dashboard-actions-engine-phase-3"
+      - "feat/dashboard-industry-workflows-phase-4"
   pull_request:
     branches:
       - main
@@ -22,6 +27,7 @@ on:
       - "feat/dashboard-data-provider-phase-1"
       - "feat/dashboard-forms-engine-phase-2"
       - "feat/dashboard-actions-engine-phase-3"
+      - "feat/dashboard-industry-workflows-phase-4"
   workflow_dispatch:
 
 jobs:
@@ -52,8 +58,12 @@ jobs:
           done
       - name: Run SaaS Core smoke tests
         run: php tests/Unit/SaaSCorePolicyTest.php
+      - name: Run Dashboard API security boundary tests
+        run: php tests/Unit/ApiSecurityBoundaryTest.php
       - name: Run Dashboard Engine unit tests
         run: php tests/Unit/DashboardEngineTest.php
+      - name: Run Dashboard Activity view tests
+        run: php tests/Unit/DashboardActivityViewTest.php
       - name: Run Dashboard data contract tests
         run: php tests/Unit/DashboardDataContractTest.php
       - name: Run Dashboard data provider registry tests
@@ -129,6 +139,9 @@ jobs:
           test "$(query "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='dashboard_form_drafts' AND column_name='key_id'")" -eq 1
           test "$(query "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='dashboard_action_idempotency'")" -eq 1
           test "$(query "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='dashboard_action_confirmations'")" -eq 1
+          test "$(query "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='audit_events' AND column_name IN ('product_id','branch_id')")" -eq 2
+          test "$(query "SELECT COUNT(DISTINCT index_name) FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name='audit_events' AND index_name='idx_audit_events_dashboard_scope'")" -eq 1
+          test "$(query "SELECT COUNT(DISTINCT index_name) FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name='domain_event_outbox' AND index_name='idx_domain_event_activity_scope'")" -eq 1
           test "$(query "SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name='dashboard_action_idempotency' AND index_name='uq_dashboard_action_idempotency_scope' AND column_name IN ('tenant_id','product_id','branch_id','user_id','action_id','idempotency_key')")" -eq 6
           test "$(query "SELECT COUNT(*) FROM saas_products")" -eq 22
           test "$(query "SELECT COUNT(*) FROM industry_capabilities")" -eq 63
@@ -190,7 +203,7 @@ jobs:
           MIGRATIONS_BACKUP_CONFIRMED: "1"
         run: |
           DB_CONTAINER="$(docker ps --filter "ancestor=${{ matrix.database }}" -q | head -n1)"
-          docker exec "$DB_CONTAINER" mysql -uroot -proot -e "DELETE FROM schema_migrations WHERE migration IN ('003_industry_products.sql','004_industry_verticals.sql')" digital_menu
+          docker exec "$DB_CONTAINER" mysql -uroot -proot -e "DELETE FROM schema_migrations WHERE migration IN ('003_industry_products.sql','004_industry_verticals.sql','037_capability_availability_requires_published_provider.sql','038_reconcile_capability_release_metadata.sql')" digital_menu
           php bin/migrate.php --apply
           expected_migrations="$(find database/migrations -maxdepth 1 -type f -name '*.sql' | wc -l | tr -d ' ')"
           test "$(docker exec "$DB_CONTAINER" mysql -uroot -proot -N -e "SELECT COUNT(*) FROM schema_migrations" digital_menu)" -eq "$expected_migrations"
@@ -203,6 +216,26 @@ jobs:
           DB_PASS: root
           APP_ENV: testing
         run: php tests/Integration/SaaSCoreIntegrationTest.php
+
+      - name: Run Dashboard Activity integration tests
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: "3306"
+          DB_NAME: digital_menu
+          DB_USER: root
+          DB_PASS: root
+          APP_ENV: testing
+        run: php tests/Integration/DashboardActivityQueryTest.php
+
+      - name: Run Dashboard Action Idempotency concurrency integration tests
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: "3306"
+          DB_NAME: digital_menu
+          DB_USER: root
+          DB_PASS: root
+          APP_ENV: testing
+        run: php tests/Integration/DashboardActionIdempotencyIntegrationTest.php
 
       - name: Run Industry Modules integration tests
         env:
@@ -304,3 +337,18 @@ jobs:
           test "$(query "SELECT COUNT(*) FROM plans WHERE product_id IS NOT NULL")" -eq 3
           test "$(query "SELECT COUNT(*) FROM subscriptions WHERE product_id IS NOT NULL")" -eq 1
           test "$(query "SELECT COUNT(*) FROM schema_migrations")" -eq 1
+
+  dashboard-browser-smoke:
+    name: Dashboard workflow browser smoke
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Playwright
+        run: npm install --no-save --no-package-lock playwright@1.55.0
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run Dashboard workflow browser smoke
+        run: node tests/Browser/dashboard-engine-ui.test.js

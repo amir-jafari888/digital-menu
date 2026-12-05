@@ -13,6 +13,12 @@ final class Request
 {
     private static ?array $payload = null;
 
+    public static function id(): string
+    {
+        $id = $_SERVER['MENUCHI_REQUEST_ID'] ?? '';
+        return is_string($id) && preg_match('/^[a-f0-9]{32}$/', $id) ? $id : '';
+    }
+
     public static function method(): string
     {
         $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
@@ -71,16 +77,36 @@ final class Request
         $payload     = $_POST;
 
         if (str_contains($contentType, 'application/json')) {
-            $raw = file_get_contents('php://input', false, null, 0, 262_144);
-            if (is_string($raw) && $raw !== '') {
-                $decoded = json_decode($raw, true);
-                if (is_array($decoded)) {
-                    $payload = $decoded;
-                }
+            $raw = file_get_contents('php://input', false, null, 0, 262_145);
+            if (!is_string($raw)) {
+                throw new InvalidRequestException('Request body could not be read.');
             }
+            $payload = self::decodeJsonBody($raw);
         }
 
         return self::$payload = $payload;
+    }
+
+    /** @return array<string,mixed> */
+    public static function decodeJsonBody(string $raw): array
+    {
+        if (strlen($raw) > 262_144) {
+            throw new PayloadTooLargeException('JSON request body exceeds the allowed size.');
+        }
+        if (trim($raw) === '') {
+            return [];
+        }
+
+        try {
+            $decoded = json_decode($raw, true, 64, JSON_THROW_ON_ERROR);
+        } catch (\JsonException $error) {
+            throw new InvalidRequestException('Malformed JSON request body.', 0, $error);
+        }
+        if (!is_array($decoded)) {
+            throw new InvalidRequestException('JSON request body must be an object or array.');
+        }
+
+        return $decoded;
     }
 
     public static function input(string $key, mixed $default = null): mixed
@@ -97,12 +123,47 @@ final class Request
 
     public static function int(string $key, int $default = 0): int
     {
-        $value = self::all()[$key] ?? null;
-        if ($value === null || $value === '' || is_array($value)) {
+        return self::parseIntValue(self::all()[$key] ?? null, $default);
+    }
+
+    public static function queryInt(string $key, int $default = 0): int
+    {
+        return self::parseIntValue($_GET[$key] ?? null, $default);
+    }
+
+    public static function nonNegativeInt(string $key, int $default = 0): int
+    {
+        $value = self::int($key, $default);
+        if ($value < 0) throw new InvalidRequestException('Integer request value must be non-negative.');
+        return $value;
+    }
+
+    public static function queryNonNegativeInt(string $key, int $default = 0): int
+    {
+        $value = self::queryInt($key, $default);
+        if ($value < 0) throw new InvalidRequestException('Integer query value must be non-negative.');
+        return $value;
+    }
+
+    public static function parseIntValue(mixed $value, int $default = 0): int
+    {
+        if ($value === null || $value === '') {
             return $default;
         }
+        if (!is_scalar($value) || is_bool($value)) {
+            throw new InvalidRequestException('Integer request value is invalid.');
+        }
 
-        return (int) Validator::normaliseDigits((string) $value);
+        $normalised = Validator::normaliseDigits(trim((string) $value));
+        if (!preg_match('/^-?(?:0|[1-9][0-9]{0,17})$/', $normalised)) {
+            throw new InvalidRequestException('Integer request value is invalid.');
+        }
+        $parsed = filter_var($normalised, FILTER_VALIDATE_INT);
+        if (!is_int($parsed)) {
+            throw new InvalidRequestException('Integer request value is out of range.');
+        }
+
+        return $parsed;
     }
 
     public static function bool(string $key): bool

@@ -18,7 +18,8 @@ final class WidgetEngine
 
     public function __construct(
         private readonly AuthorizationService $authorization = new AuthorizationService(),
-        private readonly EntitlementService $entitlements = new EntitlementService()
+        private readonly EntitlementService $entitlements = new EntitlementService(),
+        private readonly DashboardKpiRegistry $kpis = new DashboardKpiRegistry()
     ) {
     }
 
@@ -68,6 +69,21 @@ final class WidgetEngine
             $data = ($this->providers[$type])($context, $widget);
             if (!is_array($data)) {
                 return $this->state($widget, 'error');
+            }
+
+            if ($type === 'stat' && !isset($data['_state'])) {
+                $definition = $this->kpis->get(
+                    (string) ($widget['id'] ?? ''),
+                    isset($data['unit']) && is_string($data['unit']) ? $data['unit'] : null
+                );
+                if ($definition !== null && (is_int($data['value'] ?? null) || is_float($data['value'] ?? null))) {
+                    $previous = array_key_exists('previous_value', $data)
+                        ? ['value' => $data['previous_value']]
+                        : null;
+                    $period = (string) ($data['period'] ?? 'today');
+                    unset($data['previous_value'], $data['period']);
+                    $data = (new DashboardKpiEngine())->present($definition, $data, $previous, $period);
+                }
             }
 
             $providerState = $data['_state'] ?? null;

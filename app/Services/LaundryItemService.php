@@ -35,7 +35,7 @@ final class LaundryItemService
             foreach($normalized as $item) {
                 Database::run("INSERT INTO laundry_order_items(tenant_id,product_id,branch_id,order_id,label_code,item_type,color,condition_notes,status,created_by) VALUES(?,?,?,?,?,?,?,?,'received',?)",[$context->tenantId,$context->productId,$context->branchId,$orderId,$item['label'],$item['type'],$item['color'],$item['notes'],$context->userId]);
             }
-            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'laundry.items.registered','laundry_order',$orderId,json_encode(['added'=>count($normalized),'total'=>count($normalized)+$existing],JSON_THROW_ON_ERROR)]);
+            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'laundry.items.registered','laundry_order',$orderId,json_encode(['product_id'=>$context->productId,'branch_id'=>$context->branchId,'added'=>count($normalized),'total'=>count($normalized)+$existing],JSON_THROW_ON_ERROR)]);
             $pdo->commit();
             return $this->listItems($context,$orderId);
         } catch(Throwable $error) { if($pdo->inTransaction())$pdo->rollBack();throw $error; }
@@ -74,7 +74,7 @@ final class LaundryItemService
                 if(in_array($current,['delivered','damaged','lost'],true))throw new DomainException('Delivered or terminal laundry items cannot be changed.');
             } elseif(!in_array($nextStatus,$allowed[$current]??[],true))throw new DomainException('Laundry item transition is not allowed.');
             Database::run('UPDATE laundry_order_items SET status=?,updated_at=NOW() WHERE id=? AND order_id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$nextStatus,$itemId,$orderId,$context->tenantId,$context->productId,$context->branchId]);
-            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'laundry.item.transition','laundry_order_item',$itemId,json_encode(['order_id'=>$orderId,'from'=>$current,'to'=>$nextStatus],JSON_THROW_ON_ERROR)]);
+            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'laundry.item.transition','laundry_order_item',$itemId,json_encode(['product_id'=>$context->productId,'branch_id'=>$context->branchId,'order_id'=>$orderId,'from'=>$current,'to'=>$nextStatus],JSON_THROW_ON_ERROR)]);
             $pdo->commit();
             return $this->listItems($context,$orderId);
         } catch(Throwable $error) { if($pdo->inTransaction())$pdo->rollBack();throw $error; }
@@ -101,7 +101,8 @@ final class LaundryItemService
 
     private function assertIndustry(TenantContext $context): void
     {
-        $industry=(string)Database::scalar('SELECT i.slug FROM saas_products p JOIN industries i ON i.id=p.industry_id WHERE p.id=? AND p.tenant_id=?',[$context->productId,$context->tenantId]);
+        (new ProductAccessService())->assertOperational($context);
+        $industry=(string)Database::scalar('SELECT i.slug FROM saas_products p JOIN industries i ON i.id=p.industry_id WHERE p.id=?',[$context->productId]);
         if($industry!=='laundry')throw new DomainException('Laundry item operations require a Laundry product context.');
     }
 

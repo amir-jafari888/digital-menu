@@ -53,25 +53,42 @@ set_error_handler(static function (int $severity, string $message, string $file,
     throw new ErrorException($message, 0, $severity, $file, $line);
 });
 
+// Generate a server-owned correlation identifier for every request.
+$_SERVER['MENUCHI_REQUEST_ID'] = bin2hex(random_bytes(16));
+if (!headers_sent()) {
+    header('X-Request-ID: ' . $_SERVER['MENUCHI_REQUEST_ID']);
+}
+
 $isApi = str_contains(str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? ''), '/api/');
 
 set_exception_handler(static function (Throwable $e) use ($isApi): void {
     Logger::error('Unhandled exception', [
-        'type'    => $e::class,
-        'message' => $e->getMessage(),
+        'type'       => $e::class,
+        'message'    => $e->getMessage(),
+        'request_id' => $_SERVER['MENUCHI_REQUEST_ID'] ?? null,
         'file'    => $e->getFile() . ':' . $e->getLine(),
     ]);
 
     $debug = (bool) config('app.debug');
+    $status = 500;
+    $publicMessage = 'خطای داخلی سرور.';
+    if ($e instanceof \App\Core\PayloadTooLargeException) {
+        $status = 413;
+        $publicMessage = 'حجم درخواست بیش از حد مجاز است.';
+    } elseif ($e instanceof \App\Core\InvalidRequestException) {
+        $status = 400;
+        $publicMessage = 'ساختار درخواست معتبر نیست.';
+    }
     if (!headers_sent()) {
-        http_response_code(500);
+        http_response_code($status);
         header('Content-Type: ' . ($isApi ? 'application/json; charset=UTF-8' : 'text/html; charset=UTF-8'));
     }
 
     if ($isApi) {
         echo json_encode([
-            'ok'    => false,
-            'error' => $debug ? $e->getMessage() : 'خطای داخلی سرور.',
+            'ok' => false,
+            'error' => $debug ? $e->getMessage() : $publicMessage,
+            'request_id' => $_SERVER['MENUCHI_REQUEST_ID'] ?? null,
         ], JSON_UNESCAPED_UNICODE);
         return;
     }

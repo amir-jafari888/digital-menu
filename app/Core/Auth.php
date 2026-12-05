@@ -137,6 +137,10 @@ final class Auth
             [self::id(), $tenantId]
         );
         if ($membership === null) throw new \DomainException('You are not an active member of this tenant.');
+        // Tenant switching changes the active security context; rotate both
+        // the session identifier and CSRF secret before storing the new scope.
+        Session::regenerate();
+        Csrf::rotate();
         Session::set('active_tenant_id', $tenantId);
         if (self::$user !== null) {
             self::$user['tenant_id'] = $tenantId;
@@ -229,22 +233,27 @@ final class Auth
     {
         $role = self::role();
         if ($role === '') return false;
+
         $tenantId = self::tenantId();
         if ($tenantId !== null) {
             try {
-                $allowed = (int) Database::scalar(
+                return (int) Database::scalar(
                     "SELECT COUNT(*) FROM tenant_memberships tm
                      JOIN membership_roles mr ON mr.membership_id = tm.id
-                     JOIN role_permissions rp ON rp.role_id = mr.role_id
+                     JOIN roles r ON r.id = mr.role_id AND (r.tenant_id = ? OR r.tenant_id IS NULL)
+                     JOIN role_permissions rp ON rp.role_id = r.id
                      JOIN permissions p ON p.id = rp.permission_id
-                     WHERE tm.user_id = ? AND tm.tenant_id = ? AND tm.status = 'active' AND p.slug = ? AND r.slug <> 'platform_admin'",
-                    [self::id(), $tenantId, $ability]
-                );
-                if ($allowed > 0) return true;
+                     WHERE tm.user_id = ? AND tm.tenant_id = ? AND tm.status = 'active'
+                       AND r.status = 'active' AND r.slug <> 'platform_admin' AND p.slug = ?",
+                    [$tenantId, self::id(), $tenantId, $ability]
+                ) > 0;
             } catch (\Throwable) {
-                // Legacy role rules remain available before the schema migration.
+                // A failed permission lookup must never fall back to a cached role.
+                return false;
             }
         }
+
+        // Only non-tenant legacy/platform contexts may use the static fallback.
         foreach (self::ABILITIES[$role] ?? [] as $granted) {
             if ($granted === '*' || $granted === $ability) return true;
             if (str_ends_with($granted, '.*') && str_starts_with($ability, substr($granted, 0, -1))) return true;

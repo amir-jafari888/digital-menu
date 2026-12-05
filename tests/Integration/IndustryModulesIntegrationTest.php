@@ -3,6 +3,11 @@ declare(strict_types=1);
 
 require dirname(__DIR__, 2) . '/app/bootstrap.php';
 
+set_exception_handler(static function (Throwable $error): void {
+    fwrite(STDERR, (string) $error . PHP_EOL);
+    exit(1);
+});
+
 use App\Core\Database;
 use App\Core\TenantContext;
 use App\Services\ModuleAccessService;
@@ -214,6 +219,13 @@ $registry->setStatus('modules', $calendarModuleId, 'published');
 $registry->setStatus('modules', $salonModuleId, 'published');
 $registry->setStatus('modules', $reportsModuleId, 'published');
 $registry->setStatus('modules', $basicToolsModuleId, 'published');
+$readyComposition = $registry->validateProductComposition($salonProductId);
+phase3Assert($readyComposition['valid'] === true, 'The final salon composition must remain valid before publishing its remaining default modules.');
+foreach ($readyComposition['modules'] as $resolvedModule) {
+    if ($resolvedModule['status'] !== 'published') {
+        $registry->setStatus('modules', (int) $resolvedModule['module_id'], 'published');
+    }
+}
 Database::run(
     "INSERT IGNORE INTO features(feature_key,name,value_type) VALUES(?,'Salon Appointment Capability','boolean')",
     ['salon.appointments.capability']
@@ -299,11 +311,12 @@ phase3Expect(DomainException::class, static function () use ($access, $context):
     $access->assertEnabled($context, 'salon-reports');
 }, 'An unrelated optional module must enforce its own entitlement without blocking other modules.');
 
+$ownerRoleId = (int) Database::scalar("SELECT id FROM roles WHERE tenant_id IS NULL AND slug='owner'");
+$permissionId = (int) Database::scalar("SELECT id FROM permissions WHERE slug='salon.appointments.manage'");
+Database::run('DELETE FROM role_permissions WHERE role_id=? AND permission_id=?', [$ownerRoleId, $permissionId]);
 phase3Expect(DomainException::class, static function () use ($access, $context): void {
     $access->requirePermission($context, 'salon-appointments', 'salon.appointments.manage');
 }, 'A module permission must be granted to the current role before access.');
-$ownerRoleId = (int) Database::scalar("SELECT id FROM roles WHERE tenant_id IS NULL AND slug='owner'");
-$permissionId = (int) Database::scalar("SELECT id FROM permissions WHERE slug='salon.appointments.manage'");
 Database::run('INSERT IGNORE INTO role_permissions(role_id,permission_id) VALUES(?,?)', [$ownerRoleId, $permissionId]);
 $access->requirePermission($context, 'salon-appointments', 'salon.appointments.manage');
 

@@ -19,11 +19,13 @@ final class DashboardActionIdempotencyStore
    if(!$row)throw new \RuntimeException('Idempotency reservation could not be resolved.');
    if($inserted){$pdo->commit();return ['state'=>'started'];}
    $expired=(bool)$row['is_expired'];
+   // A key is permanently bound to its first payload during its lifetime,
+   // including while the first execution is still processing.
+   if(!$expired&&!hash_equals((string)$row['payload_hash'],$payloadHash)){$pdo->commit();return ['state'=>'conflict'];}
    if($row['status']==='processing'){$pdo->commit();return ['state'=>'processing'];}
-   if($row['status']==='completed'&&!$expired&&hash_equals((string)$row['payload_hash'],$payloadHash)){
+   if($row['status']==='completed'&&!$expired){
     $data=json_decode((string)$row['result_json'],true);$pdo->commit();return ['state'=>'replayed','result'=>is_array($data)?$data:[]];
    }
-   if(!$expired&&!hash_equals((string)$row['payload_hash'],$payloadHash)){$pdo->commit();return ['state'=>'conflict'];}
    Database::run("UPDATE dashboard_action_idempotency SET payload_hash=?,status='processing',result_json=NULL,expires_at=DATE_ADD(NOW(),INTERVAL 7 DAY),updated_at=NOW() WHERE id=?",[$payloadHash,(int)$row['id']]);
    $pdo->commit();return ['state'=>'started'];
   }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}

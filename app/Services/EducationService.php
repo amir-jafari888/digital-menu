@@ -45,7 +45,7 @@ final class EducationService
             Database::run(
                 'INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',
                 [$context->tenantId,$context->userId,'education.student.created','education_student',$id,
-                    json_encode(['branch_id'=>$context->branchId],JSON_THROW_ON_ERROR)]
+                    json_encode(['product_id'=>$context->productId,'branch_id'=>$context->branchId],JSON_THROW_ON_ERROR)]
             );
             $pdo->commit();
             return $id;
@@ -85,7 +85,7 @@ final class EducationService
             Database::run(
                 'INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',
                 [$context->tenantId, $context->userId, 'education.student.updated', 'education_student', $studentId,
-                    json_encode(['branch_id'=>$context->branchId,'changed_fields'=>['student_code','full_name','phone','email']], JSON_THROW_ON_ERROR)]
+                    json_encode(['product_id'=>$context->productId,'branch_id'=>$context->branchId,'changed_fields'=>['student_code','full_name','phone','email']], JSON_THROW_ON_ERROR)]
             );
             $pdo->commit();
         } catch (\Throwable $e) {
@@ -114,7 +114,7 @@ final class EducationService
             Database::run(
                 'INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',
                 [$context->tenantId, $context->userId, 'education.student.archived', 'education_student', $studentId,
-                    json_encode(['branch_id'=>$context->branchId,'preserves_enrollments'=>true], JSON_THROW_ON_ERROR)]
+                    json_encode(['product_id'=>$context->productId,'branch_id'=>$context->branchId,'preserves_enrollments'=>true], JSON_THROW_ON_ERROR)]
             );
             $pdo->commit();
         } catch (\Throwable $e) {
@@ -337,7 +337,7 @@ final class EducationService
                 'resources'=>[['resource_id'=>$classroomId,'capacity_units'=>1],['resource_id'=>$instructorId,'capacity_units'=>1]],
             ]);
             Database::run('UPDATE education_classes SET classroom_resource_id=?,instructor_resource_id=?,booking_id=? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$classroomId,$instructorId,$bookingId,$classId,$context->tenantId,$context->productId,$context->branchId]);
-            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'education.class.resources.linked','education_class',$classId,json_encode(['booking_id'=>$bookingId,'classroom_resource_id'=>$classroomId,'instructor_resource_id'=>$instructorId],JSON_THROW_ON_ERROR)]);
+            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'education.class.resources.linked','education_class',$classId,json_encode(['product_id'=>$context->productId,'branch_id'=>$context->branchId,'booking_id'=>$bookingId,'classroom_resource_id'=>$classroomId,'instructor_resource_id'=>$instructorId],JSON_THROW_ON_ERROR)]);
             $pdo->commit();
             return ['booking_id'=>$bookingId,'classroom_resource_id'=>$classroomId,'instructor_resource_id'=>$instructorId,'idempotent_replay'=>false];
         }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
@@ -360,7 +360,7 @@ final class EducationService
                 (new ResourceBookingService())->transitionBooking($context,$bookingId,$nextStatus==='completed'?'completed':'canceled','Education class '.$nextStatus.': '.$reason);
             }
             Database::run('UPDATE education_classes SET status=? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$nextStatus,$classId,$context->tenantId,$context->productId,$context->branchId]);
-            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'education.class.transition','education_class',$classId,json_encode(['from'=>$current,'to'=>$nextStatus,'reason'=>mb_substr(trim($reason),0,255)],JSON_THROW_ON_ERROR)]);
+            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'education.class.transition','education_class',$classId,json_encode(['product_id'=>$context->productId,'branch_id'=>$context->branchId,'from'=>$current,'to'=>$nextStatus,'reason'=>mb_substr(trim($reason),0,255)],JSON_THROW_ON_ERROR)]);
             (new WorkflowReportingService())->recordTransition($context,'education_class',$classId,'status.changed',$current,$nextStatus,$reason);
             $pdo->commit();
         }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}

@@ -8,6 +8,56 @@ use App\Core\TenantContext;
 
 final class SalonService
 {
+    private const APPOINTMENT_TRANSITIONS = [
+        'pending' => ['confirmed','canceled','no_show'],
+        'confirmed' => ['completed','canceled','no_show'],
+        'completed' => [],
+        'canceled' => [],
+        'no_show' => [],
+    ];
+
+    /** @return array<string,mixed> */
+    public function dashboardWorkflowDefinition(TenantContext $context): array
+    {
+        $this->authorize($context,'salon.appointments.view');
+        $canManage = true;
+        try {
+            $this->authorize($context,'salon.appointments.manage');
+        } catch (\DomainException) {
+            $canManage = false;
+        }
+        $canCreate = $canManage;
+        if ($canCreate) {
+            try {
+                $this->authorize($context,'salon.services.view');
+                $this->authorize($context,'salon.staff.view');
+            } catch (\DomainException) {
+                $canCreate = false;
+            }
+        }
+        return [
+            'industry' => 'salon',
+            'subject_type' => 'salon_appointment',
+            'statuses' => array_keys(self::APPOINTMENT_TRANSITIONS),
+            'transitions' => $canManage ? self::APPOINTMENT_TRANSITIONS : [],
+            'status_labels' => [
+                'pending'=>'در انتظار','confirmed'=>'تأییدشده','completed'=>'تکمیل‌شده',
+                'canceled'=>'لغوشده','no_show'=>'عدم مراجعه',
+            ],
+            'fields' => [
+                'service_id'=>['type'=>'select','label'=>'خدمت','required'=>true,'options_resource'=>'salon/services','options_key'=>'services','option_label'=>'name'],
+                'staff_id'=>['type'=>'select','label'=>'کارمند','required'=>true,'options_resource'=>'salon/staff','options_key'=>'staff','option_label'=>'display_name'],
+                'customer_name'=>['type'=>'string','label'=>'نام مشتری','required'=>true],
+                'customer_phone'=>['type'=>'string','label'=>'شماره تماس','required'=>false],
+                'starts_at'=>['type'=>'datetime','label'=>'زمان شروع','required'=>true],
+                'note'=>['type'=>'string','label'=>'توضیحات','required'=>false],
+            ],
+            'can_manage' => $canManage,
+            'create_allowed' => $canCreate,
+            'requires_code' => false,
+        ];
+    }
+
     public function services(TenantContext $context): array
     {
         $this->authorize($context,'salon.services.view');
@@ -97,7 +147,7 @@ final class SalonService
                  VALUES(?,?,?,?,?,?,?,?)',
                 [$context->tenantId,$context->productId,$staffBranchId,$userId>0?$userId:null,$name,$commission,$resourceId,$staffProfileId]
             );
-            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'salon.staff.resource_linked','salon_staff',$staffId,json_encode(['resource_id'=>$resourceId,'branch_id'=>$staffBranchId],JSON_THROW_ON_ERROR)]);
+            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'salon.staff.resource_linked','salon_staff',$staffId,json_encode(['product_id'=>$context->productId,'resource_id'=>$resourceId,'branch_id'=>$context->branchId],JSON_THROW_ON_ERROR)]);
             $pdo->commit();return $staffId;
         } catch (\Throwable $error) {
             if($pdo->inTransaction())$pdo->rollBack();
@@ -125,7 +175,7 @@ final class SalonService
             $id=Database::insert('INSERT INTO staff_shifts(tenant_id,product_id,branch_id,staff_id,weekday,opens_at,closes_at) VALUES(?,?,?,?,?,?,?)',[$context->tenantId,$context->productId,$context->branchId,(int)$staff['staff_profile_id'],$weekday,$openTime,$closeTime]);
             Database::run('INSERT INTO resource_availability_rules(tenant_id,product_id,resource_id,weekday,opens_at,closes_at) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->productId,(int)$staff['resource_id'],$weekday,$openTime,$closeTime]);
             Database::run("UPDATE resources SET availability_mode='scheduled' WHERE id=? AND tenant_id=? AND product_id=?",[(int)$staff['resource_id'],$context->tenantId,$context->productId]);
-            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'salon.staff.shift.created','salon_staff',$staffId,json_encode(['staff_profile_id'=>(int)$staff['staff_profile_id'],'weekday'=>$weekday,'opens_at'=>$openTime,'closes_at'=>$closeTime],JSON_THROW_ON_ERROR)]);
+            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'salon.staff.shift.created','salon_staff',$staffId,json_encode(['product_id'=>$context->productId,'branch_id'=>$context->branchId,'staff_profile_id'=>(int)$staff['staff_profile_id'],'weekday'=>$weekday,'opens_at'=>$openTime,'closes_at'=>$closeTime],JSON_THROW_ON_ERROR)]);
             $pdo->commit();return $id;
         }catch(\Throwable $error){if($pdo->inTransaction())$pdo->rollBack();throw $error;}
     }
@@ -147,6 +197,24 @@ final class SalonService
              ORDER BY a.starts_at,a.id',
             [$context->tenantId,$context->productId,$context->branchId,$start->format('Y-m-d H:i:s'),$end->format('Y-m-d H:i:s')]
         );
+    }
+
+    public function appointmentDetail(TenantContext $context,int $appointmentId): array
+    {
+        $this->authorize($context,'salon.appointments.view');
+        if($appointmentId<1)throw new \InvalidArgumentException('Invalid appointment identifier.');
+        $appointment=Database::one(
+            'SELECT a.id,a.booking_id,a.customer_profile_id,a.service_id,s.name AS service_name,a.staff_id,st.display_name AS staff_name,
+                    a.customer_name,a.customer_phone,a.starts_at,a.ends_at,a.status,a.price_snapshot,
+                    a.commission_percent_snapshot,a.note
+             FROM salon_appointments a
+             JOIN salon_services s ON s.id=a.service_id AND s.tenant_id=a.tenant_id AND s.product_id=a.product_id
+             JOIN salon_staff st ON st.id=a.staff_id AND st.tenant_id=a.tenant_id AND st.product_id=a.product_id
+             WHERE a.id=? AND a.tenant_id=? AND a.product_id=? AND a.branch_id=?',
+            [$appointmentId,$context->tenantId,$context->productId,$context->branchId]
+        );
+        if(!$appointment)throw new \DomainException('Appointment not found in the selected tenant and branch.');
+        return $appointment;
     }
 
     public function bookAppointment(TenantContext $context,array $input): int
@@ -243,7 +311,7 @@ final class SalonService
             if($appointment['starts_at']===$startValue&&$appointment['ends_at']===$endValue){$pdo->commit();return;}
             (new ResourceBookingService())->rescheduleBooking($context,(int)$appointment['booking_id'],$startValue,$endValue);
             Database::run('UPDATE salon_appointments SET starts_at=?,ends_at=? WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$startValue,$endValue,$appointmentId,$context->tenantId,$context->productId,$context->branchId]);
-            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'salon.appointment.rescheduled','salon_appointment',$appointmentId,json_encode(['from'=>$appointment['starts_at'],'to'=>$startValue],JSON_THROW_ON_ERROR)]);
+            Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,'salon.appointment.rescheduled','salon_appointment',$appointmentId,json_encode(['product_id'=>$context->productId,'branch_id'=>$context->branchId,'from'=>$appointment['starts_at'],'to'=>$startValue],JSON_THROW_ON_ERROR)]);
             (new WorkflowReportingService())->recordTransition($context,'salon_appointment',$appointmentId,'rescheduled',(string)$appointment['starts_at'],$startValue,'');
             $pdo->commit();
         }catch(\Throwable $error){if($pdo->inTransaction())$pdo->rollBack();throw $error;}
@@ -252,7 +320,7 @@ final class SalonService
     public function transitionAppointment(TenantContext $context,int $appointmentId,string $nextStatus): void
     {
         $this->authorize($context,'salon.appointments.manage');
-        $allowed=['pending'=>['confirmed','canceled','no_show'],'confirmed'=>['completed','canceled','no_show'],'completed'=>[],'canceled'=>[],'no_show'=>[]];
+        $allowed=self::APPOINTMENT_TRANSITIONS;
         $pdo=Database::pdo();
         $pdo->beginTransaction();
         try{
@@ -287,7 +355,7 @@ final class SalonService
             Database::run(
                 "INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json)
                  VALUES(?,?,'salon.appointment.transition','salon_appointment',?,?)",
-                [$context->tenantId,$context->userId,$appointmentId,json_encode(['from'=>$current,'to'=>$nextStatus],JSON_THROW_ON_ERROR)]
+                [$context->tenantId,$context->userId,$appointmentId,json_encode(['product_id'=>$context->productId,'branch_id'=>$context->branchId,'from'=>$current,'to'=>$nextStatus],JSON_THROW_ON_ERROR)]
             );
                         (new WorkflowReportingService())->recordTransition($context,'salon_appointment',$appointmentId,'status.changed',$current,$nextStatus,'');
 $pdo->commit();

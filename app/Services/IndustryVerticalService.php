@@ -47,6 +47,101 @@ final class IndustryVerticalService
         return array_keys(self::DEFINITIONS);
     }
 
+    /**
+     * Safe, read-only workflow metadata for the Dashboard Engine.
+     * The UI consumes the same server-owned transitions enforced by transition().
+     *
+     * @return array{industry:string,subject_type:string,statuses:list<string>,transitions:array<string,list<string>>,status_labels:array<string,string>,fields:array<string,array{type:string,label:string,required:bool}>,can_manage:bool,create_allowed:bool}|null
+     */
+    public function dashboardDefinition(TenantContext $context): ?array
+    {
+        if ($context->productId < 1) {
+            throw new \DomainException('Product context is required.');
+        }
+
+        $industry = (string) Database::scalar(
+            'SELECT i.slug FROM saas_products p JOIN industries i ON i.id=p.industry_id WHERE p.id=?',
+            [$context->productId]
+        );
+        if (!isset(self::DEFINITIONS[$industry])) {
+            return null;
+        }
+
+        $definition = ['industry' => $industry] + self::DEFINITIONS[$industry];
+        $this->authorize($context, $definition, 'view');
+        $canManage = true;
+        try {
+            $this->authorize($context, $definition, 'manage');
+        } catch (\DomainException) {
+            $canManage = false;
+        }
+
+        $labels = [
+            'draft'=>'پیش‌نویس','active'=>'فعال','inactive'=>'غیرفعال','discontinued'=>'متوقف‌شده',
+            'pending'=>'در انتظار','confirmed'=>'تأییدشده','paid'=>'پرداخت‌شده','canceled'=>'لغوشده',
+            'completed'=>'تکمیل‌شده','expired'=>'منقضی‌شده','suspended'=>'معلق','reserved'=>'رزروشده',
+            'sold'=>'فروخته‌شده','rented'=>'اجاره‌داده‌شده','archived'=>'بایگانی‌شده',
+            'checked_in'=>'پذیرش‌شده','checked_out'=>'تسویه و خروج','no_show'=>'عدم مراجعه',
+            'received'=>'دریافت‌شده','inspecting'=>'در حال بررسی','awaiting_approval'=>'در انتظار تأیید',
+            'approved'=>'تأییدشده','in_progress'=>'در حال انجام','ready'=>'آماده','delivered'=>'تحویل‌شده',
+            'queued'=>'در صف','washing'=>'در حال شست‌وشو','quality_check'=>'کنترل کیفیت',
+            'scheduled'=>'زمان‌بندی‌شده','assigned'=>'تخصیص‌یافته','requested'=>'درخواست‌شده',
+            'blocked'=>'متوقف','inquiry'=>'استعلام','quoted'=>'قیمت‌گذاری‌شده','preparing'=>'در حال آماده‌سازی',
+            'out_for_delivery'=>'در مسیر تحویل','sorting'=>'تفکیک','drying'=>'در حال خشک‌کردن',
+            'ironing'=>'اتو','shooting'=>'در حال عکاسی','editing'=>'در حال ویرایش','review'=>'در انتظار بازبینی',
+        ];
+        $statusLabels = [];
+        foreach ($definition['statuses'] as $status) {
+            $statusLabels[$status] = $labels[$status] ?? $status;
+        }
+        $fieldLabels = [
+            'member_name'=>'نام عضو','phone'=>'شماره تماس','plan_name'=>'نام طرح','starts_at'=>'تاریخ شروع','ends_at'=>'تاریخ پایان',
+            'session_limit'=>'سقف جلسات','sessions_used'=>'جلسات مصرف‌شده','plan_record_id'=>'شناسه طرح عضویت',
+            'product_name'=>'نام محصول','sku'=>'شناسه کالا','size_label'=>'اندازه','color_label'=>'رنگ','stock_qty'=>'موجودی','unit_price'=>'قیمت واحد',
+            'title'=>'عنوان','property_type'=>'نوع ملک','city'=>'شهر','district'=>'منطقه','area_sqm'=>'متراژ','bedrooms'=>'تعداد اتاق','asking_price'=>'قیمت پیشنهادی',
+            'trip_name'=>'نام سفر','lead_name'=>'نام مسافر','contact_phone'=>'شماره تماس','departure_at'=>'زمان حرکت','capacity'=>'ظرفیت','passenger_count'=>'تعداد مسافر','total_price'=>'مبلغ کل',
+            'room_code'=>'شماره اتاق','guest_name'=>'نام مهمان','guest_count'=>'تعداد مهمان',
+            'vehicle_plate'=>'پلاک خودرو','customer_name'=>'نام مشتری','problem_summary'=>'شرح مشکل','estimated_cost'=>'هزینه برآوردی','approved_cost'=>'هزینه تأییدشده',
+            'service_name'=>'نام خدمت','package_name'=>'نام بسته','queued_at'=>'زمان ورود','price'=>'قیمت',
+            'item_name'=>'نام کالا','category'=>'دسته‌بندی','species'=>'گونه','service_id'=>'شناسه خدمت','provider_name'=>'نام ارائه‌دهنده',
+            'duration_minutes'=>'مدت‌زمان (دقیقه)','visit_type'=>'نوع مراجعه','appointment_kind'=>'نوع نوبت',
+            'quantity'=>'تعداد','delivery_at'=>'زمان تحویل','design_notes'=>'توضیحات سفارش','occasion'=>'مناسبت','message'=>'پیام',
+            'item_count'=>'تعداد اقلام','service_type'=>'نوع خدمت','due_at'=>'موعد تحویل','service_address'=>'نشانی خدمت','scheduled_at'=>'زمان‌بندی',
+            'assigned_staff'=>'کارمند مسئول','package_id'=>'شناسه بسته','session_at'=>'زمان جلسه','session_duration_minutes'=>'مدت جلسه (دقیقه)',
+            'delivery_due_at'=>'موعد تحویل فایل','event_type'=>'نوع رویداد','space_name'=>'فضا','event_at'=>'زمان رویداد',
+            'ends_at'=>'زمان پایان','quoted_price'=>'قیمت پیشنهادی','service_location'=>'محل خدمت','assigned_technician'=>'تکنسین مسئول','sla_due_at'=>'مهلت SLA',
+        ];
+        $fields = [];
+        foreach ($definition['fields'] as $field => $type) {
+            $fields[$field] = [
+                'type' => $type,
+                'label' => $fieldLabels[$field] ?? $field,
+                'required' => in_array($field, $definition['required'], true),
+            ];
+        }
+
+        $editableIndustries = ['apparel', 'pet-shop', 'bakery', 'florist', 'laundry'];
+        $editableFields = array_keys($definition['fields']);
+        if (in_array($industry, ['apparel', 'pet-shop'], true)) {
+            $editableFields = array_values(array_diff($editableFields, ['stock_qty']));
+        }
+        return [
+            'industry' => $industry,
+            'subject_type' => $definition['table'],
+            'statuses' => array_values($definition['statuses']),
+            'transitions' => (!$canManage || $industry === 'travel-agency') ? [] : $definition['transitions'],
+            'status_labels' => $statusLabels,
+            'fields' => $fields,
+            'editable_fields' => in_array($industry, $editableIndustries, true) ? $editableFields : [],
+            'can_manage' => $canManage,
+            'create_allowed' => $canManage && $industry !== 'travel-agency',
+            'update_allowed' => $canManage && in_array($industry, $editableIndustries, true),
+            'create_form_id' => 'industry-record-create',
+            'update_form_id' => 'industry-record-update',
+            'requires_code' => true,
+        ];
+    }
+
     public function list(TenantContext $context, int $limit = 50, ?string $status = null): array
     {
         $definition = $this->definition($context);
