@@ -13,6 +13,12 @@ final class Request
 {
     private static ?array $payload = null;
 
+    public static function id(): string
+    {
+        $id = $_SERVER['MENUCHI_REQUEST_ID'] ?? '';
+        return is_string($id) && preg_match('/^[a-f0-9]{32}$/', $id) ? $id : '';
+    }
+
     public static function method(): string
     {
         $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
