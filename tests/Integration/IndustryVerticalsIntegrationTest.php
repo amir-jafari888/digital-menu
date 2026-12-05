@@ -244,6 +244,7 @@ foreach($products as $industry=>$definition){
             $service->create($context,$invalid);
         },'Hotel reservations must reject invalid stay dates.');
     }
+    $products[$industry]['input']=$input;
     $id=$service->create($context,$input);
     $rows=$service->list($context,10,$definition['status']);
     verticalAssert(count($rows)===1&&(int)$rows[0]['id']===$id,'List/create scope failed for '.$industry);
