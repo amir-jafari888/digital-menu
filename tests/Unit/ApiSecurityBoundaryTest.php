@@ -59,6 +59,21 @@ $api = file_get_contents(dirname(__DIR__, 2) . '/api/index.php');
 $assert(is_string($api), 'API front controller must be readable.');
 $assert(!preg_match('/\\(int\\)\\s*\\$params\\[/', $api), 'API route IDs must not use permissive integer casts.');
 $assert(str_contains($api, 'RouteParam::positiveInt'), 'API route IDs must use the strict shared parser.');
+$assert(\App\Core\Request::decodeJsonBody('{"name":"test","enabled":true}') === ['name' => 'test', 'enabled' => true], 'Valid JSON objects must be decoded.');
+foreach (['{invalid', 'true', 'null', '"scalar"'] as $invalidJson) {
+    try {
+        \App\Core\Request::decodeJsonBody($invalidJson);
+        throw new RuntimeException('Invalid JSON body was accepted.');
+    } catch (\App\Core\InvalidRequestException) {
+        // Expected: malformed and scalar JSON bodies are not object-like payloads.
+    }
+}
+try {
+    \App\Core\Request::decodeJsonBody(str_repeat('x', 262145));
+    throw new RuntimeException('Oversized JSON body was accepted.');
+} catch (\App\Core\PayloadTooLargeException) {
+    // Expected: request body size is bounded.
+}
 $assert(\App\Core\RouteParam::positiveInt('123') === 123, 'A valid positive route ID must parse.');
 foreach (['0', '-1', '12abc', '1.5', '99999999999999999999', ''] as $invalidRouteId) {
     try {
