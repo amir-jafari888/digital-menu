@@ -169,7 +169,7 @@ $assert(count($educationForms) === 1 && $educationForms[0]->id === 'student-crea
 $assert($educationForms[0]->supportsDrafts === false, 'Drafts must remain opt-in until the form data classification and product requirements explicitly enable them.');
 $assert($educationForms[0]->entitlement === 'education.operations.enabled', 'Education form must require the product operations entitlement.');
 
-$draftCipher = new \App\Dashboard\DashboardFormDraftCipher(str_repeat('test-key-', 5));
+$draftCipher = new \App\Dashboard\DashboardFormDraftCipher(str_repeat('old-key-', 5));
 $sealedDraft = $draftCipher->encrypt('{"field":"value"}', 'tenant:product:branch:user:form:draft:1');
 $assert($draftCipher->decrypt($sealedDraft['ciphertext'], $sealedDraft['nonce'], $sealedDraft['tag'], 'tenant:product:branch:user:form:draft:1') === '{"field":"value"}', 'Encrypted draft payload must round-trip.');
 $rotatingCipher = new \App\Dashboard\DashboardFormDraftCipher([
