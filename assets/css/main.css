@@ -1969,14 +1969,78 @@ html.m-enter-done [data-enter] {
     }
 }
 
-@media (max-width: 960px) {
+@media (max-width: 980px) {
+    .hero__grid {
+        gap: clamp(22px, 3vw, 36px);
+    }
+
+    .hero__copy {
+        gap: 16px;
+    }
+
+    .hero__title {
+        font-size: clamp(2.15rem, 4.6vw, 3.2rem);
+    }
+
+    .hero__visual {
+        min-height: 0;
+    }
+
+    .hero__visual .phone {
+        width: min(100%, 300px);
+    }
+
+    /* Keep the auth split on tablets, just with a tighter marketing panel. */
+    .auth-aside {
+        gap: 14px;
+        padding: clamp(28px, 4.5vw, 56px);
+    }
+
+    .auth-aside p {
+        font-size: 1rem;
+        line-height: 1.85;
+    }
+
+    .auth-aside__list {
+        gap: 10px;
+    }
+
+    .auth-aside__list li {
+        font-size: 0.78rem;
+    }
+
+    .auth-main {
+        padding: clamp(28px, 4.5vw, 56px) clamp(20px, 3vw, 40px);
+    }
+}
+
+@media (max-width: 880px) {
+    .pricing-grid {
+        gap: 14px;
+    }
+
+    .price-card {
+        padding: 20px;
+    }
+
+    .price-card__amount {
+        font-size: clamp(1.45rem, 3.8vw, 1.9rem);
+    }
+}
+
+@media (max-width: 760px) {
     .hero__grid,
     .split,
     .spotlight__grid,
     .faq-grid,
     .detail-row,
-    .contact-grid {
+    .contact-grid,
+    .auth-shell {
         grid-template-columns: 1fr;
+    }
+
+    .auth-aside {
+        padding-block: 32px;
     }
 
     .split--reverse .split__media,
@@ -1984,13 +2048,37 @@ html.m-enter-done [data-enter] {
         order: 0;
     }
 
-    .hero__visual {
-        min-height: 420px;
-        order: 0;
+    .hero__grid {
+        gap: 22px;
     }
 
-    .hero__copy {
-        align-items: flex-start;
+    .hero__title {
+        font-size: clamp(2.05rem, 8.4vw, 2.4rem);
+    }
+
+    .hero__lead {
+        font-size: 1rem;
+        line-height: 1.9;
+    }
+
+    .hero__visual {
+        width: 100%;
+        max-width: 470px;
+        margin-inline: auto;
+        padding-block: 4px 0;
+    }
+
+    .hero__visual .phone {
+        width: min(100%, 306px);
+    }
+
+    .hero__visual::before {
+        content: "";
+        position: absolute;
+        inset: 4% 5%;
+        border-radius: 50%;
+        background: radial-gradient(closest-side, color-mix(in srgb, var(--md-sys-color-primary) 14%, transparent), transparent 72%);
+        pointer-events: none;
     }
 
     .pricing-grid {
@@ -1999,12 +2087,12 @@ html.m-enter-done [data-enter] {
         margin-inline: auto;
     }
 
-    .auth-shell {
-        grid-template-columns: 1fr;
+    .price-card {
+        padding: 26px;
     }
 
-    .auth-aside {
-        padding-block: 32px;
+    .price-card__amount {
+        font-size: clamp(1.6rem, 6vw, 2.1rem);
     }
 
     .final-cta__card {

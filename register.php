@@ -236,7 +236,7 @@ require __DIR__ . '/partials/head.php';
 
                 <form class="auth-form" method="post" action="<?= e(url('register.php')) ?>" novalidate>
                     <?= csrf_field() ?>
-                    <div aria-hidden="true" style="position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden;">
+                    <div class="visually-hidden" aria-hidden="true">
                         <label for="website">وب‌سایت</label>
                         <input id="website" name="website" type="text" tabindex="-1" autocomplete="off">
                     </div>

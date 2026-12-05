@@ -132,7 +132,7 @@ require __DIR__ . '/partials/header.php';
 
             <form class="contact-form" method="post" action="<?= e(url('contact.php')) ?>" data-reveal="up" novalidate>
                 <?= csrf_field() ?>
-                <div aria-hidden="true" style="position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden;">
+                <div class="visually-hidden" aria-hidden="true">
                     <label for="website">وب‌سایت</label>
                     <input id="website" name="website" type="text" tabindex="-1" autocomplete="off">
                 </div>

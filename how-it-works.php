@@ -92,11 +92,12 @@ require __DIR__ . '/partials/header.php';
     </section>
 
     <section class="section">
-        <div class="wrap">
+        <div class="wrap faq-grid">
             <div class="section-head" data-reveal="up">
                 <h2 class="section-head__title">قبل از شروع بدان</h2>
+                <p class="section-head__lead">پاسخ کوتاه به سؤال‌هایی که بیشتر از همه قبل از ساخت منو پرسیده می‌شود.</p>
             </div>
-            <div class="faq-list" style="max-width:820px;">
+            <div class="faq-list">
                 <details class="faq-item" data-reveal="up" open>
                     <summary>چقدر طول می‌کشد تا منو آماده شود؟<span class="faq-icon" aria-hidden="true">+</span></summary>
                     <div class="faq-item__body">اگر اطلاعات محصولات آماده باشد، اولین منو در چند دقیقه منتشر می‌شود.</div>

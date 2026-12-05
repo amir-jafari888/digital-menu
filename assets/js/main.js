@@ -38,7 +38,7 @@
         lastFocused = active && active !== document.body ? active : navToggle;
         if (navScrim) navScrim.hidden = false;
         window.requestAnimationFrame(() => {
-            if (navScrim) navScrim.classList.add('is-visible');
+            if (navScrim && navSheet.classList.contains('is-open')) navScrim.classList.add('is-visible');
         });
         navSheet.classList.add('is-open');
         navSheet.setAttribute('aria-hidden', 'false');
@@ -58,7 +58,7 @@
             navScrim.classList.remove('is-visible');
             window.setTimeout(() => {
                 if (!navSheet.classList.contains('is-open')) navScrim.hidden = true;
-            }, 320);
+            }, 500);
         }
         if (restoreFocus) {
             const target = lastFocused && document.contains(lastFocused) ? lastFocused : navToggle;

@@ -37,13 +37,21 @@ $items  = nav_items();
 <div class="sheet-scrim" data-nav-close hidden></div>
 
 <div class="nav-sheet" id="mobile-nav" role="dialog" aria-modal="true" aria-label="منوی موبایل" aria-hidden="true" data-nav-sheet>
-        <div class="nav-sheet__handle" aria-hidden="true"></div>
         <div class="nav-sheet__head">
-            <span class="nav-sheet__title">منو</span>
+            <a class="brand brand--sheet" href="<?= url('index.php') ?>" aria-label="<?= e(SITE_NAME) ?>، صفحه اصلی">
+                <span class="brand__mark" aria-hidden="true">
+                    <svg viewBox="0 0 40 40" fill="none" focusable="false">
+                        <rect width="40" height="40" rx="12" fill="currentColor" />
+                        <path d="M11 11v18M11 12l9 13 9-13v17" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                </span>
+                <span class="brand__name"><?= e(SITE_NAME) ?><span aria-hidden="true">.</span></span>
+            </a>
             <button class="m3-icon-button" type="button" aria-label="بستن منو" data-nav-close>
                 <svg viewBox="0 0 24 24" width="22" height="22" fill="none" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
             </button>
         </div>
+        <span class="nav-sheet__label">صفحه‌ها</span>
         <nav class="nav-sheet__nav" aria-label="منوی موبایل">
             <?php foreach ($items as $item): ?>
                 <a class="nav-sheet__link<?= nav_state($item['slug'], $active) ?>" href="<?= url($item['href']) ?>"<?= $active === $item['slug'] ? ' aria-current="page"' : '' ?>>
