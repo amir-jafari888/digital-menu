@@ -62,7 +62,8 @@ final class DashboardWidgetProviderRegistry
         $id = (string) ($widget['id'] ?? '');
 
         if ($id === 'today-orders' && $product === 'restaurant-management') {
-            $range = self::selectedDateRange() ?? DashboardDateRange::day();
+            $selectedRange = self::selectedDateRange();
+            $range = $selectedRange ?? DashboardDateRange::day();
             $sql = "SELECT COUNT(*) FROM orders
                     WHERE tenant_id=? AND saas_product_id=? AND branch_id=?
                       AND placed_at>=? AND placed_at<? AND status<>'canceled'";
@@ -108,7 +109,7 @@ final class DashboardWidgetProviderRegistry
             $previous = self::previousDayRange($range);
             $previousValue = (int) Database::scalar($sql, array_merge($params, [$previous['start'], $previous['end']]));
 
-            return ['value' => $value, 'unit' => $config['unit'], 'previous_value' => $previousValue, 'period' => self::selectedDateRange() === null ? 'today' : 'selected_range'];
+            return ['value' => $value, 'unit' => $config['unit'], 'previous_value' => $previousValue, 'period' => $selectedRange === null ? 'today' : 'selected_range'];
         }
 
         return self::unavailable('برای این شاخص هنوز Data Provider ثبت نشده است.');
