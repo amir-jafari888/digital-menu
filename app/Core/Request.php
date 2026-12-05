@@ -131,6 +131,20 @@ final class Request
         return self::parseIntValue($_GET[$key] ?? null, $default);
     }
 
+    public static function nonNegativeInt(string $key, int $default = 0): int
+    {
+        $value = self::int($key, $default);
+        if ($value < 0) throw new InvalidRequestException('Integer request value must be non-negative.');
+        return $value;
+    }
+
+    public static function queryNonNegativeInt(string $key, int $default = 0): int
+    {
+        $value = self::queryInt($key, $default);
+        if ($value < 0) throw new InvalidRequestException('Integer query value must be non-negative.');
+        return $value;
+    }
+
     public static function parseIntValue(mixed $value, int $default = 0): int
     {
         if ($value === null || $value === '') {
