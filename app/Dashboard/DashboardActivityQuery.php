@@ -48,12 +48,14 @@ final class DashboardActivityQuery
                    FROM domain_event_outbox d
                    LEFT JOIN users u ON u.id=CAST(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(d.payload_json,'$.actor_user_id')),'') AS UNSIGNED)
                    WHERE d.tenant_id=? AND d.product_id=? AND d.branch_id=?
-                     AND d.event_key='workflow.transitioned'
-                     AND NOT EXISTS (
-                       SELECT 1 FROM workflow_event_history h
-                       WHERE h.tenant_id=d.tenant_id AND h.product_id=d.product_id AND h.branch_id=d.branch_id
-                         AND h.subject_type=d.aggregate_type AND h.subject_id=d.aggregate_id
-                         AND h.created_at BETWEEN DATE_SUB(d.created_at,INTERVAL 2 SECOND) AND DATE_ADD(d.created_at,INTERVAL 2 SECOND)
+                     AND NOT (
+                       d.event_key='workflow.transitioned'
+                       AND EXISTS (
+                         SELECT 1 FROM workflow_event_history h
+                         WHERE h.tenant_id=d.tenant_id AND h.product_id=d.product_id AND h.branch_id=d.branch_id
+                           AND h.subject_type=d.aggregate_type AND h.subject_id=d.aggregate_id
+                           AND h.created_at BETWEEN DATE_SUB(d.created_at,INTERVAL 2 SECOND) AND DATE_ADD(d.created_at,INTERVAL 2 SECOND)
+                       )
                      )";
 
         $where = '';
