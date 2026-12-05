@@ -12,6 +12,6 @@ final class TenantContext {
  }
  public function assertCurrent():void{
   $resolved=self::resolve($this->userId,$this->tenantId,$this->branchId,$this->productId);
-  if($resolved->membershipId!==$this->membershipId)throw new \\DomainException('Tenant context membership does not match the active authenticated membership.');
+  if($resolved->membershipId!==$this->membershipId)throw new \DomainException('Tenant context membership does not match the active authenticated membership.');
  }
 }
