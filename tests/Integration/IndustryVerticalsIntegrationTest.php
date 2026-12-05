@@ -303,6 +303,7 @@ $serviceCompanyStaff=verticalCreateStaffProfile($serviceCompanyContext,$serviceS
 $serviceStaffResource2=$phase45ResourceEngine->createResource($serviceCompanyContext,['resource_type'=>'staff','code'=>'SERVICE-STAFF-46','name'=>'Replacement Service Technician','capacity_units'=>1]);
 $serviceCompanyStaff2=verticalCreateStaffProfile($serviceCompanyContext,$serviceStaffResource2,'Replacement Service Technician');
 
+$domainEngine=new Phase45DomainService();
 $gymPlan=$domainEngine->create($gymContext,'gym','gym-membership-plan',['code'=>'GYM-PLAN-30','name'=>'30 Day / 8 Sessions','duration_days'=>30,'session_limit'=>8,'description'=>'Explicit monthly access plan']);
 $plannedMembership=$service->create($gymContext,['code'=>'GYM-PLAN-MEMBER-01','member_name'=>'Plan Member','plan_name'=>'30 Day / 8 Sessions','plan_record_id'=>$gymPlan['id'],'starts_at'=>$gymToday,'ends_at'=>(new DateTimeImmutable($gymToday))->modify('+30 days')->format('Y-m-d'),'session_limit'=>8]);
 verticalAssert((int)Database::scalar('SELECT plan_record_id FROM gym_memberships WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$plannedMembership,$gymContext->tenantId,$gymContext->productId,$gymContext->branchId])===(int)$gymPlan['id'],'Gym memberships must reference a real scoped plan.');
@@ -857,7 +858,7 @@ verticalAssert((int)($venueBooking['booking_id']??0)>0&&($venueBooking['booking_
 $service->transition($venueContext,$recordIds['event-venue'],'reserved');
 $venueConflict=$products['event-venue']['input'];$venueConflict['code']='VERT-VENUE-CONFLICT';
 $venueId=$service->create($venueContext,$venueConflict);$service->transition($venueContext,$venueId,'quoted');
-verticalExpect(DomainException::class,static function()use($bookingVerticalEngine,$venueContext,$venueId,$venueResourceId):void{
+verticalExpect(DomainException::class,static function()use($bookingVerticalEngine,$venueContext,$venueId,$venueResourceId,$venueCustomerId):void{
     $bookingVerticalEngine->linkWorkflowBooking($venueContext,$venueId,['code'=>'EVENT-SPACE-BOOK-002','title'=>'Conflicting event','starts_at'=>'2027-01-15 18:00:00','ends_at'=>'2027-01-15 23:00:00','idempotency_key'=>'event-venue-booking-002','customer_id'=>$venueCustomerId,'resources'=>[['resource_id'=>$venueResourceId,'capacity_units'=>100]]]);
 },'Event space Resource must reject overlapping reservations.');
 
