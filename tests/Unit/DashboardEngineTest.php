@@ -83,4 +83,52 @@ $assert(
     'The generic record provider whitelist must cover exactly the other 19 registered products.'
 );
 
+$kpiEngine = new \\App\\Dashboard\\DashboardKpiEngine();
+$countKpi = new \\App\\Dashboard\\DashboardKpiDefinition(
+    'today-records', 'رکوردهای امروز', 'رکورد',
+    'product_record_provider.whitelisted_table',
+    'COUNT(records created in the business-local day)',
+    true
+);
+$countResult = $kpiEngine->present($countKpi, ['value' => 12], ['value' => 10], 'today');
+$assert(
+    $countResult['value'] === 12
+        && $countResult['comparison']['delta'] === 2
+        && $countResult['comparison']['direction'] === 'up'
+        && $countResult['comparison']['percentage'] === 20.0,
+    'Comparable operational KPIs must expose a validated previous-period delta.'
+);
+$financialKpi = new \\App\\Dashboard\\DashboardKpiDefinition(
+    'gross-revenue', 'درآمد ناخالص', 'ریال',
+    'finance.ledger', 'SUM(posted revenue)', false, true
+);
+$financialResult = $kpiEngine->present($financialKpi, ['value' => 900000], null, 'today');
+$assert(
+    ($financialResult['_state'] ?? '') === 'unavailable',
+    'Financial KPI values must remain disabled until the financial contract is approved.'
+);
+$nonComparableKpi = new \\App\\Dashboard\\DashboardKpiDefinition(
+    'conversion-rate', 'نرخ تبدیل', 'درصد',
+    'crm.pipeline', 'converted / eligible', false
+);
+$nonComparableResult = $kpiEngine->present($nonComparableKpi, ['value' => 25], ['value' => 20], 'month');
+$assert(
+    !isset($nonComparableResult['comparison']),
+    'KPIs without approved comparison semantics must not show a period comparison.'
+);
+
+$widgetEngine->register('stat', static fn (TenantContext $context, array $widget): array => [
+    'value' => 12, 'unit' => 'رکورد', 'previous_value' => 10,
+]);
+$kpiWidget = $widgetEngine->resolve(
+    ['id' => 'today-records', 'type' => 'stat', 'title' => 'رکوردهای امروز'],
+    $fakeContext
+);
+$assert(
+    $kpiWidget['state'] === 'ready'
+        && $kpiWidget['data']['definition']['id'] === 'today-records'
+        && $kpiWidget['data']['comparison']['delta'] === 2,
+    'WidgetEngine must apply the stable KPI contract and its supported comparison.'
+);
+
 echo "DashboardEngineTest: OK\n";
