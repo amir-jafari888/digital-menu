@@ -75,6 +75,23 @@ foreach ($industryRegistry as $slug => $industry) {
         $expectedRecordProducts[] = $industry['product'];
     }
 }
+foreach ($industryRegistry as $industry) {
+    $product = (string) ($industry['product'] ?? '');
+    if ($product === '') continue;
+    $manifest = $loader->load($product);
+    $overview = null;
+    foreach ($manifest['pages'] as $candidate) {
+        if (($candidate['id'] ?? '') === 'overview') { $overview = $candidate; break; }
+    }
+    $widgetTypes = array_column($overview['widgets'] ?? [], 'type');
+    $widgetIds = array_column($overview['widgets'] ?? [], 'id');
+    $assert(in_array('activity', $widgetTypes, true), 'Every industry Overview must register the shared Activity Feed: ' . $product);
+    $assert(
+        count(array_intersect(['today-records', 'today-orders', 'today-appointments'], $widgetIds)) === 1,
+        'Every industry Overview must expose exactly one operational KPI card: ' . $product
+    );
+}
+
 $recordProducts = \App\Dashboard\DashboardWidgetProviderRegistry::supportedRecordProducts();
 $assert(
     count($recordProducts) === 19
