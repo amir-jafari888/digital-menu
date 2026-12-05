@@ -5,7 +5,7 @@ if (!function_exists('config')) {
     function config(?string $key = null, mixed $default = null): mixed
     {
         if ($key === 'app.url') return (string) (getenv('TEST_APP_URL') ?: '');
-        if ($key === 'security.trusted_proxies') return [];
+        if ($key === 'security.trusted_proxies') return getenv('TEST_TRUSTED_PROXY') ? [getenv('TEST_TRUSTED_PROXY')] : [];
         return $default;
     }
 }
@@ -40,6 +40,16 @@ $assert(\App\Core\Csrf::sameOrigin(), 'Missing Origin/Referer remains compatible
 putenv('TEST_APP_URL=https://dashboard.example.test/app');
 $_SERVER['HTTP_ORIGIN'] = 'https://dashboard.example.test';
 $assert(\App\Core\Csrf::sameOrigin(), 'Configured application URL must compare by origin, not path.');
+$_SERVER['HTTPS'] = 'off';
+$_SERVER['SERVER_PORT'] = '80';
+$_SERVER['REMOTE_ADDR'] = '10.0.0.1';
+$_SERVER['HTTP_X_FORWARDED_PROTO'] = 'https';
+putenv('TEST_TRUSTED_PROXY=10.0.0.1');
+$assert(\App\Core\Security::isHttps(), 'HTTPS from a configured reverse proxy must be trusted.');
+$_SERVER['REMOTE_ADDR'] = '203.0.113.20';
+$assert(!\App\Core\Security::isHttps(), 'Forwarded HTTPS from an untrusted peer must be ignored.');
+unset($_SERVER['HTTP_X_FORWARDED_PROTO'], $_SERVER['REMOTE_ADDR'], $_SERVER['SERVER_PORT']);
+putenv('TEST_TRUSTED_PROXY=');
 $_SERVER['HTTP_ORIGIN'] = 'https://alias.example.test';
 $assert(!\App\Core\Csrf::sameOrigin(), 'Configured APP_URL must not be broadened by an arbitrary Host header.');
 putenv('TEST_APP_URL=');
@@ -49,6 +59,26 @@ $assert(is_string($api), 'API front controller must be readable.');
 preg_match_all('~\$router->(post|put|delete|any)\(\'([^\']+)\'~i', $api, $matches, PREG_OFFSET_CAPTURE);
 $writeRoutes = $matches[0] ?? [];
 $assert(count($writeRoutes) > 0, 'API write routes must be inventoried.');
+$allRouteCount = preg_match_all('~\$router->(get|post|put|delete|any)\(\'([^\']+)\'~i', $api, $routeMatches, PREG_OFFSET_CAPTURE);
+$assert($allRouteCount > 0, 'All API routes must be inventoried.');
+$allowedPublicReads = ['/', '/catalog/industries', '/catalog/products', '/catalog/industries/{slug}/capabilities', '/catalog/plans', '/ads', '/public/documents/{token}'];
+$allowedPublicWrites = ['/auth/login', '/auth/logout', '/orders', '/ads/{id}/{event}', '/contact'];
+foreach ($routeMatches[0] as $index => $route) {
+    $start = $route[1];
+    $next = strpos($api, '$router->', $start + strlen($route[0]));
+    $handler = substr($api, $start, $next === false ? null : $next - $start);
+    $path = $routeMatches[2][$index][0] ?? '';
+    $method = $routeMatches[1][$index][0] ?? '';
+    if (str_contains($path, '{productId}')) {
+        $assert(str_contains($handler, 'current_tenant_product_context('), 'Product route bypasses the shared tenant/product/branch gate: ' . $path);
+    }
+    if ($method === 'get' && !str_contains($handler, 'Auth::check()')) {
+        $assert(in_array($path, $allowedPublicReads, true), 'Unexpected unauthenticated GET route: ' . $path);
+    }
+    if (in_array($method, ['post', 'put', 'delete', 'any'], true) && !str_contains($handler, 'Auth::check()')) {
+        $assert(in_array($path, $allowedPublicWrites, true), 'Unexpected unauthenticated write route: ' . $path);
+    }
+}
 foreach ($writeRoutes as $index => $route) {
     $start = $route[1];
     $next = strpos($api, '$router->', $start + strlen($route[0]));
