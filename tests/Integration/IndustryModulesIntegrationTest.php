@@ -311,11 +311,12 @@ phase3Expect(DomainException::class, static function () use ($access, $context):
     $access->assertEnabled($context, 'salon-reports');
 }, 'An unrelated optional module must enforce its own entitlement without blocking other modules.');
 
+$ownerRoleId = (int) Database::scalar("SELECT id FROM roles WHERE tenant_id IS NULL AND slug='owner'");
+$permissionId = (int) Database::scalar("SELECT id FROM permissions WHERE slug='salon.appointments.manage'");
+Database::run('DELETE FROM role_permissions WHERE role_id=? AND permission_id=?', [$ownerRoleId, $permissionId]);
 phase3Expect(DomainException::class, static function () use ($access, $context): void {
     $access->requirePermission($context, 'salon-appointments', 'salon.appointments.manage');
 }, 'A module permission must be granted to the current role before access.');
-$ownerRoleId = (int) Database::scalar("SELECT id FROM roles WHERE tenant_id IS NULL AND slug='owner'");
-$permissionId = (int) Database::scalar("SELECT id FROM permissions WHERE slug='salon.appointments.manage'");
 Database::run('INSERT IGNORE INTO role_permissions(role_id,permission_id) VALUES(?,?)', [$ownerRoleId, $permissionId]);
 $access->requirePermission($context, 'salon-appointments', 'salon.appointments.manage');
 
