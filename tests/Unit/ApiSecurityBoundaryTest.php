@@ -73,7 +73,7 @@ $writeRoutes = $matches[0] ?? [];
 $assert(count($writeRoutes) > 0, 'API write routes must be inventoried.');
 $allRouteCount = preg_match_all('~\$router->(get|post|put|delete|any)\(\'([^\']+)\'~i', $api, $routeMatches, PREG_OFFSET_CAPTURE);
 $assert($allRouteCount > 0, 'All API routes must be inventoried.');
-$allowedPublicReads = ['/', '/catalog/industries', '/catalog/products', '/catalog/industries/{slug}/capabilities', '/catalog/plans', '/ads', '/health', '/public/documents/{token}'];
+$allowedPublicReads = ['/', '/catalog/industries', '/catalog/products', '/catalog/industries/{slug}/capabilities', '/catalog/plans', '/ads', '/health', '/menu/{slug}', '/menu/qr/{token}', '/public/documents/{token}'];
 $allowedPublicWrites = ['/auth/login', '/auth/logout', '/orders', '/ads/{id}/{event}', '/contact'];
 foreach ($routeMatches[0] as $index => $route) {
     $start = $route[1];
