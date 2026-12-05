@@ -22,10 +22,21 @@ final class DashboardDataProviderRegistry
         if ($context->productId < 1 || $context->tenantId < 1) {
             throw new \DomainException('Dashboard data requires an authenticated tenant and product.');
         }
-        $context->assertCurrent();
         if ($context->branchId < 1) {
             return DashboardDataResult::unavailable('Select an accessible branch to view its dashboard data.');
         }
+        $supported = false;
+        foreach ($this->providers as $provider) {
+            if ($provider->supports($product)) {
+                $supported = true;
+                break;
+            }
+        }
+        if (!$supported) {
+            return DashboardDataResult::unavailable('No dashboard data provider is registered for this product.');
+        }
+
+        $context->assertCurrent();
         foreach ($this->providers as $provider) {
             if ($provider->supports($product)) {
                 try {
