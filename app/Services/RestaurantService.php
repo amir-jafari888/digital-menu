@@ -31,7 +31,7 @@ final class RestaurantService
         Database::run(
             "INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json)
              VALUES(?,?,'restaurant.table.created','dining_table',?,?)",
-            [$context->tenantId,$context->userId,$id,json_encode(['branch_id'=>$context->branchId,'label'=>$label],JSON_THROW_ON_ERROR)]
+            [$context->tenantId,$context->userId,$id,json_encode(['product_id'=>$context->productId,'branch_id'=>$context->branchId,'label'=>$label],JSON_THROW_ON_ERROR)]
         );
         return $id;
     }
@@ -53,7 +53,7 @@ final class RestaurantService
         Database::run(
             "INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json)
              VALUES(?,?,'restaurant.table.status_changed','dining_table',?,?)",
-            [$context->tenantId,$context->userId,$tableId,json_encode(['is_active'=>$active,'branch_id'=>$context->branchId],JSON_THROW_ON_ERROR)]
+            [$context->tenantId,$context->userId,$tableId,json_encode(['product_id'=>$context->productId,'is_active'=>$active,'branch_id'=>$context->branchId],JSON_THROW_ON_ERROR)]
         );
     }
 
