@@ -22,6 +22,7 @@ final class DashboardDataProviderRegistry
         if ($context->productId < 1 || $context->tenantId < 1) {
             throw new \DomainException('Dashboard data requires an authenticated tenant and product.');
         }
+        $context->assertCurrent();
         if ($context->branchId < 1) {
             return DashboardDataResult::unavailable('Select an accessible branch to view its dashboard data.');
         }
