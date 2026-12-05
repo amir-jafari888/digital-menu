@@ -24,16 +24,18 @@ final class DashboardActivityQuery
         $events = "SELECT CONCAT('audit:',ae.id) AS event_id,ae.event_key,ae.subject_type,ae.subject_id,ae.actor_user_id,ae.created_at,u.name AS actor_name
                    FROM audit_events ae LEFT JOIN users u ON u.id=ae.actor_user_id
                    WHERE ae.tenant_id=? AND ae.product_id=? AND ae.branch_id=?
-                     AND ae.event_key IN (
-                       'salon.appointment.transition','salon.appointment.rescheduled',
-                       'education.class.transition','industry.workflow.rescheduled',
-                       'travel.departure.rescheduled','travel.departure.transition'
-                     )
-                     AND NOT EXISTS (
-                       SELECT 1 FROM workflow_event_history h
-                       WHERE h.tenant_id=ae.tenant_id AND h.product_id=ae.product_id AND h.branch_id=ae.branch_id
-                         AND h.subject_type=ae.subject_type AND h.subject_id=ae.subject_id
-                         AND h.created_at BETWEEN DATE_SUB(ae.created_at,INTERVAL 2 SECOND) AND DATE_ADD(ae.created_at,INTERVAL 2 SECOND)
+                     AND NOT (
+                       ae.event_key IN (
+                         'salon.appointment.transition','salon.appointment.rescheduled',
+                         'education.class.transition','industry.workflow.rescheduled',
+                         'travel.departure.rescheduled','travel.departure.transition'
+                       )
+                       AND EXISTS (
+                         SELECT 1 FROM workflow_event_history h
+                         WHERE h.tenant_id=ae.tenant_id AND h.product_id=ae.product_id AND h.branch_id=ae.branch_id
+                           AND h.subject_type=ae.subject_type AND h.subject_id=ae.subject_id
+                           AND h.created_at BETWEEN DATE_SUB(ae.created_at,INTERVAL 2 SECOND) AND DATE_ADD(ae.created_at,INTERVAL 2 SECOND)
+                       )
                      )
                    UNION ALL
                    SELECT CONCAT('workflow:',h.id) AS event_id,CONCAT('workflow.',h.action_key) AS event_key,h.subject_type,h.subject_id,h.actor_user_id,h.created_at,u.name AS actor_name
