@@ -264,7 +264,8 @@ final class IndustryCommerceOrderService
     private function definition(TenantContext $context): array
     {
         if($context->productId<1)throw new DomainException('Product context is required.');
-        $industry=(string)Database::scalar('SELECT i.slug FROM saas_products p JOIN industries i ON i.id=p.industry_id WHERE p.id=? AND p.tenant_id=?',[$context->productId,$context->tenantId]);
+        (new ProductAccessService())->assertOperational($context);
+        $industry=(string)Database::scalar('SELECT i.slug FROM saas_products p JOIN industries i ON i.id=p.industry_id WHERE p.id=?',[$context->productId]);
         if(!isset(self::INDUSTRIES[$industry]))throw new DomainException('Inventory-backed commerce orders are supported only for apparel and pet-shop.');
         return ['industry'=>$industry]+self::INDUSTRIES[$industry];
     }
