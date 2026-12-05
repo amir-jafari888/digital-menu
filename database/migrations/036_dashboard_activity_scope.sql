@@ -8,3 +8,6 @@ ALTER TABLE audit_events
 
 ALTER TABLE audit_events
   ADD KEY idx_audit_events_dashboard_scope (tenant_id, product_id, branch_id, created_at, id);
+
+ALTER TABLE domain_event_outbox
+  ADD KEY idx_domain_event_activity_scope (tenant_id, product_id, branch_id, created_at, id);
