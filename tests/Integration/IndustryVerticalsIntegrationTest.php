@@ -687,7 +687,7 @@ $clinicBooking=$bookingVerticalEngine->linkWorkflowBooking($clinicContext,$recor
 verticalAssert((int)($clinicBooking['booking_id']??0)>0,'Clinic appointment must link to its provider Staff Resource.');
 $bookingVerticalEngine->rescheduleWorkflowRecord($clinicContext,$recordIds['clinic'],['starts_at'=>'2027-01-15 11:00:00','ends_at'=>'2027-01-15 11:20:00']);
 $clinicOverlapInput=$products['clinic']['input'];$clinicOverlapInput['code']='CLINIC-OVERLAP-001';$clinicOverlapInput['starts_at']='2027-01-15 11:00:00';$clinicOverlapId=$service->create($clinicContext,$clinicOverlapInput);
-verticalExpect(DomainException::class,static function()use($bookingVerticalEngine,$clinicContext,$clinicOverlapId,$clinicStaffResource):void{
+verticalExpect(DomainException::class,static function()use($bookingVerticalEngine,$clinicContext,$clinicOverlapId,$clinicStaffResource,$clinicCustomerId):void{
     $bookingVerticalEngine->linkWorkflowBooking($clinicContext,$clinicOverlapId,['code'=>'CLINIC-OVERLAP-BOOK','title'=>'Overlapping clinic visit','starts_at'=>'2027-01-15 11:00:00','ends_at'=>'2027-01-15 11:20:00','idempotency_key'=>'clinic-overlap-book-001','customer_id'=>$clinicCustomerId,'resources'=>[['resource_id'=>$clinicStaffResource,'capacity_units'=>1]]]);
 },'Clinic Staff Resource must reject overlapping appointments.');
 $service->transition($clinicContext,$recordIds['clinic'],'confirmed');
