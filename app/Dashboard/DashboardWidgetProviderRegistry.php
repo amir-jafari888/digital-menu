@@ -71,11 +71,12 @@ final class DashboardWidgetProviderRegistry
             $previous = self::previousDayRange($range);
             $previousValue = (int) Database::scalar($sql, array_merge($params, [$previous['start'], $previous['end']]));
 
-            return ['value' => $value, 'unit' => 'سفارش', 'previous_value' => $previousValue, 'period' => self::selectedDateRange() === null ? 'today' : 'selected_range'];
+            return ['value' => $value, 'unit' => 'سفارش', 'previous_value' => $previousValue, 'period' => $selectedRange === null ? 'today' : 'selected_range'];
         }
 
         if ($id === 'today-appointments' && $product === 'salon-management') {
-            $range = DashboardDateRange::day();
+            $selectedRange = self::selectedDateRange();
+            $range = $selectedRange ?? DashboardDateRange::day();
             $sql = "SELECT COUNT(*) FROM salon_appointments
                     WHERE tenant_id=? AND product_id=? AND branch_id=?
                       AND starts_at>=? AND starts_at<? AND status<>'canceled'";
@@ -84,7 +85,7 @@ final class DashboardWidgetProviderRegistry
             $previous = self::previousDayRange($range);
             $previousValue = (int) Database::scalar($sql, array_merge($params, [$previous['start'], $previous['end']]));
 
-            return ['value' => $value, 'unit' => 'نوبت', 'previous_value' => $previousValue, 'period' => self::selectedDateRange() === null ? 'today' : 'selected_range'];
+            return ['value' => $value, 'unit' => 'نوبت', 'previous_value' => $previousValue, 'period' => $selectedRange === null ? 'today' : 'selected_range'];
         }
 
         if (in_array($id, ['today-sales', 'today-revenue'], true)) {
@@ -92,7 +93,8 @@ final class DashboardWidgetProviderRegistry
         }
 
         if ($id === 'today-records') {
-            $range = DashboardDateRange::day();
+            $selectedRange = self::selectedDateRange();
+            $range = $selectedRange ?? DashboardDateRange::day();
             $config = self::recordConfig($product);
             if ($config === null) {
                 return self::unavailable('برای این محصول هنوز Data Provider ثبت نشده است.');
@@ -147,7 +149,7 @@ final class DashboardWidgetProviderRegistry
             return self::unavailable('برای این محصول هنوز Data Provider ثبت نشده است.');
         }
 
-        $range = DashboardDateRange::trailingDays(7);
+        $range = self::selectedDateRange() ?? DashboardDateRange::trailingDays(7);
         $rows = Database::all(
             'SELECT DATE(' . $config['date_column'] . ') AS day, COUNT(*) AS total
              FROM ' . $config['table'] . '
