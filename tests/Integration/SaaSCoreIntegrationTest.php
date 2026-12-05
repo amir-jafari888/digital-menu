@@ -108,6 +108,28 @@ $missingEntitlementRegistry->register($missingEntitlementDefinition,$securityAct
 $missingEntitlementExecutor=new \App\Dashboard\DashboardActionExecutor($missingEntitlementRegistry);
 expectDomainException(fn()=>$missingEntitlementExecutor->validate($ownerActionTenant,$missingEntitlementDefinition,[]),'Dashboard action execution must reject a missing entitlement.');
 
+$confirmationDefinition=\App\Dashboard\DashboardActionDefinition::fromArray([
+ 'id'=>'security.integration.confirmation','product'=>'shared','title'=>'Security confirmation probe',
+ 'permission'=>'members.manage','entitlement'=>'core.integration-flag','sensitivity'=>'sensitive',
+ 'confirmation'=>true,'idempotent'=>true,'input_schema'=>[],
+ 'output_schema'=>[['name'=>'accepted','type'=>'boolean','required'=>true]]
+]);
+$confirmationRegistry=new \App\Dashboard\DashboardActionRegistry();
+$confirmationRegistry->register($confirmationDefinition,$securityActionHandler);
+$confirmationExecutor=new \App\Dashboard\DashboardActionExecutor($confirmationRegistry);
+$confirmationKey='confirmation-retry-'.bin2hex(random_bytes(8));
+$missingConfirmation=$confirmationExecutor->execute($ownerActionTenant,$confirmationDefinition,[],'confirmation-missing',$confirmationKey);
+assertTrue($missingConfirmation->status==='confirmation_required','Sensitive action must reject execution without a fresh confirmation.');
+$freshConfirmation=$confirmationExecutor->confirmation($ownerActionTenant,$confirmationDefinition,[],'confirmation-issue');
+$confirmedResult=$confirmationExecutor->execute($ownerActionTenant,$confirmationDefinition,[],'confirmation-execute',$confirmationKey,$freshConfirmation);
+assertTrue($confirmedResult->status==='success','A failed confirmation reservation must be retryable with a fresh one-time token.');
+$confirmedReplay=$confirmationExecutor->execute($ownerActionTenant,$confirmationDefinition,[],'confirmation-replay',$confirmationKey,$freshConfirmation);
+assertTrue($confirmedReplay->status==='success'&&$confirmedReplay->data===$confirmedResult->data,'A completed action must replay before re-consuming its one-time confirmation.');
+Database::run(
+ 'DELETE FROM dashboard_action_idempotency WHERE tenant_id=? AND product_id=? AND branch_id=? AND user_id=? AND action_id=? AND idempotency_key=?',
+ [$tenantId,$productId,$branchA,$ownerId,'security.integration.confirmation',$confirmationKey]
+);
+
 $audit=(new ProductRegistryAuditService())->auditAll();
 assertTrue($audit['industry_products_found']===21&&$audit['composition_valid_count']===21&&$audit['errors']===[],'All 21 industry products must have valid module composition and truthful capability providers.');
 (new ProductRegistryAuditService())->assertAllCompositionsValid();
