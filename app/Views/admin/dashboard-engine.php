@@ -95,7 +95,7 @@ $workflowResource = match ((string) ($manifest['product'] ?? '')) {
             <?php foreach ($widgets as $widget): ?>
                 <article class="dashboard-engine__widget dashboard-engine__widget--<?= e((string) $widget['type']) ?>">
                     <div class="dashboard-engine__widget-head">
-                        <h3><?= e((string) $widget['title']) ?></h3>
+                        <h3><?= e((string) $widget['title']) ?><?php if ($widget['type'] === 'stat' && ($widget['data']['period'] ?? 'today') === 'selected_range'): ?><small class="dashboard-engine__period-label">در بازه انتخابی</small><?php endif; ?></h3>
                         <?php if ($widget['state'] === 'ready'): ?>
                             <span class="dashboard-engine__live">داده عملیاتی</span>
                         <?php endif; ?>
@@ -347,7 +347,7 @@ $workflowResource = match ((string) ($manifest['product'] ?? '')) {
                                     <?php endif; ?>
                                     <span>صفحه <?= fa_digits((string) $activityPage) ?> از <?= fa_digits((string) $activityPages) ?></span>
                                     <?php if ($activityPage < $activityPages): ?>
-                                        <a href="?branch_id=<?= (int) ($dashboard['branch_id'] ?? 0) ?>&amp;activity_from=<?= e(rawurlencode($activityFrom)) ?>&amp;activity_to=<?= e(rawurlencode($activityTo)) ?>&amp;activity_page=<?= $activityPage + 1 ?>">قدیمی‌تر</a>
+                                        <a href="?branch_id=<?= (int) ($dashboard['branch_id'] ?? 0) ?>&amp;dashboard_from=<?= e(rawurlencode($dashboardFrom)) ?>&amp;dashboard_to=<?= e(rawurlencode($dashboardTo)) ?>&amp;activity_page=<?= $activityPage + 1 ?>">قدیمی‌تر</a>
                                     <?php endif; ?>
                                 </nav>
                             <?php endif; ?>
