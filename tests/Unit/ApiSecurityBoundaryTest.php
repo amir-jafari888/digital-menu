@@ -96,7 +96,7 @@ $assert(is_string($rateLimiter) && str_contains($rateLimiter, 'api:global:'), 'T
 $bootstrap = file_get_contents(dirname(__DIR__, 2) . '/app/bootstrap.php');
 $assert(is_string($bootstrap) && str_contains($bootstrap, "X-Request-ID") && str_contains($bootstrap, 'MENUCHI_REQUEST_ID'), 'Unhandled API errors must expose a server-owned correlation ID.');
 $_SERVER['MENUCHI_REQUEST_ID'] = str_repeat('a', 32);
-$assert(\App\Core\\Request::id() === str_repeat('a', 32), 'Request ID accessor must accept only the server-generated hexadecimal format.');
+$assert(\App\Core\Request::id() === str_repeat('a', 32), 'Request ID accessor must accept only the server-generated hexadecimal format.');
 $response = file_get_contents(dirname(__DIR__, 2) . '/app/Core/Response.php');
 $assert(is_string($response) && str_contains($response, "Request::id()") && str_contains($response, "request_id"), 'All JSON responses must include the request correlation ID.');
 unset($_SERVER['MENUCHI_REQUEST_ID']);
