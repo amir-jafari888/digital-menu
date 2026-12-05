@@ -131,6 +131,10 @@
 - `X-Forwarded-Proto` فقط از IPهای تعریف‌شده در `TRUSTED_PROXIES` پذیرفته می‌شود.
 - محدودیت سراسری API با سقف 600 درخواست در 60 ثانیه برای IP hash اضافه شد؛ محدودیت‌های اختصاصی موجود همچنان برقرارند.
 - در صورت از دسترس خارج شدن Store محدودیت سراسری API، کنترل به‌صورت Fail-Closed عمل می‌کند.
+- Context اکنون علاوه بر Tenant/Product/Branch، شناسه دقیق Membership فعال را دوباره اعتبارسنجی می‌کند؛ Product Access، Activity Query و Data Provider این کنترل را اجرا می‌کنند.
+- کلید Idempotency در زمان پردازش نیز به Payload اولیه مقید است؛ Payload متفاوت با همان کلید فوراً Conflict می‌گیرد.
+- برای هر درخواست شناسه هم‌بستگی تصادفی سمت سرور ساخته می‌شود؛ Header پاسخ، Log خطا و پاسخ خطای API آن را حمل می‌کنند.
+- تست‌های Integration برای Context جعلی، مجوز Action، Entitlement، رفتار Idempotency و جداسازی Branch اضافه شدند.
 - تست خودکار مرزهای CSRF، Proxy، Route Auth، Product Context، Idempotency Scope و CSRF همه Routeهای نوشتن اضافه و به CI متصل شد.
 
 ## زیرساخت موجود که باید ممیزی و استفاده شود، نه بازنویسی
