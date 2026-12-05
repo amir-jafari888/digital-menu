@@ -63,30 +63,28 @@ final class DashboardWidgetProviderRegistry
 
         if ($id === 'today-orders' && $product === 'restaurant-management') {
             $range = DashboardDateRange::day();
-            $value = (int) Database::scalar(
-                "SELECT COUNT(*) FROM orders
-                 WHERE tenant_id=? AND saas_product_id=? AND branch_id=?
-                   AND placed_at>=?
-                   AND placed_at<?
-                   AND status<>'canceled'",
-                [$context->tenantId, $context->productId, $context->branchId, $range['start'], $range['end']]
-            );
+            $sql = "SELECT COUNT(*) FROM orders
+                    WHERE tenant_id=? AND saas_product_id=? AND branch_id=?
+                      AND placed_at>=? AND placed_at<? AND status<>'canceled'";
+            $params = [$context->tenantId, $context->productId, $context->branchId];
+            $value = (int) Database::scalar($sql, array_merge($params, [$range['start'], $range['end']]));
+            $previous = self::previousDayRange($range);
+            $previousValue = (int) Database::scalar($sql, array_merge($params, [$previous['start'], $previous['end']]));
 
-            return ['value' => $value, 'unit' => 'سفارش'];
+            return ['value' => $value, 'unit' => 'سفارش', 'previous_value' => $previousValue];
         }
 
         if ($id === 'today-appointments' && $product === 'salon-management') {
             $range = DashboardDateRange::day();
-            $value = (int) Database::scalar(
-                "SELECT COUNT(*) FROM salon_appointments
-                 WHERE tenant_id=? AND product_id=? AND branch_id=?
-                   AND starts_at>=?
-                   AND starts_at<?
-                   AND status<>'canceled'",
-                [$context->tenantId, $context->productId, $context->branchId, $range['start'], $range['end']]
-            );
+            $sql = "SELECT COUNT(*) FROM salon_appointments
+                    WHERE tenant_id=? AND product_id=? AND branch_id=?
+                      AND starts_at>=? AND starts_at<? AND status<>'canceled'";
+            $params = [$context->tenantId, $context->productId, $context->branchId];
+            $value = (int) Database::scalar($sql, array_merge($params, [$range['start'], $range['end']]));
+            $previous = self::previousDayRange($range);
+            $previousValue = (int) Database::scalar($sql, array_merge($params, [$previous['start'], $previous['end']]));
 
-            return ['value' => $value, 'unit' => 'نوبت'];
+            return ['value' => $value, 'unit' => 'نوبت', 'previous_value' => $previousValue];
         }
 
         if (in_array($id, ['today-sales', 'today-revenue'], true)) {
@@ -100,15 +98,15 @@ final class DashboardWidgetProviderRegistry
                 return self::unavailable('برای این محصول هنوز Data Provider ثبت نشده است.');
             }
 
-            $value = (int) Database::scalar(
-                'SELECT COUNT(*) FROM ' . $config['table'] . '
-                 WHERE tenant_id=? AND ' . $config['product_column'] . '=? AND branch_id=?
-                   AND ' . $config['date_column'] . '>=?
-                   AND ' . $config['date_column'] . '<?',
-                [$context->tenantId, $context->productId, $context->branchId, $range['start'], $range['end']]
-            );
+            $sql = 'SELECT COUNT(*) FROM ' . $config['table'] . '
+                    WHERE tenant_id=? AND ' . $config['product_column'] . '=? AND branch_id=?
+                      AND ' . $config['date_column'] . '>=? AND ' . $config['date_column'] . '<?';
+            $params = [$context->tenantId, $context->productId, $context->branchId];
+            $value = (int) Database::scalar($sql, array_merge($params, [$range['start'], $range['end']]));
+            $previous = self::previousDayRange($range);
+            $previousValue = (int) Database::scalar($sql, array_merge($params, [$previous['start'], $previous['end']]));
 
-            return ['value' => $value, 'unit' => $config['unit']];
+            return ['value' => $value, 'unit' => $config['unit'], 'previous_value' => $previousValue];
         }
 
         return self::unavailable('برای این شاخص هنوز Data Provider ثبت نشده است.');
@@ -367,6 +365,14 @@ final class DashboardWidgetProviderRegistry
             }
         }
         unset($row);
+    }
+
+    /** @param array{start:string,end:string} $current @return array{start:string,end:string} */
+    private static function previousDayRange(array $current): array
+    {
+        $end = new \\DateTimeImmutable($current['start'], DashboardDateRange::timezone());
+        $start = $end->modify('-1 day');
+        return ['start' => $start->format('Y-m-d H:i:s'), 'end' => $end->format('Y-m-d H:i:s')];
     }
 
     /** @param list<array<string,mixed>> $rows @return array<string,mixed> */
