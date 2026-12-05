@@ -48,7 +48,7 @@
 .hero {
     position: relative;
     overflow: hidden;
-    padding-block: clamp(36px, 5vw, 64px) clamp(48px, 7vw, 84px);
+    padding-block: clamp(28px, 4vw, 52px) clamp(40px, 5.5vw, 68px);
     background: var(--md-sys-color-background);
 }
 
@@ -156,8 +156,8 @@
     position: relative;
     display: grid;
     place-items: center;
-    min-height: 480px;
-    padding-block: 12px;
+    min-height: 440px;
+    padding-block: 8px;
 }
 
 .phone {
@@ -176,7 +176,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    padding: 12px 18px 8px;
+    padding: 10px 18px 8px;
     color: var(--md-sys-color-on-surface-variant);
     font-size: 0.7rem;
     font-weight: 700;
@@ -191,7 +191,7 @@
 
 .phone__cover {
     position: relative;
-    height: 132px;
+    height: 116px;
     margin-inline: 12px;
     border-radius: var(--md-sys-shape-lg);
     overflow: hidden;
@@ -282,7 +282,7 @@
 }
 
 .phone__body {
-    padding: 14px 16px 16px;
+    padding: 12px 16px 14px;
 }
 
 .phone__title-row {
@@ -290,7 +290,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    margin-bottom: 10px;
+    margin-bottom: 8px;
 }
 
 .phone__title-row small {
@@ -321,7 +321,7 @@
     grid-template-columns: 44px 1fr 44px;
     align-items: center;
     gap: 10px;
-    padding-block: 9px;
+    padding-block: 8px;
 }
 
 .menu-row + .menu-row {
@@ -406,8 +406,8 @@
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    margin-top: 12px;
-    padding: 11px 14px;
+    margin-top: 10px;
+    padding: 10px 14px;
     border-radius: var(--md-sys-shape-md);
     background: var(--md-sys-color-inverse-surface);
     color: var(--md-sys-color-inverse-on-surface);
