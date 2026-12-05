@@ -86,6 +86,28 @@ $otherBranchContext=\App\Dashboard\DashboardActionContext::fromTenant(TenantCont
 assertTrue($idempotencyStore->begin($otherBranchContext,$idempotencyKey,$payloadA)['state']==='started','Idempotency keys must be isolated by branch.');
 $idempotencyStore->fail($otherBranchContext,$idempotencyKey,$payloadA);
 
+$securityActionHandler=new class implements \App\Dashboard\DashboardActionHandlerInterface {
+ public function execute(\App\Dashboard\DashboardActionContext $context,array $input):array{return ['accepted'=>true];}
+};
+$permissionDefinition=\App\Dashboard\DashboardActionDefinition::fromArray([
+ 'id'=>'security.integration.permission','product'=>'shared','title'=>'Security permission probe',
+ 'permission'=>'members.manage','entitlement'=>'core.integration-flag','input_schema'=>[]
+]);
+$permissionRegistry=new \App\Dashboard\DashboardActionRegistry();
+$permissionRegistry->register($permissionDefinition,$securityActionHandler);
+$permissionExecutor=new \App\Dashboard\DashboardActionExecutor($permissionRegistry);
+$permissionExecutor->validate($ownerActionTenant,$permissionDefinition,[]);
+$staffActionTenant=TenantContext::resolve($staffId,$tenantId,$branchA,$productId);
+expectDomainException(fn()=>$permissionExecutor->validate($staffActionTenant,$permissionDefinition,[]),'Dashboard action execution must reject a membership without the required permission.');
+$missingEntitlementDefinition=\App\Dashboard\DashboardActionDefinition::fromArray([
+ 'id'=>'security.integration.entitlement','product'=>'shared','title'=>'Security entitlement probe',
+ 'permission'=>'members.manage','entitlement'=>'core.feature.not.granted','input_schema'=>[]
+]);
+$missingEntitlementRegistry=new \App\Dashboard\DashboardActionRegistry();
+$missingEntitlementRegistry->register($missingEntitlementDefinition,$securityActionHandler);
+$missingEntitlementExecutor=new \App\Dashboard\DashboardActionExecutor($missingEntitlementRegistry);
+expectDomainException(fn()=>$missingEntitlementExecutor->validate($ownerActionTenant,$missingEntitlementDefinition,[]),'Dashboard action execution must reject a missing entitlement.');
+
 $audit=(new ProductRegistryAuditService())->auditAll();
 assertTrue($audit['industry_products_found']===21&&$audit['composition_valid_count']===21&&$audit['errors']===[],'All 21 industry products must have valid module composition and truthful capability providers.');
 (new ProductRegistryAuditService())->assertAllCompositionsValid();
