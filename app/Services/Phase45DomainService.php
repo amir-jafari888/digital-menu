@@ -130,7 +130,7 @@ final class Phase45DomainService
         if($kind==='checklist-template'||$kind==='checklist-run'){
             $this->validateChecklist($payload['items']??[]);
         }
-        if(in_array($kind,['property-party','property-lead','property-viewing','property-contract-record','vehicle','repair-diagnostic','repair-estimate','gym-class','gym-class-session','gym-class-enrollment','wash-service','wash-bay','wash-bay-assignment','checklist-template','checklist-run','service-catalog','service-estimate','service-mission'],true)===false)throw new \DomainException('Unsupported domain record kind.');
+        if(in_array($kind,['property-party','property-lead','property-viewing','property-contract-record','vehicle','repair-diagnostic','repair-estimate','gym-membership-plan','gym-class','gym-class-session','gym-class-enrollment','wash-service','wash-bay','wash-bay-assignment','checklist-template','checklist-run','service-catalog','service-estimate','service-mission'],true)===false)throw new \DomainException('Unsupported domain record kind.');
         $pdo=Database::pdo();$pdo->beginTransaction();
         try{
             (new QuotaService())->assertCanCreate($context,'industry_records');
