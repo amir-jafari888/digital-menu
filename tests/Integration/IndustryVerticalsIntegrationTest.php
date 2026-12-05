@@ -947,7 +947,10 @@ Database::run('INSERT IGNORE INTO role_permissions(role_id,permission_id) VALUES
 $deniedTenant=$tenantService->create($ownerId,'Phase 4 Gym No Entitlement','phase4-gym-no-entitlement','gym');
 $tenantService->setStatus($deniedTenant,'active',$ownerId);
 $deniedPlan=$planService->save(null,$gymContext->productId,'phase4-gym-no-entitlement','Gym without vertical entitlement','Disposable denied plan',1000,10000);
-$planService->setEntitlements($deniedPlan,['gym.operations.enabled'=>false]);
+$deniedEntitlements=[];
+foreach(Database::all('SELECT DISTINCT ic.entitlement_key FROM product_modules pm JOIN module_capabilities mc ON mc.module_id=pm.module_id JOIN industry_capabilities ic ON ic.id=mc.capability_id WHERE pm.product_id=? AND pm.is_enabled=1 AND ic.entitlement_key IS NOT NULL',[$gymContext->productId]) as $capability){$deniedEntitlements[(string)$capability['entitlement_key']]=true;}
+$deniedEntitlements['gym.operations.enabled']=false;
+$planService->setEntitlements($deniedPlan,$deniedEntitlements);
 $planService->setStatus($deniedPlan,'published');
 $subscriptionService->start($deniedTenant,$deniedPlan,'monthly',$ownerId);
 $deniedContext=TenantContext::resolve($ownerId,$deniedTenant,0,$gymContext->productId);
