@@ -56,6 +56,8 @@ $workflowResource = match ((string) ($manifest['product'] ?? '')) {
         <?php if (count($branches) > 1): ?>
             <form class="dashboard-engine__branch-switcher" method="get"
                   action="<?= e(admin_url('dashboard/' . rawurlencode((string) $page['id']))) ?>">
+                <input type="hidden" name="dashboard_from" value="<?= e(is_scalar($_GET['dashboard_from'] ?? null) ? (string) $_GET['dashboard_from'] : '') ?>">
+                <input type="hidden" name="dashboard_to" value="<?= e(is_scalar($_GET['dashboard_to'] ?? null) ? (string) $_GET['dashboard_to'] : '') ?>">
                 <label for="dashboard-branch">شعبه</label>
                 <select id="dashboard-branch" name="branch_id">
                     <?php foreach ($branches as $branch): ?>
@@ -67,6 +69,19 @@ $workflowResource = match ((string) ($manifest['product'] ?? '')) {
                 <button type="submit">اعمال</button>
             </form>
         <?php endif; ?>
+        <?php
+        $dashboardFrom = is_scalar($_GET['dashboard_from'] ?? null) ? (string) $_GET['dashboard_from'] : '';
+        $dashboardTo = is_scalar($_GET['dashboard_to'] ?? null) ? (string) $_GET['dashboard_to'] : '';
+        ?>
+        <form class="dashboard-engine__date-filter" method="get" action="<?= e(admin_url('dashboard/' . rawurlencode((string) $page['id']))) ?>">
+            <input type="hidden" name="branch_id" value="<?= $selectedBranchId ?>">
+            <label>از تاریخ<input type="date" name="dashboard_from" value="<?= e($dashboardFrom) ?>"></label>
+            <label>تا تاریخ<input type="date" name="dashboard_to" value="<?= e($dashboardTo) ?>"></label>
+            <button type="submit">اعمال بازه</button>
+            <?php if ($dashboardFrom !== '' || $dashboardTo !== ''): ?>
+                <a href="<?= e(admin_url('dashboard/' . rawurlencode((string) $page['id'])) . '?branch_id=' . $selectedBranchId) ?>">حذف فیلتر</a>
+            <?php endif; ?>
+        </form>
     </header>
     <div class="dashboard-engine__education-forms" data-dashboard-forms></div>
 
@@ -183,7 +198,7 @@ $workflowResource = match ((string) ($manifest['product'] ?? '')) {
                         <?php if (is_array($widget['data']['comparison'] ?? null)): ?>
                             <?php $comparison = $widget['data']['comparison']; ?>
                             <p class="dashboard-engine__kpi-comparison">
-                                تغییر نسبت به روز قبل:
+                                تغییر نسبت به <?= ($widget['data']['period'] ?? 'today') === 'today' ? 'روز قبل' : 'بازه قبلی' ?>:
                                 <strong><?= $comparison['direction'] === 'up' ? 'افزایش' : ($comparison['direction'] === 'down' ? 'کاهش' : 'بدون تغییر') ?></strong>
                                 <?= e(fa_digits((string) abs((int) $comparison['delta']))) ?> <?= e((string) ($widget['data']['unit'] ?? '')) ?>
                                 <?php if ($comparison['percentage'] !== null): ?>
@@ -298,17 +313,11 @@ $workflowResource = match ((string) ($manifest['product'] ?? '')) {
                         <?php
                         $activityItems = $widget['data']['items'] ?? [];
                         $activityPagination = $widget['data']['pagination'] ?? [];
-                        $activityFrom = is_scalar($_GET['activity_from'] ?? null) ? (string) $_GET['activity_from'] : '';
-                        $activityTo = is_scalar($_GET['activity_to'] ?? null) ? (string) $_GET['activity_to'] : '';
+                        $activityFrom = $dashboardFrom;
+                        $activityTo = $dashboardTo;
                         $activityPage = max(1, (int) ($activityPagination['page'] ?? 1));
                         $activityPages = max(1, (int) ($activityPagination['total_pages'] ?? 1));
                         ?>
-                        <form class="dashboard-engine__activity-filters" method="get" action="<?= e(admin_url('dashboard/' . rawurlencode((string) $page['id']))) ?>">
-                            <input type="hidden" name="branch_id" value="<?= (int) ($dashboard['branch_id'] ?? 0) ?>">
-                            <label>از تاریخ<input type="date" name="activity_from" value="<?= e($activityFrom) ?>"></label>
-                            <label>تا تاریخ<input type="date" name="activity_to" value="<?= e($activityTo) ?>"></label>
-                            <button type="submit">اعمال فیلتر</button>
-                        </form>
                         <?php if ($activityItems === []): ?>
                             <div class="dashboard-engine__state"><strong>فعالیتی برای نمایش وجود ندارد</strong><span><?= e((string) ($widget['data']['message'] ?? 'در این بازه رویداد قابل انتسابی ثبت نشده است.')) ?></span></div>
                         <?php else: ?>
@@ -334,7 +343,7 @@ $workflowResource = match ((string) ($manifest['product'] ?? '')) {
                             <?php if ($activityPages > 1): ?>
                                 <nav class="dashboard-engine__activity-pagination" aria-label="صفحه‌بندی فعالیت‌ها">
                                     <?php if ($activityPage > 1): ?>
-                                        <a href="?branch_id=<?= (int) ($dashboard['branch_id'] ?? 0) ?>&amp;activity_from=<?= e(rawurlencode($activityFrom)) ?>&amp;activity_to=<?= e(rawurlencode($activityTo)) ?>&amp;activity_page=<?= $activityPage - 1 ?>">جدیدتر</a>
+                                        <a href="?branch_id=<?= (int) ($dashboard['branch_id'] ?? 0) ?>&amp;dashboard_from=<?= e(rawurlencode($dashboardFrom)) ?>&amp;dashboard_to=<?= e(rawurlencode($dashboardTo)) ?>&amp;activity_page=<?= $activityPage - 1 ?>">جدیدتر</a>
                                     <?php endif; ?>
                                     <span>صفحه <?= fa_digits((string) $activityPage) ?> از <?= fa_digits((string) $activityPages) ?></span>
                                     <?php if ($activityPage < $activityPages): ?>
