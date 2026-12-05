@@ -1,4 +1,8 @@
 name: Phase 4 industry products
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 
 on:
   pull_request:
