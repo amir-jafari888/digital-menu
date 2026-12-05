@@ -729,9 +729,13 @@ $clinicCancelBooking=$bookingVerticalEngine->linkWorkflowBooking($clinicContext,
 $service->transition($clinicContext,$clinicCancelId,'confirmed');
 $service->transition($clinicContext,$clinicCancelId,'canceled');
 verticalAssert(($service->operationalLinks($clinicContext,$clinicCancelId)['booking_status']??'')==='canceled','Clinic cancellation must release its shared booking.');
-$service->transition($contexts['veterinary'],$recordIds['veterinary'],'checked_in');
-$service->transition($contexts['veterinary'],$recordIds['veterinary'],'completed');
-verticalAssert(($service->operationalLinks($contexts['veterinary'],$recordIds['veterinary'])['booking_status']??'')==='completed','Completed veterinary appointments must complete their shared booking.');
+$vetCompletionInput=$products['veterinary']['input'];$vetCompletionInput['code']='VET-COMPLETE-001';$vetCompletionInput['starts_at']='2027-01-15 13:00:00';
+$vetCompletionId=$service->create($veterinaryContext,$vetCompletionInput);
+$vetCompletionBooking=$bookingVerticalEngine->linkWorkflowBooking($veterinaryContext,$vetCompletionId,['code'=>'VET-COMPLETE-BOOK','title'=>'Veterinary completion visit','starts_at'=>'2027-01-15 13:00:00','ends_at'=>'2027-01-15 13:20:00','idempotency_key'=>'vet-complete-book-001','customer_id'=>$vetCustomerId,'resources'=>[['resource_id'=>$vetStaffResource,'capacity_units'=>1]]]);
+$service->transition($veterinaryContext,$vetCompletionId,'confirmed');
+$service->transition($veterinaryContext,$vetCompletionId,'checked_in');
+$service->transition($veterinaryContext,$vetCompletionId,'completed');
+verticalAssert(($service->operationalLinks($veterinaryContext,$vetCompletionId)['booking_status']??'')==='completed','Completed veterinary appointments must complete their shared booking.');
 $service->transition($contexts['bakery'],$recordIds['bakery'],'ready');
 $service->transition($contexts['bakery'],$recordIds['bakery'],'delivered');
 verticalAssert(($service->operationalLinks($contexts['bakery'],$recordIds['bakery'])['booking_status']??'')==='completed','Delivered bakery orders must complete their shared booking.');
