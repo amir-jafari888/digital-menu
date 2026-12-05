@@ -219,6 +219,13 @@ $registry->setStatus('modules', $calendarModuleId, 'published');
 $registry->setStatus('modules', $salonModuleId, 'published');
 $registry->setStatus('modules', $reportsModuleId, 'published');
 $registry->setStatus('modules', $basicToolsModuleId, 'published');
+$readyComposition = $registry->validateProductComposition($salonProductId);
+phase3Assert($readyComposition['valid'] === true, 'The final salon composition must remain valid before publishing its remaining default modules.');
+foreach ($readyComposition['modules'] as $resolvedModule) {
+    if ($resolvedModule['status'] !== 'published') {
+        $registry->setStatus('modules', (int) $resolvedModule['module_id'], 'published');
+    }
+}
 Database::run(
     "INSERT IGNORE INTO features(feature_key,name,value_type) VALUES(?,'Salon Appointment Capability','boolean')",
     ['salon.appointments.capability']
