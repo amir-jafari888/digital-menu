@@ -68,6 +68,16 @@ Security::headers(true);
 Session::start();
 RateLimiter::prune();
 
+// A bounded front-controller limit covers every API route, including public
+// and legacy handlers that do not yet define a route-specific throttle.
+$apiGlobalLimit = RateLimiter::attempt('api:global:' . Security::ipHash(), 600, 60);
+if (!$apiGlobalLimit['allowed']) {
+    header('Retry-After: ' . $apiGlobalLimit['retry_after']);
+    Response::error('تعداد درخواست‌های API بیش از حد مجاز است.', 429, [
+        'retry_after' => $apiGlobalLimit['retry_after'],
+    ]);
+}
+
 function current_tenant_context(): \App\Core\TenantContext
 {
     $tenantId = Auth::tenantId();
