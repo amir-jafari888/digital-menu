@@ -1,14 +1,15 @@
--- Reconcile capability release metadata using an aggregate provider view.
+-- Reconcile capability release metadata from the set of actually published providers.
 -- This is intentionally metadata-only: it does not publish modules or products.
-UPDATE industry_capabilities ic
-LEFT JOIN (
-    SELECT mc.capability_id,
-           SUM(CASE WHEN m.status='published' THEN 1 ELSE 0 END) AS published_provider_count
-    FROM module_capabilities mc
-    JOIN modules m ON m.id=mc.module_id
-    WHERE mc.capability_mode IN ('provides','extends')
-    GROUP BY mc.capability_id
-) providers ON providers.capability_id=ic.id
-SET ic.delivery_status='planned'
-WHERE ic.delivery_status='available'
-  AND COALESCE(providers.published_provider_count,0)=0;
+UPDATE industry_capabilities
+SET delivery_status='planned'
+WHERE delivery_status='available'
+  AND id NOT IN (
+      SELECT published_capabilities.capability_id
+      FROM (
+          SELECT DISTINCT mc.capability_id
+          FROM module_capabilities mc
+          JOIN modules m ON m.id=mc.module_id
+          WHERE mc.capability_mode IN ('provides','extends')
+            AND m.status='published'
+      ) AS published_capabilities
+  );
