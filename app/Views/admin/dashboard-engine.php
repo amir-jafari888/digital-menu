@@ -75,8 +75,8 @@ $workflowResource = match ((string) ($manifest['product'] ?? '')) {
         ?>
         <form class="dashboard-engine__date-filter" method="get" action="<?= e(admin_url('dashboard/' . rawurlencode((string) $page['id']))) ?>">
             <input type="hidden" name="branch_id" value="<?= $selectedBranchId ?>">
-            <label>از تاریخ<input type="date" name="dashboard_from" value="<?= e($dashboardFrom) ?>"></label>
-            <label>تا تاریخ<input type="date" name="dashboard_to" value="<?= e($dashboardTo) ?>"></label>
+            <label>از تاریخ<input type="date" name="dashboard_from" value="<?= e($dashboardFrom) ?>" required></label>
+            <label>تا تاریخ<input type="date" name="dashboard_to" value="<?= e($dashboardTo) ?>" required></label>
             <button type="submit">اعمال بازه</button>
             <?php if ($dashboardFrom !== '' || $dashboardTo !== ''): ?>
                 <a href="<?= e(admin_url('dashboard/' . rawurlencode((string) $page['id'])) . '?branch_id=' . $selectedBranchId) ?>">حذف فیلتر</a>
