@@ -36,7 +36,10 @@ final class DashboardDataProviderRegistry
             return DashboardDataResult::unavailable('No dashboard data provider is registered for this product.');
         }
 
-        $context->assertCurrent();
+        $productAccess = (new \App\Services\ProductAccessService())->assertOperational($context);
+        if (($productAccess['slug'] ?? '') !== $product) {
+            throw new \DomainException('Dashboard data provider does not match the active product context.');
+        }
         foreach ($this->providers as $provider) {
             if ($provider->supports($product)) {
                 try {
