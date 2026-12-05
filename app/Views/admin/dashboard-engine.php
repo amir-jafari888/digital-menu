@@ -336,7 +336,7 @@ $workflowResource = match ((string) ($manifest['product'] ?? '')) {
                                         <div class="dashboard-engine__activity-meta">
                                             <span><?= e((string) ($activity['actor_name'] ?? 'کاربر سیستم')) ?></span>
                                             <time datetime="<?= e((string) ($activity['created_at'] ?? '')) ?>"><?= e(fa_digits((string) ($activity['created_at_label'] ?? ''))) ?></time>
-                                            <?php if (!empty($activity['subject_id']) && in_array((string) ($activity['subject_type'] ?? ''), ['order', 'salon_appointment'], true)): ?>
+                                            <?php if (!empty($activity['subject_id']) && in_array((string) ($activity['subject_type'] ?? ''), ['order', 'salon_appointment', 'travel_departure'], true)): ?>
                                                 <button type="button" data-workflow-detail="<?= (int) $activity['subject_id'] ?>">جزئیات</button>
                                             <?php elseif (!empty($activity['subject_id']) && ($activity['subject_type'] ?? '') === 'kitchen_ticket' && !empty($dashboardProductId) && in_array((string) ($manifest['product'] ?? ''), ['restaurant-management', 'cafe-management'], true)): ?>
                                                 <button type="button" data-workflow-kitchen-detail="<?= (int) $activity['subject_id'] ?>">رویدادهای آشپزخانه</button>
