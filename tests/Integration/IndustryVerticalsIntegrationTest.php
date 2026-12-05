@@ -535,6 +535,7 @@ verticalAssert(
         && count(array_filter($travelResources,static fn(array $resource):bool=>(int)$resource['id']===$travelResourceId))===1,
     'Travel Dashboard Engine metadata and resource choices must come from the scoped departure service.'
 );
+$verticalCrm=new CustomerCRMService();
 $travelTripId=$bookingVerticalEngine->createTrip($travelContext,['code'=>'NORTH-TRIP','title'=>'North Tour']);
 $travelDepartureId=$bookingVerticalEngine->createDeparture($travelContext,$travelTripId,['code'=>'NORTH-DEP-01','resource_id'=>$travelResourceId,'departure_at'=>'2027-01-15 08:00:00','arrival_at'=>'2027-01-15 12:00:00','capacity'=>3]);
 $travelDashboardDepartures=$bookingVerticalEngine->dashboardDepartures($travelContext);
