@@ -11,9 +11,9 @@ if (!function_exists('config')) {
 }
 
 spl_autoload_register(static function (string $class): void {
-    $prefix = 'App\\\\';
+    $prefix = 'App\\';
     if (!str_starts_with($class, $prefix)) return;
-    $file = dirname(__DIR__, 2) . '/app/' . str_replace('\\\\', '/', substr($class, strlen($prefix))) . '.php';
+    $file = dirname(__DIR__, 2) . '/app/' . str_replace('\\', '/', substr($class, strlen($prefix))) . '.php';
     if (is_file($file)) require $file;
 });
 
@@ -46,14 +46,14 @@ putenv('TEST_APP_URL=');
 
 $api = file_get_contents(dirname(__DIR__, 2) . '/api/index.php');
 $assert(is_string($api), 'API front controller must be readable.');
-preg_match_all('/\\$router->(post|put|delete|any)\\(\\'([^\\']+)\\'/i', $api, $matches, PREG_OFFSET_CAPTURE);
+preg_match_all('~\$router->(post|put|delete|any)\(\'([^\']+)\'~i', $api, $matches, PREG_OFFSET_CAPTURE);
 $writeRoutes = $matches[0] ?? [];
 $assert(count($writeRoutes) > 0, 'API write routes must be inventoried.');
-foreach ($writeRoutes as $route) {
+foreach ($writeRoutes as $index => $route) {
     $start = $route[1];
     $next = strpos($api, '$router->', $start + strlen($route[0]));
     $handler = substr($api, $start, $next === false ? null : $next - $start);
-    $path = $matches[2][array_search($route, $writeRoutes, true)][0] ?? '';
+    $path = $matches[2][$index][0] ?? '';
     $assert(
         str_contains($handler, 'Csrf::assert()') || str_contains($handler, 'require_csrf_when_cookie()'),
         'Write route is missing CSRF enforcement: ' . $path
@@ -67,4 +67,4 @@ $assert(is_string($tenantContext) && str_contains($tenantContext, 'tm.user_id=? 
 $idempotency = file_get_contents(dirname(__DIR__, 2) . '/app/Dashboard/DashboardActionIdempotencyStore.php');
 $assert(is_string($idempotency) && str_contains($idempotency, 'tenant_id=? AND product_id=? AND branch_id=? AND user_id=? AND action_id=? AND idempotency_key=?'), 'Idempotency lookup must be scoped by tenant, product, branch, user and action.');
 
-echo "API security boundary tests passed.\\n";
+echo "API security boundary tests passed.\n";
