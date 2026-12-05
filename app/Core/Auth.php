@@ -235,10 +235,12 @@ final class Auth
                 $allowed = (int) Database::scalar(
                     "SELECT COUNT(*) FROM tenant_memberships tm
                      JOIN membership_roles mr ON mr.membership_id = tm.id
-                     JOIN role_permissions rp ON rp.role_id = mr.role_id
+                     JOIN roles r ON r.id = mr.role_id AND (r.tenant_id = ? OR r.tenant_id IS NULL)
+                     JOIN role_permissions rp ON rp.role_id = r.id
                      JOIN permissions p ON p.id = rp.permission_id
-                     WHERE tm.user_id = ? AND tm.tenant_id = ? AND tm.status = 'active' AND p.slug = ? AND r.slug <> 'platform_admin'",
-                    [self::id(), $tenantId, $ability]
+                     WHERE tm.user_id = ? AND tm.tenant_id = ? AND tm.status = 'active'
+                       AND r.status = 'active' AND r.slug <> 'platform_admin' AND p.slug = ?",
+                    [$tenantId, self::id(), $tenantId, $ability]
                 );
                 if ($allowed > 0) return true;
             } catch (\Throwable) {
