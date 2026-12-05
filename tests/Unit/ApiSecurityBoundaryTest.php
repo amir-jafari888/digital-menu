@@ -181,7 +181,7 @@ $assert(is_string($idempotency) && str_contains($idempotency, 'tenant_id=? AND p
 $_SERVER['HTTPS'] = 'on';
 $_SERVER['HTTP_USER_AGENT'] = 'menu-chi-session-boundary-test';
 $runSessionExpiryCase = static function (string $mode) use ($assert): void {
-    $session = \\App\\Core\\Session::class;
+    $session = \App\Core\Session::class;
     $session::destroy();
     $session::start();
     $oldId = session_id();
@@ -192,7 +192,7 @@ $runSessionExpiryCase = static function (string $mode) use ($assert): void {
     $session::set('_seen', $mode === 'idle' ? $now - 400 : $now);
     session_write_close();
 
-    $started = new \\ReflectionProperty($session, 'started');
+    $started = new \ReflectionProperty($session, 'started');
     $started->setAccessible(true);
     $started->setValue(null, false);
     session_id($oldId);
