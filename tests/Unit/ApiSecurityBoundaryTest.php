@@ -59,6 +59,24 @@ $api = file_get_contents(dirname(__DIR__, 2) . '/api/index.php');
 $assert(is_string($api), 'API front controller must be readable.');
 $assert(!preg_match('/\\(int\\)\\s*\\$params\\[/', $api), 'API route IDs must not use permissive integer casts.');
 $assert(str_contains($api, 'RouteParam::positiveInt'), 'API route IDs must use the strict shared parser.');
+$assert(\App\Core\Request::parseIntValue('123') === 123, 'Canonical integer request values must parse.');
+$assert(\App\Core\Request::parseIntValue('۱۲۳') === 123, 'Persian digit integer values must normalize safely.');
+foreach (['1abc', '1.5', '00', '99999999999999999999', true, []] as $invalidInteger) {
+    try {
+        \App\Core\Request::parseIntValue($invalidInteger);
+        throw new RuntimeException('Invalid integer request value was accepted.');
+    } catch (\App\Core\InvalidRequestException) {
+        // Expected: integer request values must be canonical and bounded.
+    }
+}
+$_GET['branch_id'] = '12abc';
+try {
+    \App\Core\Request::queryInt('branch_id', 0);
+    throw new RuntimeException('Malformed branch_id query value was accepted.');
+} catch (\App\Core\InvalidRequestException) {
+    // Expected: branch identifiers must not be permissively cast.
+}
+unset($_GET['branch_id']);
 $assert(\App\Core\Request::decodeJsonBody('{"name":"test","enabled":true}') === ['name' => 'test', 'enabled' => true], 'Valid JSON objects must be decoded.');
 foreach (['{invalid', 'true', 'null', '"scalar"'] as $invalidJson) {
     try {
