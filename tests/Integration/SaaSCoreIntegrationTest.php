@@ -67,7 +67,11 @@ $plans->registerFeature('core.integration-limit','Integration limit','integer');
 $planId=$plans->save(null,$productId,'integration-plan','Integration Plan','CI only',1000,10000);
 $plans->setEntitlements($planId,['core.integration-flag'=>true,'core.integration-limit'=>10,'core.limits.customers'=>1]);
 $plans->setStatus($planId,'published');
-$subscriptionId=(new SubscriptionService())->start($tenantId,$planId,'monthly',$ownerId);
+$subscriptionService=new SubscriptionService();
+foreach(Database::all("SELECT id FROM subscriptions WHERE tenant_id=? AND product_id=? AND status IN ('trial','active')",[$tenantId,$productId]) as $existingSubscription){
+    $subscriptionService->cancel($tenantId,(int)$existingSubscription['id'],$ownerId);
+}
+$subscriptionId=$subscriptionService->start($tenantId,$planId,'monthly',$ownerId);
 $productContext=TenantContext::resolve($ownerId,$tenantId,0,$productId);
 $forgedMembershipContext=new TenantContext($tenantId,$ownerId,$tenant2OwnerMembership,$branchA,$productId);
 expectDomainException(fn()=>(new ProductAccessService())->assertOperational($forgedMembershipContext),'A context carrying another tenant membership ID must not pass the product access gate.');
