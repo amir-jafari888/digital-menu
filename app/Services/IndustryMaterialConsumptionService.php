@@ -157,7 +157,10 @@ final class IndustryMaterialConsumptionService
     private function definition(TenantContext $context,string $industry): array
     {
         if(!isset(self::INDUSTRIES[$industry]))throw new DomainException('Explicit material plans are supported only for florist and laundry workflows.');
-        $actual=(string)Database::scalar('SELECT i.slug FROM saas_products p JOIN industries i ON i.id=p.industry_id WHERE p.id=? AND p.tenant_id=?',[$context->productId,$context->tenantId]);
+        // Products are global catalog records; tenant ownership is established by the active subscription,
+        // not by a tenant_id column on saas_products.
+        (new ProductAccessService())->assertOperational($context);
+        $actual=(string)Database::scalar('SELECT i.slug FROM saas_products p JOIN industries i ON i.id=p.industry_id WHERE p.id=?',[$context->productId]);
         if($actual!==$industry)throw new DomainException('Material plan industry does not match the selected product.');
         return ['industry'=>$industry]+self::INDUSTRIES[$industry];
     }
