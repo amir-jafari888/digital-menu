@@ -367,13 +367,14 @@ verticalAssert(($domainEngine->detail($repairContext,'auto-repair','vehicle',(in
 
 $washContext=$contexts['car-wash'];
 $washService=$domainEngine->create($washContext,'car-wash','wash-service',['code'=>'WASH-SVC-01','name'=>'Exterior wash','duration_minutes'=>25,'price_minor'=>120000,'currency'=>'IRR']);
+$washDomainQueueId=$service->create($washContext,['code'=>'WASH-DOMAIN-QUEUE','vehicle_plate'=>'DOMAIN-PLATE','service_name'=>'Exterior wash']);
 $bay=$domainEngine->create($washContext,'car-wash','wash-bay',['code'=>'WASH-BAY-01','name'=>'Bay 1','resource_id'=>$washBayResource]);
-$bayAssignment=$domainEngine->create($washContext,'car-wash','wash-bay-assignment',['code'=>'WASH-ASSIGN-01','reference'=>'QUEUE-01','queue_record_id'=>$recordIds['car-wash'],'bay_record_id'=>$bay['id'],'staff_profile_id'=>$washStaff,'starts_at'=>'2027-01-15 14:00:00','ends_at'=>'2027-01-15 14:30:00']);
+$bayAssignment=$domainEngine->create($washContext,'car-wash','wash-bay-assignment',['code'=>'WASH-ASSIGN-01','reference'=>'QUEUE-01','queue_record_id'=>$washDomainQueueId,'bay_record_id'=>$bay['id'],'staff_profile_id'=>$washStaff,'starts_at'=>'2027-01-15 14:00:00','ends_at'=>'2027-01-15 14:30:00']);
 verticalAssert((int)$washService['id']>0&&(int)$bayAssignment['id']>0,'Car wash catalog and bay dispatch records must be created.');
 $domainEngine->transition($washContext,'car-wash','wash-bay-assignment',(int)$bayAssignment['id'],'washing');
 $domainEngine->transition($washContext,'car-wash','wash-bay-assignment',(int)$bayAssignment['id'],'quality_check');
 $domainEngine->transition($washContext,'car-wash','wash-bay-assignment',(int)$bayAssignment['id'],'completed');
-$washQueueStatus=(string)Database::scalar('SELECT status FROM car_wash_queue WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$recordIds['car-wash'],$washContext->tenantId,$washContext->productId,$washContext->branchId]);
+$washQueueStatus=(string)Database::scalar('SELECT status FROM car_wash_queue WHERE id=? AND tenant_id=? AND product_id=? AND branch_id=?',[$washDomainQueueId,$washContext->tenantId,$washContext->productId,$washContext->branchId]);
 verticalAssert($washQueueStatus==='completed','Wash-bay lifecycle must synchronize the queue record to completion.');
 $raceWashQueue=$service->create($washContext,['code'=>'WASH-RACE-QUEUE','vehicle_plate'=>'RACE-PLATE','service_name'=>'Exterior wash']);
 $washRaceResults=verticalConcurrentWashBayRace($washContext,(int)$bay['id'],(int)$raceWashQueue,$washStaff,'2027-01-15 15:00:00','2027-01-15 15:30:00');
