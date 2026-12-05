@@ -77,6 +77,22 @@ try {
     // Expected: branch identifiers must not be permissively cast.
 }
 unset($_GET['branch_id']);
+$_GET['branch_id'] = '-1';
+try {
+    \App\Core\Request::queryNonNegativeInt('branch_id', 0);
+    throw new RuntimeException('Negative branch_id query value was accepted.');
+} catch (\App\Core\InvalidRequestException) {
+    // Expected: branch identifiers cannot be negative.
+}
+unset($_GET['branch_id']);
+$_POST['branch_id'] = '-1';
+try {
+    \App\Core\Request::nonNegativeInt('branch_id', 0);
+    throw new RuntimeException('Negative branch_id body value was accepted.');
+} catch (\App\Core\InvalidRequestException) {
+    // Expected: branch identifiers cannot be negative.
+}
+unset($_POST['branch_id']);
 $assert(\App\Core\Request::decodeJsonBody('{"name":"test","enabled":true}') === ['name' => 'test', 'enabled' => true], 'Valid JSON objects must be decoded.');
 foreach (['{invalid', 'true', 'null', '"scalar"'] as $invalidJson) {
     try {
