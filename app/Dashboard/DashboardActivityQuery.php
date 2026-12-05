@@ -7,8 +7,9 @@ use App\Core\Database;
 use App\Core\TenantContext;
 
 /**
- * Read-only activity query over the existing audit event stream.
- * Legacy rows are included only when their payload proves product + branch ownership.
+ * Read-only, normalized activity query.
+ * Legacy audit rows require generated product/branch scope columns; workflow
+ * history and the domain outbox already carry explicit scope columns.
  */
 final class DashboardActivityQuery
 {
@@ -19,23 +20,49 @@ final class DashboardActivityQuery
             throw new \DomainException('A valid tenant, product and branch context is required.');
         }
 
-        $where = "ae.tenant_id=? AND CAST(JSON_UNQUOTE(JSON_EXTRACT(ae.payload_json,'$.product_id')) AS UNSIGNED)=? AND CAST(JSON_UNQUOTE(JSON_EXTRACT(ae.payload_json,'$.branch_id')) AS UNSIGNED)=?";
-        $params = [$context->tenantId, $context->productId, $context->branchId];
-        $range = null;
+        $scope = [$context->tenantId, $context->productId, $context->branchId];
+        $events = "SELECT CONCAT('audit:',ae.id) AS event_id,ae.event_key,ae.subject_type,ae.subject_id,ae.actor_user_id,ae.created_at,u.name AS actor_name
+                   FROM audit_events ae LEFT JOIN users u ON u.id=ae.actor_user_id
+                   WHERE ae.tenant_id=? AND ae.product_id=? AND ae.branch_id=?
+                     AND NOT EXISTS (
+                       SELECT 1 FROM workflow_event_history h
+                       WHERE h.tenant_id=ae.tenant_id AND h.product_id=ae.product_id AND h.branch_id=ae.branch_id
+                         AND h.subject_type=ae.subject_type AND h.subject_id=ae.subject_id
+                         AND h.created_at BETWEEN DATE_SUB(ae.created_at,INTERVAL 2 SECOND) AND DATE_ADD(ae.created_at,INTERVAL 2 SECOND)
+                     )
+                   UNION ALL
+                   SELECT CONCAT('workflow:',h.id) AS event_id,CONCAT('workflow.',h.action_key) AS event_key,h.subject_type,h.subject_id,h.actor_user_id,h.created_at,u.name AS actor_name
+                   FROM workflow_event_history h LEFT JOIN users u ON u.id=h.actor_user_id
+                   WHERE h.tenant_id=? AND h.product_id=? AND h.branch_id=?
+                   UNION ALL
+                   SELECT CONCAT('outbox:',d.id) AS event_id,d.event_key,d.aggregate_type AS subject_type,d.aggregate_id AS subject_id,
+                          CAST(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(d.payload_json,'$.actor_user_id')),'') AS UNSIGNED) AS actor_user_id,
+                          d.created_at,u.name AS actor_name
+                   FROM domain_event_outbox d
+                   LEFT JOIN users u ON u.id=CAST(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(d.payload_json,'$.actor_user_id')),'') AS UNSIGNED)
+                   WHERE d.tenant_id=? AND d.product_id=? AND d.branch_id=?
+                     AND NOT EXISTS (
+                       SELECT 1 FROM workflow_event_history h
+                       WHERE h.tenant_id=d.tenant_id AND h.product_id=d.product_id AND h.branch_id=d.branch_id
+                         AND h.subject_type=d.aggregate_type AND h.subject_id=d.aggregate_id
+                         AND h.created_at BETWEEN DATE_SUB(d.created_at,INTERVAL 2 SECOND) AND DATE_ADD(d.created_at,INTERVAL 2 SECOND)
+                     )";
+
+        $where = '';
+        $params = array_merge($scope, $scope, $scope);
         if ($query->from !== null && $query->to !== null) {
             $range = DashboardDateRange::forDates($query->from, $query->to);
-            $where .= ' AND ae.created_at>=? AND ae.created_at<?';
+            $where = ' WHERE activity.created_at>=? AND activity.created_at<?';
             $params[] = $range['start'];
             $params[] = $range['end'];
         }
 
-        $total = (int) Database::scalar('SELECT COUNT(*) FROM audit_events ae WHERE ' . $where, $params);
+        $total = (int) Database::scalar('SELECT COUNT(*) FROM (' . $events . ') activity' . $where, $params);
         $rows = Database::all(
-            'SELECT ae.id,ae.event_key,ae.subject_type,ae.subject_id,ae.actor_user_id,ae.created_at,u.name AS actor_name
-             FROM audit_events ae
-             LEFT JOIN users u ON u.id=ae.actor_user_id
-             WHERE ' . $where . '
-             ORDER BY ae.created_at DESC,ae.id DESC
+            'SELECT activity.event_id,activity.event_key,activity.subject_type,activity.subject_id,
+                    activity.actor_user_id,activity.created_at,activity.actor_name
+             FROM (' . $events . ') activity' . $where . '
+             ORDER BY activity.created_at DESC,activity.event_id DESC
              LIMIT ' . $query->perPage . ' OFFSET ' . $query->offset(),
             $params
         );
@@ -46,7 +73,7 @@ final class DashboardActivityQuery
             $row['actor_name'] = trim((string) ($row['actor_name'] ?? '')) ?: 'کاربر سیستم';
             $row['created_at_label'] = self::formatDate((string) $row['created_at']);
             $row['subject_id'] = $row['subject_id'] === null ? null : (int) $row['subject_id'];
-            $row['id'] = (int) $row['id'];
+            $row['event_id'] = (string) $row['event_id'];
         }
         unset($row);
 
@@ -91,6 +118,8 @@ final class DashboardActivityQuery
             'industry.material_plan.saved' => 'ثبت برنامه مصرف مواد',
             'industry.materials.consumed' => 'ثبت مصرف مواد',
             'workflow.transitioned' => 'تغییر وضعیت گردش‌کار',
+            'workflow.status.changed' => 'تغییر وضعیت گردش‌کار',
+            'workflow.rescheduled' => 'زمان‌بندی مجدد گردش‌کار',
             'module.settings.updated' => 'به‌روزرسانی تنظیمات ماژول',
         ];
 
