@@ -58,6 +58,8 @@ jobs:
           done
       - name: Run SaaS Core smoke tests
         run: php tests/Unit/SaaSCorePolicyTest.php
+      - name: Run Dashboard API security boundary tests
+        run: php tests/Unit/ApiSecurityBoundaryTest.php
       - name: Run Dashboard Engine unit tests
         run: php tests/Unit/DashboardEngineTest.php
       - name: Run Dashboard Activity view tests
