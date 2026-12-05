@@ -56,6 +56,8 @@ jobs:
         run: php tests/Unit/SaaSCorePolicyTest.php
       - name: Run Dashboard Engine unit tests
         run: php tests/Unit/DashboardEngineTest.php
+      - name: Run Dashboard Activity view tests
+        run: php tests/Unit/DashboardActivityViewTest.php
       - name: Run Dashboard data contract tests
         run: php tests/Unit/DashboardDataContractTest.php
       - name: Run Dashboard data provider registry tests
