@@ -789,7 +789,7 @@ $inventoryBridge->moveStock($laundryContext,$laundryChem,'purchase','5.000',null
 verticalExpect(DomainException::class,static function()use($service,$laundryContext,$laundryRecordId):void{
     $service->transition($laundryContext,$laundryRecordId,'washing');
 },'Laundry washing must require an explicit chemical consumption plan.');
-$laundryPlan=$materialEngine->saveRecipe($laundryContext,'laundry',$laundryRecordId,[['inventory_item_id'=>$laundryChem,'quantity_per_basis'=>'0.100']]]);
+$laundryPlan=$materialEngine->saveRecipe($laundryContext,'laundry',$laundryRecordId,[['inventory_item_id'=>$laundryChem,'quantity_per_basis'=>'0.100']]);
 verticalAssert($laundryPlan>0,'Laundry material plan must be saved with explicit per-item quantities.');
 $service->transition($laundryContext,$laundryRecordId,'washing');
 verticalExpect(DomainException::class,static function()use($service,$laundryContext,$laundryRecordId):void{
