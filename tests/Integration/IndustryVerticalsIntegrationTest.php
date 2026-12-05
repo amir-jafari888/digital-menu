@@ -149,13 +149,13 @@ verticalAssert($ownerId>0,'Canonical owner fixture is missing.');
 
 $products=[
     'gym'=>['slug'=>'gym-management','status'=>'active','next'=>'suspended','input'=>['member_name'=>'Test Member','plan_name'=>'Monthly','starts_at'=>'2027-01-01','ends_at'=>'2027-01-31']],
-    'apparel'=>['slug'=>'apparel-management','status'=>'active','next'=>'inactive','input'=>['product_name'=>'T-Shirt','sku'=>'TSHIRT-M-BLACK','stock_qty'=>'4.000']],
+    'apparel'=>['slug'=>'apparel-management','status'=>'active','next'=>'inactive','input'=>['product_name'=>'T-Shirt','sku'=>'TSHIRT-M-BLACK','stock_qty'=>'4.000','unit_price'=>10000]],
     'real-estate'=>['slug'=>'real-estate-management','status'=>'draft','next'=>'active','input'=>['title'=>'Apartment 12','property_type'=>'apartment','city'=>'Tehran']],
     'travel-agency'=>['slug'=>'travel-agency-management','status'=>'pending','next'=>'confirmed','input'=>['trip_name'=>'North Tour','lead_name'=>'Test Lead','departure_at'=>'2027-01-15 08:00:00','capacity'=>20]],
     'hotel'=>['slug'=>'hotel-management','status'=>'pending','next'=>'pending','input'=>['room_code'=>'101','guest_name'=>'Test Guest','starts_at'=>'2027-01-15 14:00:00','ends_at'=>'2027-01-17 12:00:00']],
     'auto-repair'=>['slug'=>'auto-repair-management','status'=>'received','next'=>'inspecting','input'=>['vehicle_plate'=>'IR-12-345','customer_name'=>'Test Customer','problem_summary'=>'Periodic service']],
     'car-wash'=>['slug'=>'car-wash-management','status'=>'queued','next'=>'washing','input'=>['vehicle_plate'=>'IR-12-346','service_name'=>'Full wash']],
-    'pet-shop'=>['slug'=>'pet-shop-management','status'=>'active','next'=>'inactive','input'=>['sku'=>'PET-FOOD-1','item_name'=>'Pet food','category'=>'food','stock_qty'=>'5.000']],
+    'pet-shop'=>['slug'=>'pet-shop-management','status'=>'active','next'=>'inactive','input'=>['sku'=>'PET-FOOD-1','item_name'=>'Pet food','category'=>'food','stock_qty'=>'5.000','unit_price'=>10000]],
     'clinic'=>['slug'=>'clinic-management','status'=>'scheduled','next'=>'scheduled','input'=>['provider_name'=>'Provider A','starts_at'=>'2027-01-15 09:00:00']],
     'veterinary'=>['slug'=>'veterinary-management','status'=>'scheduled','next'=>'scheduled','input'=>['provider_name'=>'Provider B','starts_at'=>'2027-01-15 10:00:00']],
     'bakery'=>['slug'=>'bakery-management','status'=>'pending','next'=>'confirmed','input'=>['customer_name'=>'Test Customer','product_name'=>'Custom cake','quantity'=>'2.000','delivery_at'=>'2027-01-15 12:00:00']],
@@ -503,7 +503,7 @@ $commerceOrders=new \App\Services\IndustryCommerceOrderService();
         $commerceOrders->transition($stockContext,$oversellId,'confirmed');
     },'Commerce confirmation must reject insufficient unreserved inventory.');
     verticalAssert($commerceOrders->detail($stockContext,$oversellId)['status']==='draft'&&abs((float)Database::scalar('SELECT quantity_on_hand FROM inventory_items WHERE id=?',[$inventoryItemId])-$expectedStock)<0.001&&abs((float)Database::scalar('SELECT reserved_quantity FROM inventory_items WHERE id=?',[$inventoryItemId]))<0.001,'Failed reservation must roll back the order state and reserved-stock projection.');
-    verticalAssert((int)($commerceOrders->detail($stockContext,$saleId)['lines'][0]['unit_price_snapshot']??0)===12500,'Commerce order lines must preserve the catalog price snapshot without inventing payment state.');
+    verticalAssert((int)($commerceOrders->detail($stockContext,$saleId)['lines'][0]['unit_price_snapshot']??0)===10000,'Commerce order lines must preserve the catalog price snapshot without inventing payment state.');
 $priceField='unit_price';
 $service->update($stockContext,$stockRecordId,[$priceField=>'12500']);
 verticalAssert((int)$service->detail($stockContext,$stockRecordId)[$priceField]===12500,'Linked apparel/pet-shop records must support scoped catalog detail and safe price updates.');
