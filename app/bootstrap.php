@@ -70,15 +70,24 @@ set_exception_handler(static function (Throwable $e) use ($isApi): void {
     ]);
 
     $debug = (bool) config('app.debug');
+    $status = 500;
+    $publicMessage = 'خطای داخلی سرور.';
+    if ($e instanceof \App\Core\PayloadTooLargeException) {
+        $status = 413;
+        $publicMessage = 'حجم درخواست بیش از حد مجاز است.';
+    } elseif ($e instanceof \App\Core\InvalidRequestException) {
+        $status = 400;
+        $publicMessage = 'ساختار درخواست معتبر نیست.';
+    }
     if (!headers_sent()) {
-        http_response_code(500);
+        http_response_code($status);
         header('Content-Type: ' . ($isApi ? 'application/json; charset=UTF-8' : 'text/html; charset=UTF-8'));
     }
 
     if ($isApi) {
         echo json_encode([
-            'ok'    => false,
-            'error' => $debug ? $e->getMessage() : 'خطای داخلی سرور.',
+            'ok' => false,
+            'error' => $debug ? $e->getMessage() : $publicMessage,
             'request_id' => $_SERVER['MENUCHI_REQUEST_ID'] ?? null,
         ], JSON_UNESCAPED_UNICODE);
         return;
