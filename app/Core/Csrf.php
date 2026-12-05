@@ -64,36 +64,69 @@ final class Csrf
 
     public static function sameOrigin(): bool
     {
-        $source = $_SERVER['HTTP_ORIGIN'] ?? $_SERVER['HTTP_REFERER'] ?? '';
+        $source = (string) ($_SERVER['HTTP_ORIGIN'] ?? $_SERVER['HTTP_REFERER'] ?? '');
         if ($source === '') {
-            // Some privacy tools strip both headers; the token check already ran.
+            // The synchroniser token remains mandatory when browsers omit both headers.
             return true;
         }
 
-        $host = parse_url($source, PHP_URL_HOST);
-        if (!is_string($host) || $host === '') {
+        $parts = parse_url($source);
+        if (!is_array($parts) || !isset($parts['scheme'], $parts['host'])) {
             return false;
         }
 
-        $allowed = [$_SERVER['HTTP_HOST'] ?? '', $_SERVER['SERVER_NAME'] ?? ''];
-        $port    = parse_url($source, PHP_URL_PORT);
-        $ownHost = (string) ($_SERVER['HTTP_HOST'] ?? '');
+        $sourceScheme = strtolower((string) $parts['scheme']);
+        if (!in_array($sourceScheme, ['http', 'https'], true)) {
+            return false;
+        }
+        $sourceHost = strtolower(rtrim((string) $parts['host'], '.'));
+        $sourcePort = (int) ($parts['port'] ?? ($sourceScheme === 'https' ? 443 : 80));
 
-        foreach ($allowed as $candidate) {
-            $candidate = trim((string) $candidate);
-            if ($candidate === '') {
+        // The configured application origin is authoritative; the current Host
+        // is also accepted for local installations with a path-based app URL.
+        $origins = [];
+        $appUrl = (string) config('app.url', '');
+        if ($appUrl !== '') {
+            $app = parse_url($appUrl);
+            if (is_array($app) && isset($app['scheme'], $app['host'])) {
+                $scheme = strtolower((string) $app['scheme']);
+                if (in_array($scheme, ['http', 'https'], true)) {
+                    $origins[] = [
+                        'scheme' => $scheme,
+                        'host' => strtolower(rtrim((string) $app['host'], '.')),
+                        'port' => (int) ($app['port'] ?? ($scheme === 'https' ? 443 : 80)),
+                    ];
+                }
+            }
+        }
+
+        $requestScheme = Security::isHttps() ? 'https' : 'http';
+        foreach ([(string) ($_SERVER['HTTP_HOST'] ?? ''), (string) ($_SERVER['SERVER_NAME'] ?? '')] as $hostHeader) {
+            if ($hostHeader === '') {
                 continue;
             }
-            if (strcasecmp($host . ($port ? ':' . $port : ''), $candidate) === 0) {
-                return true;
+            $host = parse_url('//' . $hostHeader);
+            if (!is_array($host) || empty($host['host'])) {
+                continue;
             }
-            if (strcasecmp($host, $candidate) === 0) {
+            $origins[] = [
+                'scheme' => $requestScheme,
+                'host' => strtolower(rtrim((string) $host['host'], '.')),
+                'port' => (int) ($host['port'] ?? ($requestScheme === 'https' ? 443 : 80)),
+            ];
+        }
+
+        foreach ($origins as $origin) {
+            if (
+                hash_equals($origin['scheme'], $sourceScheme)
+                && hash_equals($origin['host'], $sourceHost)
+                && $origin['port'] === $sourcePort
+            ) {
                 return true;
             }
         }
 
-        // Fallback for proxies that rewrite Host but keep a consistent SERVER_NAME.
-        return strcasecmp($host, (string) parse_url(config('app.url') ?: '', PHP_URL_HOST)) === 0 && $ownHost !== '';
+        return false;
     }
 
     private static function reject(string $message): never
