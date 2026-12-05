@@ -69,6 +69,11 @@ try {
     $assert(count(array_filter($eventIds, static fn (string $id): bool => str_starts_with($id, 'workflow:'))) === 1, 'Workflow history event must be included exactly once.');
     $assert(count(array_filter($eventIds, static fn (string $id): bool => str_starts_with($id, 'outbox:'))) === 1, 'Standalone outbox event must be included.');
 
+    $filtered = $query->fetch($context, DashboardDataQuery::fromArray([
+        'from' => '2020-01-01', 'to' => '2099-12-31', 'page' => 1, 'per_page' => 10,
+    ]));
+    $assert($filtered['meta']['total'] === 3, 'Activity date filters must include the complete requested date interval.');
+
     $page = $query->fetch($context, DashboardDataQuery::fromArray(['page' => 2, 'per_page' => 2]));
     $assert(count($page['rows']) === 1 && $page['meta']['total_pages'] === 2, 'Activity pagination metadata and page boundaries are incorrect.');
     $assert($page['rows'][0]['actor_name'] !== '', 'Activity actor fallback must always be present.');
