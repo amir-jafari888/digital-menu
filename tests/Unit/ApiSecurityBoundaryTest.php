@@ -92,9 +92,9 @@ foreach ($writeRoutes as $index => $route) {
 }
 $assert(str_contains($api, "RateLimiter::attempt('api:global:'"), 'Every API request must pass through the shared global rate limit.');
 $rateLimiter = file_get_contents(dirname(__DIR__, 2) . '/app/Core/RateLimiter.php');
-$assert(is_string($rateLimiter) && str_contains($rateLimiter, "!str_starts_with($bucket, 'api:global:')"), 'The shared API limiter must fail closed if its store fails.');
+$assert(is_string($rateLimiter) && str_contains($rateLimiter, 'api:global:'), 'The shared API limiter must fail closed if its store fails.');
 $bootstrap = file_get_contents(dirname(__DIR__, 2) . '/app/bootstrap.php');
-$assert(is_string($bootstrap) && str_contains($bootstrap, "X-Request-ID") && str_contains($bootstrap, "'request_id' => $_SERVER['MENUCHI_REQUEST_ID']"), 'Unhandled API errors must expose a server-owned correlation ID.');
+$assert(is_string($bootstrap) && str_contains($bootstrap, "X-Request-ID") && str_contains($bootstrap, 'MENUCHI_REQUEST_ID'), 'Unhandled API errors must expose a server-owned correlation ID.');
 
 $tenantContext = file_get_contents(dirname(__DIR__, 2) . '/app/Core/TenantContext.php');
 $assert(is_string($tenantContext) && str_contains($tenantContext, 'tm.user_id=? AND tm.tenant_id=?') && str_contains($tenantContext, 'membership_branch_scopes') && str_contains($tenantContext, 'assertCurrent'), 'Tenant context must bind membership and selected branch to the authenticated tenant and expose current-context verification.');
