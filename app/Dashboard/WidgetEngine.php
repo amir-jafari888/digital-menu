@@ -72,17 +72,18 @@ final class WidgetEngine
 
             if ($type === 'stat' && !isset($data['_state'])) {
                 $definition = match ((string) ($widget['id'] ?? '')) {
-                    'today-orders' => new DashboardKpiDefinition('today-orders', 'سفارش‌های امروز', 'سفارش', 'orders.tenant_product_branch', 'COUNT(non-canceled orders created in the business-local day)', true),
-                    'today-appointments' => new DashboardKpiDefinition('today-appointments', 'نوبت‌های امروز', 'نوبت', 'salon_appointments.tenant_product_branch', 'COUNT(non-canceled appointments starting in the business-local day)', true),
-                    'today-records' => new DashboardKpiDefinition('today-records', 'رکوردهای امروز', (string) ($data['unit'] ?? 'رکورد'), 'product_record_provider.whitelisted_table', 'COUNT(records created in the business-local day)', true),
+                    'today-orders' => new DashboardKpiDefinition('today-orders', 'سفارش‌های امروز', 'سفارش', 'orders.tenant_product_branch', 'COUNT(non-canceled orders within the selected business-local period)', true),
+                    'today-appointments' => new DashboardKpiDefinition('today-appointments', 'نوبت‌های امروز', 'نوبت', 'salon_appointments.tenant_product_branch', 'COUNT(non-canceled appointments within the selected business-local period)', true),
+                    'today-records' => new DashboardKpiDefinition('today-records', 'رکوردهای امروز', (string) ($data['unit'] ?? 'رکورد'), 'product_record_provider.whitelisted_table', 'COUNT(records created within the selected business-local period)', true),
                     default => null,
                 };
                 if ($definition !== null && (is_int($data['value'] ?? null) || is_float($data['value'] ?? null))) {
                     $previous = array_key_exists('previous_value', $data)
                         ? ['value' => $data['previous_value']]
                         : null;
-                    unset($data['previous_value']);
-                    $data = (new DashboardKpiEngine())->present($definition, $data, $previous, 'today');
+                    $period = (string) ($data['period'] ?? 'today');
+                    unset($data['previous_value'], $data['period']);
+                    $data = (new DashboardKpiEngine())->present($definition, $data, $previous, $period);
                 }
             }
 
