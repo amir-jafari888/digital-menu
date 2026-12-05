@@ -607,7 +607,7 @@ verticalAssert((int)$hotelBookingReplay['booking_id']===(int)$hotelBookingLinks[
 $service->transition($hotelContext,$recordIds['hotel'],'confirmed');
 $hotelOverlap=$products['hotel']['input'];$hotelOverlap['code']='VERT-HOTEL-OVERLAP';$hotelOverlap['starts_at']='2027-01-16 10:00:00';$hotelOverlap['ends_at']='2027-01-18 12:00:00';
 $hotelOverlapId=$service->create($hotelContext,$hotelOverlap);
-verticalExpect(DomainException::class,static function()use($bookingVerticalEngine,$hotelContext,$hotelOverlapId,$hotelRoomResourceId):void{
+verticalExpect(DomainException::class,static function()use($bookingVerticalEngine,$hotelContext,$hotelOverlapId,$hotelRoomResourceId,$hotelCustomerId):void{
     $bookingVerticalEngine->linkWorkflowBooking($hotelContext,$hotelOverlapId,['code'=>'HOTEL-OVERLAP-002','title'=>'Overlapping stay','starts_at'=>'2027-01-16 10:00:00','ends_at'=>'2027-01-18 12:00:00','idempotency_key'=>'hotel-overlap-002','customer_id'=>$hotelCustomerId,'resources'=>[['resource_id'=>$hotelRoomResourceId,'capacity_units'=>1]]]);
 },'Hotel room Resource must reject overlapping stays.');
 $service->transition($hotelContext,$recordIds['hotel'],'checked_in');
