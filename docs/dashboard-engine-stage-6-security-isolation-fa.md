@@ -143,6 +143,7 @@
 - برای هر درخواست شناسه هم‌بستگی تصادفی سمت سرور ساخته می‌شود؛ Header پاسخ، Log خطا و پاسخ JSON آن را حمل می‌کنند.
 - تست‌های Integration برای Context جعلی، مجوز Action، Entitlement، رفتار Idempotency و جداسازی Branch اضافه شدند.
 - تست موازی Idempotency با دو Process واقعی و Barrier مشترک به CI دیتابیس MySQL/MariaDB متصل شد؛ باید دقیقاً یک Worker اجرا را آغاز کند.
+- ابزار CLI فقط‌خواندنی برای شمارش وضعیت‌های Idempotency و شناسایی رکوردهای processing قدیمی اضافه شد؛ این رکوردها خودکار reset نمی‌شوند تا عملیات دامنه‌ای تکراری نشود.
 - تست Activity به‌صورت صریح رویداد Tenant دیگر را نیز وارد می‌کند تا عدم نشت بین Tenantها را اثبات کند.
 - تست خودکار مرزهای CSRF، Proxy، Route Auth، Product Context، Idempotency Scope و CSRF همه Routeهای نوشتن اضافه و به CI متصل شد.
 
