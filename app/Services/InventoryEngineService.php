@@ -446,7 +446,7 @@ final class InventoryEngineService
     }
     private function audit(TenantContext $context,string $event,string $subject,int $id,array $payload): void
     {
-        Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,$event,$subject,$id,json_encode($payload,JSON_THROW_ON_ERROR)]);
+        Database::run('INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json) VALUES(?,?,?,?,?,?)',[$context->tenantId,$context->userId,$event,$subject,$id,json_encode(['product_id'=>$context->productId,'branch_id'=>$context->branchId]+$payload,JSON_THROW_ON_ERROR)]);
     }
     private function authorize(TenantContext $context,string $permission): void {(new ModuleAccessService())->requirePermission($context,'inventory-ledger',$permission);}
     private function validateReference(string $type,int $id,string $key,array $lines): void
