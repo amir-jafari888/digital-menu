@@ -19,12 +19,7 @@ final class ProductAccessService
             throw new \DomainException('Product context is required.');
         }
 
-        TenantContext::resolve(
-            $context->userId,
-            $context->tenantId,
-            $context->branchId,
-            $context->productId
-        );
+        $context->assertCurrent();
 
         $product = Database::one(
             'SELECT p.id,p.slug,p.name,p.status,i.id AS industry_id,i.slug AS industry_slug,i.status AS industry_status
