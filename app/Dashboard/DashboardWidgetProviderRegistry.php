@@ -167,7 +167,27 @@ final class DashboardWidgetProviderRegistry
     /** @param array<string,mixed> $widget @return array<string,mixed> */
     public static function activity(TenantContext $context, array $widget): array
     {
-        return self::unavailable('اتصال جریان فعالیت‌ها به منبع رویدادهای محصول هنوز تکمیل نشده است.');
+        try {
+            $from = Request::query('activity_from');
+            $to = Request::query('activity_to');
+            $page = Request::query('activity_page', '1');
+            $query = DashboardDataQuery::fromArray([
+                'from' => $from !== '' && $to !== '' ? $from : null,
+                'to' => $from !== '' && $to !== '' ? $to : null,
+                'page' => $page,
+                'per_page' => 10,
+            ]);
+            $result = (new DashboardActivityQuery())->fetch($context, $query);
+            if ($result['state'] === 'empty') {
+                return self::empty((string) $result['message']);
+            }
+            return [
+                'items' => $result['rows'],
+                'pagination' => $result['meta'],
+            ];
+        } catch (\\InvalidArgumentException $error) {
+            return self::unavailable('فیلتر تاریخ یا شماره صفحه معتبر نیست.');
+        }
     }
 
     /** @param array<string,mixed> $widget @return array<string,mixed> */
