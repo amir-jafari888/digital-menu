@@ -70,7 +70,7 @@ final class DashboardWidgetProviderRegistry
                       AND placed_at>=? AND placed_at<? AND status<>'canceled'";
             $params = [$context->tenantId, $context->productId, $context->branchId];
             $value = (int) Database::scalar($sql, array_merge($params, [$range['start'], $range['end']]));
-            $previous = self::previousDayRange($range);
+            $previous = self::previousPeriodRange($range);
             $previousValue = (int) Database::scalar($sql, array_merge($params, [$previous['start'], $previous['end']]));
 
             return ['value' => $value, 'unit' => 'سفارش', 'previous_value' => $previousValue, 'period' => $selectedRange === null ? 'today' : 'selected_range'];
@@ -84,7 +84,7 @@ final class DashboardWidgetProviderRegistry
                       AND starts_at>=? AND starts_at<? AND status<>'canceled'";
             $params = [$context->tenantId, $context->productId, $context->branchId];
             $value = (int) Database::scalar($sql, array_merge($params, [$range['start'], $range['end']]));
-            $previous = self::previousDayRange($range);
+            $previous = self::previousPeriodRange($range);
             $previousValue = (int) Database::scalar($sql, array_merge($params, [$previous['start'], $previous['end']]));
 
             return ['value' => $value, 'unit' => 'نوبت', 'previous_value' => $previousValue, 'period' => $selectedRange === null ? 'today' : 'selected_range'];
@@ -107,7 +107,7 @@ final class DashboardWidgetProviderRegistry
                       AND ' . $config['date_column'] . '>=? AND ' . $config['date_column'] . '<?';
             $params = [$context->tenantId, $context->productId, $context->branchId];
             $value = (int) Database::scalar($sql, array_merge($params, [$range['start'], $range['end']]));
-            $previous = self::previousDayRange($range);
+            $previous = self::previousPeriodRange($range);
             $previousValue = (int) Database::scalar($sql, array_merge($params, [$previous['start'], $previous['end']]));
 
             return ['value' => $value, 'unit' => $config['unit'], 'previous_value' => $previousValue, 'period' => $selectedRange === null ? 'today' : 'selected_range'];
@@ -163,7 +163,7 @@ final class DashboardWidgetProviderRegistry
             [$context->tenantId, $context->productId, $context->branchId, $range['start'], $range['end']]
         );
 
-        return self::chartPoints($rows, 'در بازه هفت‌روزه رکوردی ثبت نشده است.');
+        return self::chartPoints($rows, 'در بازه انتخاب‌شده رکوردی ثبت نشده است.');
     }
 
     /** @param array<string,mixed> $widget @return array<string,mixed> */
@@ -387,7 +387,7 @@ final class DashboardWidgetProviderRegistry
     }
 
     /** @param array{start:string,end:string} $current @return array{start:string,end:string} */
-        private static function previousDayRange(array $current): array
+    private static function previousPeriodRange(array $current): array
     {
         $start = new \DateTimeImmutable($current['start'], DashboardDateRange::timezone());
         $end = new \DateTimeImmutable($current['end'], DashboardDateRange::timezone());
