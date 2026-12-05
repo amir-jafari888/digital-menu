@@ -312,7 +312,6 @@ $renewedMembership=$service->renewMembership($gymContext,$plannedMembership,(int
 verticalAssert(($renewedMembership['status']??'')==='active'&&(int)$renewedMembership['sessions_used']===0&&(string)$renewedMembership['starts_at']===$renewalStart,'Membership renewal must apply the selected plan, reset session usage and preserve explicit start dates.');
 verticalExpect(InvalidArgumentException::class,static function()use($service,$gymContext,$gymPlan,$gymToday):void{$service->create($gymContext,['code'=>'GYM-PLAN-MISMATCH','member_name'=>'Invalid Plan Member','plan_name'=>'30 Day / 8 Sessions','plan_record_id'=>$gymPlan['id'],'starts_at'=>$gymToday,'ends_at'=>(new DateTimeImmutable($gymToday))->modify('+7 days')->format('Y-m-d'),'session_limit'=>8]);},'Gym membership dates must match the selected plan duration.');
 
-$domainEngine=new Phase45DomainService();
 $gymClass=$domainEngine->create($gymContext,'gym','gym-class',['code'=>'GYM-CLASS-01','name'=>'Strength Basics','instructor_staff_id'=>$gymInstructor,'duration_minutes'=>45]);
 $gymSession=$domainEngine->create($gymContext,'gym','gym-class-session',['code'=>'GYM-SESSION-01','title'=>'Strength Basics / Session 1','starts_at'=>'2027-01-15 10:00:00','ends_at'=>'2027-01-15 10:45:00','instructor_staff_id'=>$gymInstructor,'room_resource_id'=>$gymRoom,'capacity'=>1,'parent_record_id'=>$gymClass['id']]);
 $secondMembership=$service->create($gymContext,['code'=>'GYM-ATTENDANCE-02','member_name'=>'Second Member','plan_name'=>'Monthly','starts_at'=>$gymToday,'ends_at'=>$gymEnds]);
