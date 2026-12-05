@@ -207,6 +207,13 @@ $runSessionExpiryCase = static function (string $mode) use ($assert): void {
 };
 $runSessionExpiryCase('idle');
 $runSessionExpiryCase('absolute');
+\App\Core\Session::start();
+$oldCsrfToken=\App\Core\Csrf::token();
+$assert(\App\Core\Csrf::check($oldCsrfToken),'The current CSRF token must be accepted.');
+\App\Core\Csrf::rotate();
+$newCsrfToken=\App\Core\Csrf::token();
+$assert($newCsrfToken!==$oldCsrfToken&&!\App\Core\Csrf::check($oldCsrfToken)&&\App\Core\Csrf::check($newCsrfToken),'Rotated CSRF tokens must reject stale values and accept only the new token.');
+\App\Core\Session::destroy();
 unset($_SERVER['HTTP_USER_AGENT']);
 
 echo "API security boundary tests passed.\n";
