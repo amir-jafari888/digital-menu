@@ -71,12 +71,10 @@ final class WidgetEngine
             }
 
             if ($type === 'stat' && !isset($data['_state'])) {
-                $definition = match ((string) ($widget['id'] ?? '')) {
-                    'today-orders' => new DashboardKpiDefinition('today-orders', 'سفارش‌های امروز', 'سفارش', 'orders.tenant_product_branch', 'COUNT(non-canceled orders within the selected business-local period)', true),
-                    'today-appointments' => new DashboardKpiDefinition('today-appointments', 'نوبت‌های امروز', 'نوبت', 'salon_appointments.tenant_product_branch', 'COUNT(non-canceled appointments within the selected business-local period)', true),
-                    'today-records' => new DashboardKpiDefinition('today-records', 'رکوردهای امروز', (string) ($data['unit'] ?? 'رکورد'), 'product_record_provider.whitelisted_table', 'COUNT(records created within the selected business-local period)', true),
-                    default => null,
-                };
+                $definition = $this->kpis->get(
+                    (string) ($widget['id'] ?? ''),
+                    isset($data['unit']) && is_string($data['unit']) ? $data['unit'] : null
+                );
                 if ($definition !== null && (is_int($data['value'] ?? null) || is_float($data['value'] ?? null))) {
                     $previous = array_key_exists('previous_value', $data)
                         ? ['value' => $data['previous_value']]
