@@ -10,4 +10,8 @@ final class TenantContext {
   if($productId>0){$p=Database::one("SELECT p.id FROM saas_products p JOIN industries i ON i.id=p.industry_id JOIN tenants t ON t.id=? WHERE p.id=? AND (p.industry_id=t.industry_id OR i.slug='other') AND p.status<>'disabled' AND i.status<>'disabled' LIMIT 1",[$tenantId,$productId]);if(!$p)throw new \DomainException('Product is not compatible with tenant industry.');}
   return new self($tenantId,$userId,(int)$m['id'],$branchId,$productId);
  }
+ public function assertCurrent():void{
+  $resolved=self::resolve($this->userId,$this->tenantId,$this->branchId,$this->productId);
+  if($resolved->membershipId!==$this->membershipId)throw new \\DomainException('Tenant context membership does not match the active authenticated membership.');
+ }
 }
