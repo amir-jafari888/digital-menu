@@ -705,7 +705,7 @@ $vetCustomerId=$verticalCrm->create($veterinaryContext,['display_name'=>'Veterin
 $vetBooking=$bookingVerticalEngine->linkWorkflowBooking($veterinaryContext,$recordIds['veterinary'],['code'=>'VET-APPT-001','title'=>'Veterinary visit','starts_at'=>'2027-01-15 10:00:00','ends_at'=>'2027-01-15 10:20:00','idempotency_key'=>'vet-appointment-001','customer_id'=>$vetCustomerId,'resources'=>[['resource_id'=>$vetStaffResource,'capacity_units'=>1]]]);
 verticalAssert((int)($vetBooking['booking_id']??0)>0,'Veterinary appointment must link to its provider Staff Resource.');
 $vetOverlapInput=$products['veterinary']['input'];$vetOverlapInput['code']='VET-OVERLAP-001';$vetOverlapId=$service->create($veterinaryContext,$vetOverlapInput);
-verticalExpect(DomainException::class,static function()use($bookingVerticalEngine,$veterinaryContext,$vetOverlapId,$vetStaffResource):void{
+verticalExpect(DomainException::class,static function()use($bookingVerticalEngine,$veterinaryContext,$vetOverlapId,$vetStaffResource,$vetCustomerId):void{
     $bookingVerticalEngine->linkWorkflowBooking($veterinaryContext,$vetOverlapId,['code'=>'VET-OVERLAP-BOOK','title'=>'Overlapping vet visit','starts_at'=>'2027-01-15 10:00:00','ends_at'=>'2027-01-15 10:20:00','idempotency_key'=>'vet-overlap-book-001','customer_id'=>$vetCustomerId,'resources'=>[['resource_id'=>$vetStaffResource,'capacity_units'=>1]]]);
 },'Veterinary Staff Resource must reject overlapping appointments.');
 $service->transition($veterinaryContext,$recordIds['veterinary'],'confirmed');
