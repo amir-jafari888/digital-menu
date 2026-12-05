@@ -68,6 +68,24 @@ $forgedMembershipContext=new TenantContext($tenantId,$ownerId,$tenant2OwnerMembe
 expectDomainException(fn()=>(new ProductAccessService())->assertOperational($forgedMembershipContext),'A context carrying another tenant membership ID must not pass the product access gate.');
 expectDomainException(fn()=>(new \App\Dashboard\DashboardActivityQuery())->fetch($forgedMembershipContext,\App\Dashboard\DashboardDataQuery::fromArray([])),'Activity queries must revalidate the exact active membership.');
 expectDomainException(fn()=>(\App\Dashboard\DashboardDataProviderRegistry::withDefaultProviders())->fetch('cafe-management',$forgedMembershipContext,\App\Dashboard\DashboardDataQuery::fromArray([])),'Data providers must revalidate the exact active membership.');
+$ownerActionTenant=TenantContext::resolve($ownerId,$tenantId,$branchA,$productId);
+$actionContext=\App\Dashboard\DashboardActionContext::fromTenant($ownerActionTenant,'menuchi-core','security.integration.probe','security-test-request');
+$idempotencyStore=new \App\Dashboard\DashboardActionIdempotencyStore();
+$idempotencyKey='security-'.bin2hex(random_bytes(12));
+$payloadA=hash('sha256','payload-a');
+$payloadB=hash('sha256','payload-b');
+assertTrue($idempotencyStore->begin($actionContext,$idempotencyKey,$payloadA)['state']==='started','First idempotent request must reserve its key.');
+assertTrue($idempotencyStore->begin($actionContext,$idempotencyKey,$payloadB)['state']==='conflict','A different payload must conflict even while the first request is processing.');
+assertTrue($idempotencyStore->begin($actionContext,$idempotencyKey,$payloadA)['state']==='processing','An identical concurrent request must not execute twice.');
+$idempotencyStore->fail($actionContext,$idempotencyKey,$payloadA);
+assertTrue($idempotencyStore->begin($actionContext,$idempotencyKey,$payloadA)['state']==='started','A known failed reservation may be retried with the same payload.');
+$idempotencyStore->complete($actionContext,$idempotencyKey,$payloadA,['accepted'=>true]);
+$replayed=$idempotencyStore->begin($actionContext,$idempotencyKey,$payloadA);
+assertTrue($replayed['state']==='replayed'&&($replayed['result']['accepted']??false)===true,'A completed idempotent request must replay its stored result.');
+$otherBranchContext=\App\Dashboard\DashboardActionContext::fromTenant(TenantContext::resolve($ownerId,$tenantId,$branchB,$productId),'menuchi-core','security.integration.probe','security-test-other-branch');
+assertTrue($idempotencyStore->begin($otherBranchContext,$idempotencyKey,$payloadA)['state']==='started','Idempotency keys must be isolated by branch.');
+$idempotencyStore->fail($otherBranchContext,$idempotencyKey,$payloadA);
+
 $audit=(new ProductRegistryAuditService())->auditAll();
 assertTrue($audit['industry_products_found']===21&&$audit['composition_valid_count']===21&&$audit['errors']===[],'All 21 industry products must have valid module composition and truthful capability providers.');
 (new ProductRegistryAuditService())->assertAllCompositionsValid();
