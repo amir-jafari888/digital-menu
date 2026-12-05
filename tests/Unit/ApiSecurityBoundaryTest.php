@@ -36,6 +36,14 @@ $_SERVER['HTTP_ORIGIN'] = 'https://attacker.example.test';
 $assert(!\App\Core\Csrf::sameOrigin(), 'A different host must be rejected.');
 unset($_SERVER['HTTP_ORIGIN'], $_SERVER['HTTP_REFERER']);
 $assert(\App\Core\Csrf::sameOrigin(), 'Missing Origin/Referer remains compatible with token-only clients.');
+$_SERVER['HTTP_REFERER'] = 'https://attacker.example.test/form';
+$assert(!\App\Core\Csrf::sameOrigin(), 'A foreign Referer must be rejected when Origin is absent.');
+$_SERVER['HTTP_ORIGIN'] = '';
+$assert(!\App\Core\Csrf::sameOrigin(), 'An empty Origin must not bypass a foreign Referer.');
+$_SERVER['HTTP_REFERER'] = 'https://dashboard.example.test/form';
+$assert(\App\Core\Csrf::sameOrigin(), 'A same-origin Referer must be accepted when Origin is absent.');
+unset($_SERVER['HTTP_REFERER'], $_SERVER['HTTP_ORIGIN']);
+
 
 putenv('TEST_APP_URL=https://dashboard.example.test/app');
 $_SERVER['HTTP_ORIGIN'] = 'https://dashboard.example.test';
