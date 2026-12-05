@@ -24,6 +24,11 @@ final class DashboardActivityQuery
         $events = "SELECT CONCAT('audit:',ae.id) AS event_id,ae.event_key,ae.subject_type,ae.subject_id,ae.actor_user_id,ae.created_at,u.name AS actor_name
                    FROM audit_events ae LEFT JOIN users u ON u.id=ae.actor_user_id
                    WHERE ae.tenant_id=? AND ae.product_id=? AND ae.branch_id=?
+                     AND ae.event_key IN (
+                       'salon.appointment.transition','salon.appointment.rescheduled',
+                       'education.class.transition','industry.workflow.rescheduled',
+                       'travel.departure.rescheduled','travel.departure.transition'
+                     )
                      AND NOT EXISTS (
                        SELECT 1 FROM workflow_event_history h
                        WHERE h.tenant_id=ae.tenant_id AND h.product_id=ae.product_id AND h.branch_id=ae.branch_id
@@ -41,6 +46,7 @@ final class DashboardActivityQuery
                    FROM domain_event_outbox d
                    LEFT JOIN users u ON u.id=CAST(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(d.payload_json,'$.actor_user_id')),'') AS UNSIGNED)
                    WHERE d.tenant_id=? AND d.product_id=? AND d.branch_id=?
+                     AND d.event_key='workflow.transitioned'
                      AND NOT EXISTS (
                        SELECT 1 FROM workflow_event_history h
                        WHERE h.tenant_id=d.tenant_id AND h.product_id=d.product_id AND h.branch_id=d.branch_id
