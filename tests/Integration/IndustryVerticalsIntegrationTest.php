@@ -407,6 +407,8 @@ verticalExpect(DomainException::class,static function()use($domainEngine,$servic
 $domainEngine->update($serviceCompanyContext,'service-company','service-mission',(int)$mission['id'],['completion_note'=>'Work completed and customer handover recorded.']);
 $domainEngine->transition($serviceCompanyContext,'service-company','service-mission',(int)$mission['id'],'completed');
 
+$branchId=(new BranchService())->create((int)$gymContext->tenantId,'Vertical branch','vertical-branch');
+$branchContext=TenantContext::resolve($ownerId,$gymContext->tenantId,$branchId,$gymContext->productId);
 verticalExpect(DomainException::class,static function()use($domainEngine,$branchContext,$gymSession):void{$domainEngine->detail($branchContext,'gym','gym-class-session',(int)$gymSession['id']);},'Domain records must enforce branch isolation.');
 
 $inventoryBridge=new InventoryService();
@@ -880,8 +882,6 @@ verticalExpect(DomainException::class,static function()use($service,$otherContex
 },'A workflow record must not cross tenant boundaries.');
 verticalExpect(DomainException::class,static function()use($domainEngine,$otherContext,$gymSession):void{$domainEngine->detail($otherContext,'gym','gym-class-session',(int)$gymSession['id']);},'Domain sub-workflows must not cross tenant boundaries.');
 
-$branchId=(new BranchService())->create((int)$gymContext->tenantId,'Vertical branch','vertical-branch');
-$branchContext=TenantContext::resolve($ownerId,$gymContext->tenantId,$branchId,$gymContext->productId);
 verticalExpect(DomainException::class,static function()use($service,$branchContext,$recordIds):void{
     $service->transition($branchContext,$recordIds['gym'],'active');
 },'A branch-scoped context must not access a branch-zero workflow record.');
