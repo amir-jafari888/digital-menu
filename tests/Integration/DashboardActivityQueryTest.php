@@ -61,6 +61,16 @@ try {
             json_encode(['product_id' => $productId, 'branch_id' => 999999], JSON_THROW_ON_ERROR)]
     );
 
+    $foreignTenantId = (int) Database::scalar('SELECT id FROM tenants WHERE id<>? ORDER BY id LIMIT 1', [$tenantId]);
+    if ($foreignTenantId > 0) {
+        Database::insert(
+            'INSERT INTO audit_events(tenant_id,actor_user_id,event_key,subject_type,subject_id,payload_json)
+             VALUES(?,?,?,?,?,?)',
+            [$foreignTenantId, $userId, 'dashboard.activity.foreign.tenant', 'dashboard_action', null,
+                json_encode(['product_id' => $productId, 'branch_id' => 0], JSON_THROW_ON_ERROR)]
+        );
+    }
+
     $query = new DashboardActivityQuery();
     $result = $query->fetch($context, DashboardDataQuery::fromArray(['page' => 1, 'per_page' => 10]));
     $assert($result['state'] === 'ready' && $result['meta']['total'] === 3, 'Activity query must combine scoped audit, workflow and outbox events while excluding foreign scope.');
