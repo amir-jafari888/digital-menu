@@ -169,6 +169,9 @@ final class DashboardWidgetProviderRegistry
             $from = Request::query('activity_from');
             $to = Request::query('activity_to');
             $page = Request::query('activity_page', '1');
+            if (($from === '') !== ($to === '')) {
+                return self::unavailable('برای فیلتر بازه زمانی باید هر دو تاریخ شروع و پایان مشخص شوند.');
+            }
             $query = DashboardDataQuery::fromArray([
                 'from' => $from !== '' && $to !== '' ? $from : null,
                 'to' => $from !== '' && $to !== '' ? $to : null,
