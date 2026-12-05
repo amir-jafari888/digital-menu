@@ -57,6 +57,17 @@ putenv('TEST_APP_URL=');
 
 $api = file_get_contents(dirname(__DIR__, 2) . '/api/index.php');
 $assert(is_string($api), 'API front controller must be readable.');
+$assert(!preg_match('/\\(int\\)\\s*\\$params\\[/', $api), 'API route IDs must not use permissive integer casts.');
+$assert(str_contains($api, 'RouteParam::positiveInt'), 'API route IDs must use the strict shared parser.');
+$assert(\App\Core\RouteParam::positiveInt('123') === 123, 'A valid positive route ID must parse.');
+foreach (['0', '-1', '12abc', '1.5', '99999999999999999999', ''] as $invalidRouteId) {
+    try {
+        \App\Core\RouteParam::positiveInt($invalidRouteId);
+        throw new RuntimeException('Invalid route ID was accepted: ' . $invalidRouteId);
+    } catch (InvalidArgumentException) {
+        // Expected: path identifiers must be canonical positive integers.
+    }
+}
 preg_match_all('~\$router->(post|put|delete|any)\(\'([^\']+)\'~i', $api, $matches, PREG_OFFSET_CAPTURE);
 $writeRoutes = $matches[0] ?? [];
 $assert(count($writeRoutes) > 0, 'API write routes must be inventoried.');
